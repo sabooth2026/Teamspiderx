@@ -54,7 +54,7 @@ h1, h2, h3 { font-family: var(--display); text-transform: uppercase; margin: 0; 
 /* Hero */
 .hero { position: relative; min-height: 680px; display: flex; align-items: flex-end; overflow: hidden; }
 .hero .photo, .hero-shade { position: absolute; inset: 0; }
-.hero .photo { background-image: url('../images/hero.jpg'); }
+.hero .photo { background-image: url('../images/hero.jpg'); background-position: 75% 35%; }
 .hero-shade { background: rgba(10,10,10,.55); }
 .hero-target { position: absolute; right: -120px; top: 40px; width: 560px; opacity: .35; pointer-events: none; }
 .hero .wrap { position: relative; width: 100%; padding-bottom: 88px; }
@@ -74,7 +74,7 @@ h1, h2, h3 { font-family: var(--display); text-transform: uppercase; margin: 0; 
 .grid-results { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
 .grid-programs { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
 .card { background: var(--panel); border: 1px solid var(--line); }
-.card .photo-athlete { aspect-ratio: 4 / 5; }
+.card .photo-athlete { aspect-ratio: 4 / 5; background-position: 50% 30%; }
 .card .photo-result { aspect-ratio: 16 / 10; }
 .card-body { padding: 20px 24px 24px; }
 .card-name { font-family: var(--display); font-weight: 700; font-size: 28px; text-transform: uppercase; line-height: 1.1; }
@@ -84,6 +84,15 @@ h1, h2, h3 { font-family: var(--display); text-transform: uppercase; margin: 0; 
 .medals { display: flex; flex-wrap: wrap; gap: 8px 20px; font-weight: 600; font-size: 15px; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
 .gold { background: #FACC15; } .silver { background: #D4D4D4; } .bronze { background: #D97706; }
+
+/* Cutout photos (transparent PNG/WebP) */
+.photo-cutout { background-size: contain; background-position: center bottom; background-color: #1A1A1A; }
+
+/* Roster */
+.grid-roster { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.roster-card { background: var(--panel); border: 1px solid var(--line); border-bottom: 4px solid var(--red); overflow: hidden; }
+.roster-photo { aspect-ratio: 3 / 4; background: center bottom / contain no-repeat; margin: 16px 12px 0; }
+.roster-name { font-family: var(--display); font-weight: 700; font-size: 24px; text-transform: uppercase; line-height: 1.1; padding: 14px 16px 16px; border-top: 1px solid var(--line); }
 
 /* Programs */
 .program { position: relative; min-height: 440px; display: flex; align-items: flex-end; overflow: hidden; border: 1px solid var(--line); }
