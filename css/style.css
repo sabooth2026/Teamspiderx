@@ -65,16 +65,17 @@ h1, h2, h3 { font-family: var(--display); text-transform: uppercase; margin: 0; 
 /* Stat strip */
 .stats { background: var(--red); color: var(--black); }
 .stats .wrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px; padding-top: 28px; padding-bottom: 28px; }
-.stat-big { font-family: var(--display); font-weight: 800; font-size: 44px; line-height: 1; }
+.stat-big { font-family: var(--display); font-weight: 800; font-size: clamp(30px, 3.2vw, 44px); line-height: 1; }
 .stat-small { font-weight: 600; font-size: 15px; }
 
 /* Cards */
 .grid { display: grid; gap: 24px; }
-.grid-athletes { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.grid-athletes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 900px) { .grid-athletes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .grid-results { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
 .grid-programs { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
 .card { background: var(--panel); border: 1px solid var(--line); }
-.card .photo-athlete { aspect-ratio: 4 / 5; background-position: 50% 30%; }
+.card .photo-athlete { aspect-ratio: 4 / 5; background-position: 50% 20%; }
 .card .photo-result { aspect-ratio: 16 / 10; }
 .card-body { padding: 20px 24px 24px; }
 .card-name { font-family: var(--display); font-weight: 700; font-size: 28px; text-transform: uppercase; line-height: 1.1; }
@@ -88,7 +89,14 @@ h1, h2, h3 { font-family: var(--display); text-transform: uppercase; margin: 0; 
 /* Cutout photos (transparent PNG/WebP) */
 .photo-cutout { background-size: contain; background-position: center bottom; background-color: #1A1A1A; }
 
-/* Roster */
+/* Elite roster */
+.grid-elite { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }
+.elite-card { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border: 1px solid var(--line); transition: transform .2s, border-color .2s; }
+.elite-item { margin: 0; }
+.elite-item figcaption { font-family: var(--display); font-weight: 700; font-size: 18px; text-transform: uppercase; letter-spacing: .04em; margin-top: 8px; line-height: 1.1; }
+.elite-item:hover .elite-card { transform: translateY(-4px); border-color: var(--red); }
+
+/* Roster (unused) */
 .grid-roster { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .roster-card { background: var(--panel); border: 1px solid var(--line); border-bottom: 4px solid var(--red); overflow: hidden; }
 .roster-photo { aspect-ratio: 3 / 4; background: center bottom / contain no-repeat; margin: 16px 12px 0; }
