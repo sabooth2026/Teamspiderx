@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join | Team SPIDERx</title>
+<meta name="description" content="Sign up for Team SPIDERx youth archery in Texas.">
+<!-- Link previews (Facebook, Messages, etc.). Change SITE_URL when the site moves to teamspiderx.com. -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Team SPIDERx">
+<meta property="og:title" content="Join | Team SPIDERx">
+<meta property="og:description" content="Sign up for Team SPIDERx youth archery in Texas.">
+<meta property="og:image" content="https://sabooth2026.github.io/Teamspiderx/images/og-image.jpg?v=1">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Team SPIDERx: youth competitive archery in Texas">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://sabooth2026.github.io/Teamspiderx/images/og-image.jpg?v=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=20">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="logo" href="index.html"><span class="logo-text">Team SPIDER<span>x</span></span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="index.html#results">Results</a>
+      <a href="team.html">Our Team</a>
+      <a href="index.html#team-usa">Team USA</a>
+      <a href="elite.html">Elite Team</a>
+      <a href="index.html#programs">Youth Program</a>
+      <a href="index.html#events">Events</a>
+      <a href="archemon.html">Archémon Cards</a>
+      <a href="index.html#about">About</a>
+      <a href="coaches.html" class="nav-coaches">Coaches</a>
+    </nav>
+    <a class="btn btn-red" href="join.html">Join the team</a>
+  </div>
+</header>
+
+<main>
+  <section class="wrap section join-page">
+    <ol class="join-steps" aria-label="Sign-up steps">
+      <li class="is-current">1 · Your details</li>
+      <li>2 · Pay in OrgMyRange</li>
+      <li>3 · Coach confirms &amp; welcomes you</li>
+    </ol>
+
+    <div id="join-step1">
+      <p class="eyebrow">Join the team</p>
+      <h1 class="h2">Sign up for Team SPIDERx</h1>
+      <p class="page-lede">Two steps: tell us about your archer here, then pay for the membership in Texas Archery's range system. We'll walk you through the payment on the next screen.</p>
+
+      <form id="join-form" class="join-form" novalidate>
+        <section class="join-panel" aria-labelledby="jh-archers">
+          <h2 id="jh-archers">Archers</h2>
+          <p class="muted-s">Signing up brothers and sisters? Add up to 3 archers on one family membership.</p>
+          <div id="join-archers"></div>
+          <button type="button" id="join-add" class="btn btn-outline">+ Add another archer</button>
+        </section>
+
+        <section class="join-panel" aria-labelledby="jh-parent">
+          <h2 id="jh-parent">Parent or guardian</h2>
+          <div class="join-grid">
+            <label class="jfield"><span>First name</span><input name="parentFirst" autocomplete="given-name" required maxlength="60"></label>
+            <label class="jfield"><span>Last name</span><input name="parentLast" autocomplete="family-name" required maxlength="60"></label>
+            <label class="jfield"><span>Email</span><input name="email" type="email" autocomplete="email" required maxlength="120"></label>
+            <label class="jfield"><span>Mobile phone</span><input name="phone" type="tel" autocomplete="tel" required maxlength="30"></label>
+          </div>
+          <label class="join-hp" aria-hidden="true">Website<input id="join-website" name="website" tabindex="-1" autocomplete="off"></label>
+        </section>
+
+        <section class="join-panel" aria-labelledby="jh-plan">
+          <h2 id="jh-plan">Membership</h2>
+          <div class="join-plans" role="radiogroup" aria-labelledby="jh-plan">
+            <label class="join-plan"><input type="radio" name="plan" value="monthly" checked><span><strong>Monthly</strong><span id="price-monthly" class="muted-s"></span></span></label>
+            <label class="join-plan"><input type="radio" name="plan" value="yearly"><span><strong>Yearly</strong><span id="price-yearly" class="muted-s"></span></span></label>
+          </div>
+          <div class="join-pick"><span class="muted-s">In OrgMyRange you'll choose</span><strong id="join-membership"></strong></div>
+          <p class="muted-s">Membership runs 12 months from your first payment. Includes pins and ribbons and range membership at Texas Archery (20 yard, 50 yard and 3D). Tournament entries and organization memberships are not included.</p>
+        </section>
+
+        <section class="join-panel">
+          <p>Please read the <a href="docs/Team-SPIDERx-Registration-2026-2027.pdf" target="_blank" rel="noopener">2026–2027 registration packet (PDF)</a>: team policies, the waiver and release of liability, the photo release, and the code of conduct.</p>
+          <label class="join-check"><input type="checkbox" name="waiver" required><span>I'm the parent or legal guardian of the archers above. I've read the registration packet and agree to the team policies, the waiver and release of liability, and the code of conduct.</span></label>
+          <label class="join-check"><input type="checkbox" name="photoOk"><span>OK to use photos of my archers to promote Team SPIDERx (photo release).</span></label>
+          <label class="join-check"><input type="checkbox" name="textOk" checked><span>OK to contact me by text about practices and tournaments.</span></label>
+          <p id="join-error" class="join-error" role="alert" hidden></p>
+          <button id="join-submit" class="btn btn-red btn-lg" type="submit">Continue to payment →</button>
+          <p class="muted-s">We only use this to set up your archers with the team. It's private to coaches and never shown on the website.</p>
+        </section>
+      </form>
+    </div>
+
+    <div id="join-step2" hidden>
+      <p class="eyebrow">Almost done</p>
+      <h1 class="h2" id="pay-title" tabindex="-1">Now pay for the membership</h1>
+      <p class="page-lede" id="pay-lede"></p>
+      <div class="pay-pick">
+        <div><span class="pay-label">Choose this membership</span><strong id="pay-membership"></strong><span id="pay-price" class="muted-s"></span></div>
+        <a id="pay-open" class="btn btn-red btn-lg" target="_blank" rel="noopener">Open OrgMyRange ↗</a>
+      </div>
+      <ol class="pay-steps">
+        <li><strong>Open OrgMyRange</strong><span>Use the button above. It opens the Texas Archery login page in a new tab.</span></li>
+        <li><strong>Choose "Forgot my username and password"</strong><span>Even if you've never logged in, this sets up your account. Follow the steps it gives you.</span></li>
+        <li><strong>Go to "Gift Cards / Range Time / Memberships / Range Passes"</strong><span>It's on the main page once you're logged in.</span></li>
+        <li><strong>Click "Buy a Range Pass or Membership"</strong><span id="pay-step4"></span></li>
+      </ol>
+      <p class="pay-after">That's it. A coach will confirm your payment and reach out with a welcome message and our team WhatsApp group. Keep this page open while you pay, or <button type="button" id="pay-print" class="link-btn">print these steps</button>.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer" id="about">
+  <div class="wrap">
+    <div>
+      <div class="logo-text">Team SPIDER<span>x</span></div>
+      <p class="muted">A community of youth archers · Texas</p>
+    </div>
+    <div>
+      <div class="footer-label">Contact</div>
+      <a href="mailto:IamTeamSPIDERx@gmail.com">IamTeamSPIDERx@gmail.com</a>
+    </div>
+    <div>
+      <div class="footer-label">Follow</div>
+      <div class="socials">
+        <a href="#">Facebook</a>
+        <a href="#">YouTube</a>
+        <a href="#">Eyes on Score</a>
+      </div>
+    </div>
+  </div>
+</footer>
+<script type="module" src="js/join.js?v=1"></script>
+</body>
+</html>
