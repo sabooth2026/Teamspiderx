@@ -527,3 +527,4 @@ h1, h2, h3 { font-family: var(--display); text-transform: uppercase; margin: 0; 
 .spill-pending { background: #F5C542; color: #0A0A0A; }
 .spill-paid { background: #15803D; color: #fff; }
 .spill-sent { background: #404040; color: #fff; }
+#pay-title:focus { outline: none; }
