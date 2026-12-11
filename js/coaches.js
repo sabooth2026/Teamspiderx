@@ -794,6 +794,7 @@ async function publishTeam() {
     const noPhoto = a.photoRelease === false; // no photo release: the public page shows the spider logo
     const o = { name: publicName(a), badge: BADGES.includes(a.badge) ? a.badge : "", photo: noPhoto ? "" : a.photoUrl || "", photoKey: noPhoto ? "" : "elite-" + slug(`${a.firstName} ${a.lastName}`) };
     if (noPhoto) o.noPhoto = true;
+    if (a.usaTeam) o.usa = { y: a.usaYear || "", d: a.usaDivision || "" };
     if (teamSettings.detail === "full") { o.division = a.division || ""; o.ageClass = a.ageClass || ""; }
     // Pins (only when a coach switches "Show archers' pins on the website" on)
     if (teamSettings.pinsShow) {
@@ -932,6 +933,9 @@ function openArcher(a) {
   f.dataset.id = a ? a.id : "";
   $("#archer-title").textContent = a ? `Edit ${a.firstName} ${a.lastName}` : "Add archer";
   for (const [k] of FIELDS) f.elements[k].value = a ? a[k] || "" : "";
+  f.elements.usaTeam.checked = !!(a && a.usaTeam);
+  f.elements.usaYear.value = (a && a.usaYear) || "";
+  f.elements.usaDivision.value = (a && a.usaDivision) || "";
   $("#archer-dialog").showModal();
 }
 $("#add-archer").addEventListener("click", () => openArcher(null));
@@ -942,6 +946,9 @@ $("#archer-form").addEventListener("submit", async (e) => {
   const data = Object.fromEntries(FIELDS.map(([k]) => [k, f.elements[k].value.trim()]));
   if (!data.firstName || !data.lastName) return flash("First and last name are required.", "err");
   const id = f.dataset.id || rosterId(data);
+  data.usaTeam = f.elements.usaTeam.checked;
+  data.usaYear = f.elements.usaYear.value.trim().slice(0, 4);
+  data.usaDivision = f.elements.usaDivision.value.trim().slice(0, 60);
   await setDoc(doc(db, "roster", id), { ...data, updatedAt: serverTimestamp() }, { merge: true });
   $("#archer-dialog").close();
   flash(`${data.firstName} ${data.lastName} saved.`);
@@ -1862,11 +1869,11 @@ function renderArcherPins() {
   const showPanel = `<section class="pin-show">
     <button type="button" class="switch" role="switch" aria-checked="${!!ts.pinsShow}" id="pins-show" aria-label="Show archers' pins on the website"><span></span></button>
     <div><div class="pin-show-title">Show archers' pins on the website</div>
-      <div class="muted-s">${ts.pinsShow ? "On" : "Off"}. When on, pins show for the ${onTeam} archer${onTeam === 1 ? "" : "s"} switched on for the Our Team page (Roster tab), with the same name setting. No photos, emails or phone numbers.</div></div>
+      <div class="muted-s">${ts.pinsShow ? "On" : "Off"}. When on, pins show for the ${onTeam} archer${onTeam === 1 ? "" : "s"} switched on for the Our Team page (Roster tab), with the same name setting. No emails or phone numbers. SPIDERx Elite (Black pin and up) and Team USA cards on the Elite &amp; Pins page show photos, following each family's photo release.</div></div>
     <div class="pin-show-opts">
-      <label><input type="checkbox" id="pins-board" ${ts.pinsBoard !== false ? "checked" : ""} ${ts.pinsShow ? "" : "disabled"}> Awards page pin board</label>
+      <label><input type="checkbox" id="pins-board" ${ts.pinsBoard !== false ? "checked" : ""} ${ts.pinsShow ? "" : "disabled"}> Elite &amp; Pins page</label>
       <label><input type="checkbox" id="pins-team" ${ts.pinsTeam !== false ? "checked" : ""} ${ts.pinsShow ? "" : "disabled"}> Our Team cards</label>
-      <a href="awards.html#pinboard" target="_blank" rel="noopener">See it on the website ↗</a>
+      <a href="awards.html#elite" target="_blank" rel="noopener">See it on the website ↗</a>
     </div></section>`;
   $("#pin-body").innerHTML = showPanel + `<p class="muted-s">Change a pin here to record one by hand, for example pins earned before the website. Badges move up automatically with Black, Silver and Gold pins.</p>
   <div class="table-wrap"><table class="ctable"><thead><tr><th>Archer</th><th>Division</th><th>Indoor pin</th><th>Outdoor pin</th><th>Can order jersey</th><th>Last pin</th><th>Website</th></tr></thead><tbody>
