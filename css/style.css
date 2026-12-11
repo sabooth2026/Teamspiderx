@@ -797,3 +797,50 @@ tr.ev-past td{opacity:.55}
 .team-usa-note .link-btn { margin-left: auto; }
 .team-key { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; color: var(--text-muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 14px; margin-top: 24px; }
 .team-key .tbadge { font-size: 11px; margin-right: 4px; }
+
+/* Parents: send an archer photo (photo.html) */
+.ph-examples { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 20px; align-items: start; margin-bottom: 20px; }
+.ph-ex { margin: 0; background: var(--panel); border: 2px solid #4ADE80; }
+.ph-ex img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; }
+.ph-ex figcaption { padding: 10px 12px; font-size: 14px; }
+.ph-ex figcaption strong { color: #4ADE80; }
+.ph-rules { list-style: none; margin: 0; padding: 0; }
+.ph-rules li { display: flex; flex-direction: column; padding: 10px 0 10px 28px; border-bottom: 1px solid var(--line); position: relative; }
+.ph-rules li::before { content: "✓"; position: absolute; left: 4px; top: 10px; color: #4ADE80; font-weight: 800; }
+.ph-rules span { color: var(--text-muted); font-size: 14px; }
+.ph-donts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 40px; }
+.ph-dont { background: var(--panel); border: 2px solid #7F1D1D; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.ph-dont span { font-size: 34px; }
+.ph-dont strong { color: #F87171; }
+.ph-dont small { color: var(--text-muted); font-size: 13px; }
+.ph-panel { background: var(--panel); border: 1px solid var(--line); padding: 28px; display: grid; grid-template-columns: 1fr 1fr; gap: 36px; align-items: start; }
+.ph-step { font: 800 28px/1.1 var(--display); text-transform: uppercase; margin: 0 0 12px; }
+.ph-find { display: flex; flex-direction: column; gap: 12px; margin-bottom: 18px; }
+.ph-found { border: 1px solid #14532D; background: #0F1F14; padding: 12px 14px; color: #4ADE80; margin: 0 0 20px; }
+.ph-found strong { color: var(--white); }
+.ph-drop { display: block; border: 2px dashed #525252; padding: 22px; text-align: center; cursor: pointer; color: #D4D4D4; }
+.ph-drop:hover { border-color: var(--red); }
+.ph-drop small { color: var(--text-muted); }
+.ph-frame { position: relative; margin-top: 16px; width: min(320px, 100%); aspect-ratio: 3 / 4; background: #1C1C1C; overflow: hidden; }
+.ph-frame img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.ph-line { position: absolute; left: 6%; right: 6%; border-top: 2px dashed #FACC15; color: #FACC15; font-size: 11px; padding-top: 2px; text-shadow: 0 1px 2px #000; }
+.ph-line-top { top: 8%; } .ph-line-bottom { bottom: 8%; }
+.ph-checks { list-style: none; margin: 0 0 14px; padding: 0; font-size: 14px; }
+.ph-checks li { padding: 3px 0; }
+.ph-ok { color: #4ADE80; } .ph-warn { color: #F5B942; } .ph-bad { color: #F87171; }
+.ph-card { margin-bottom: 14px; }
+.ph-card-canvas { width: 100%; max-width: 420px; height: auto; display: block; border: 1px solid var(--line); }
+.ph-ticks { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; font-size: 14px; }
+.ph-ticks label { display: flex; gap: 10px; align-items: flex-start; }
+.ph-ticks input { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--red-bg); margin-top: 1px; }
+.team-photo-link { display: inline-block; margin-top: 10px; font-weight: 600; }
+/* Coaches: photos from parents */
+.psub { background: var(--panel); border: 1px solid var(--line); padding: 16px; display: grid; grid-template-columns: 180px 260px 1fr; gap: 18px; margin-bottom: 14px; align-items: start; }
+.psub img, .psub canvas { width: 100%; height: auto; display: block; border: 1px solid var(--line); }
+.psub-name { font: 800 26px/1 var(--display); text-transform: uppercase; }
+.psub-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+.psub-side { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--text-muted); }
+@media (max-width: 900px) {
+  .ph-examples, .ph-panel, .psub { grid-template-columns: 1fr; }
+  .ph-donts { grid-template-columns: repeat(2, 1fr); }
+}
