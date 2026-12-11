@@ -726,3 +726,17 @@ tr.ev-past td{opacity:.55}
 .pin-show-title { font-family: var(--display); font-weight: 800; font-size: 22px; text-transform: uppercase; }
 .pin-show-opts { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 .pin-show-opts label { display: flex; gap: 8px; align-items: center; }
+
+/* Score card photo (parent pin report + coach view) */
+.pr-card { display: flex; flex-direction: column; gap: 8px; }
+.pr-card-drop { display: block; cursor: pointer; border: 2px dashed rgba(255,255,255,.28); border-radius: 12px; padding: 20px; text-align: center; color: #ddd; line-height: 1.5; transition: border-color .15s, background .15s; }
+.pr-card-drop:hover { border-color: #E31B23; background: rgba(227,27,35,.06); }
+.pr-card-drop img { display: block; max-width: 100%; max-height: 320px; margin: 0 auto; border-radius: 8px; }
+.pr-card-must .pr-card-drop { border-color: #F5B942; background: rgba(245,185,66,.07); }
+.pr-card-req { color: #F5B942; font-weight: 700; }
+.pr-card .link-btn { align-self: flex-start; }
+.pin-card-btn { margin-top: 8px; }
+.pin-card-dlg { max-width: min(920px, 94vw); width: auto; }
+.pin-card-top { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 12px; }
+.pin-card-body { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.pin-card-body img { max-width: 100%; max-height: 75vh; border-radius: 8px; background: #fff; }
