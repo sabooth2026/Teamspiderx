@@ -101,7 +101,7 @@
           <option value="be">Between Ends</option>
           <option value="eos">Eyes on Score</option>
         </select>
-        <input id="tourn-input" type="text" placeholder="Paste a Between Ends link, or type the tournament name" required aria-label="Tournament link or name">
+        <input id="tourn-input" type="text" placeholder="Paste a tournament link or ID, or type its name" required aria-label="Tournament link or name">
         <button class="btn btn-red" type="submit">Add tournament</button>
       </form>
       <div id="tourn-pick-wrap" class="pick" hidden><p class="muted-s">Several tournaments match. Pick one:</p><ul id="tourn-pick"></ul></div>
@@ -109,7 +109,7 @@
       <section id="results" class="results" hidden>
         <div class="results-head">
           <div><h3 id="results-title"></h3><p id="results-meta" class="muted-s"></p></div>
-          <div><span id="results-updated" class="muted-s"></span> <button id="results-refresh" class="btn btn-outline" type="button">Refresh scores</button></div>
+          <div class="results-tools"><span id="results-updated" class="muted-s"></span><label class="auto-toggle"><input id="results-auto" type="checkbox"> Auto-refresh every 15s</label><button id="results-refresh" class="btn btn-outline" type="button">Refresh scores</button></div>
         </div>
         <div id="results-body"></div>
       </section>
@@ -190,6 +190,6 @@
 </footer>
 <script>window.ELITE_ROSTER=["Andrew Xie", "Caelan Shanklin", "Cole Ware", "Connor Goehring", "Ellie Booth", "Hasan El-Abid", "Jacob Goff", "Jewel Blakey", "Joel Bonner", "Joshua Judice", "Josiah Herrington", "Khadijah El-Abid", "Kinley Harris", "Landry Blakey", "Micah Xie", "Milla Shanklin", "Miriam Randall", "Omar El-Abid", "Riley Berger", "Ryleigh Telischak", "Sofia Daily", "Teal Mazzola", "Trustin Nelson", "Vivian Wong"];window.DEFAULT_PHOTOS={"hero": "images/hero.jpg", "program-elite": "images/elite.jpg", "program-youth": "images/program.jpg", "usa-caelan-shanklin": "images/usa-caelan.webp", "usa-micah-xie": "images/usa-micah.webp", "usa-connor-goehring": "images/usa-connor.webp", "usa-jewel-blakey": "images/usa-jewel.webp", "usa-vivian-wong": "images/usa-vivian.webp", "usa-hasan-el-abid": "images/usa-hasan.webp", "elite-andrew-xie": "images/elite/andrew-xie.webp", "elite-caelan-shanklin": "images/elite/caelan-shanklin.webp", "elite-cole-ware": "images/elite/cole-ware.webp", "elite-connor-goehring": "images/elite/connor-goehring.webp", "elite-ellie-booth": "images/elite/ellie-booth.webp", "elite-hasan-el-abid": "images/elite/hasan-el-abid.webp", "elite-jacob-goff": "images/elite/jacob-goff.webp", "elite-jewel-blakey": "images/elite/jewel-blakey.webp", "elite-joel-bonner": "images/elite/joel-bonner.webp", "elite-joshua-judice": "images/elite/joshua-judice.webp", "elite-josiah-herrington": "images/elite/josiah-herrington.webp", "elite-khadijah-el-abid": "images/elite/khadijah-el-abid.webp", "elite-kinley-harris": "images/elite/kinley-harris.webp", "elite-landry-blakey": "images/elite/landry-blakey.webp", "elite-micah-xie": "images/elite/micah-xie.webp", "elite-milla-shanklin": "images/elite/milla-shanklin.webp", "elite-miriam-randall": "images/elite/miriam-randall.webp", "elite-omar-el-abid": "images/elite/omar-el-abid.webp", "elite-riley-berger": "images/elite/riley-berger.webp", "elite-ryleigh-telischak": "images/elite/ryleigh-telischak.webp", "elite-sofia-daily": "images/elite/sofia-daily.webp", "elite-teal-mazzola": "images/elite/teal-mazzola.webp", "elite-trustin-nelson": "images/elite/trustin-nelson.webp", "elite-vivian-wong": "images/elite/vivian-wong.webp"};</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script type="module" src="js/coaches.js?v=1"></script>
+<script type="module" src="js/coaches.js?v=2"></script>
 </body>
 </html>
