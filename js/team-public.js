@@ -26,7 +26,7 @@ async function main() {
     return { ...a, top, elite: BADGES.includes(a.badge) || top >= 7 };
   }).sort((x, y) => (y.usa ? 1 : 0) - (x.usa ? 1 : 0) || (RANK[x.badge] ?? 3) - (RANK[y.badge] ?? 3) || y.top - x.top || x.name.localeCompare(y.name));
   if (!archers.length) {
-    root.innerHTML = `<p class="eyebrow">Our team</p><h1 class="h2">Meet Team SPIDERx</h1><p class="muted">The team list is coming soon.</p>`;
+    root.innerHTML = `<p class="eyebrow">Our team</p><h1 class="h2">Meet Team SPIDERx</h1><p class="muted">The team list is coming soon.</p><a class="team-photo-link" href="photo.html">📷 Parents: send your archer's photo →</a>`;
     return;
   }
   const uploaded = {};
@@ -54,7 +54,8 @@ async function main() {
   root.innerHTML = `
     <div class="team-head">
       <div><p class="eyebrow">Our team</p><h1 class="h2">Meet Team SPIDERx</h1>
-        <p class="muted">Every archer shooting with Team SPIDERx this season${showPins ? ", with their pins" : ""}. Our USA Archery Team members and SPIDERx Elite archers come first.</p></div>
+        <p class="muted">Every archer shooting with Team SPIDERx this season${showPins ? ", with their pins" : ""}. Our USA Archery Team members and SPIDERx Elite archers come first.</p>
+        <a class="team-photo-link" href="photo.html">📷 Parents: send your archer's photo →</a></div>
       <div class="tstats">${stat(archers.length, "archers")}${nUsa ? stat(nUsa, "Team USA", "tstat-usa") : ""}${nElite ? stat(nElite, "SPIDERx Elite", "tstat-elite") : ""}</div>
     </div>
     <div class="team-tools">

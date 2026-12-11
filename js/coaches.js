@@ -5,7 +5,7 @@ import {
   sendEmailVerification, sendPasswordResetEmail, signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc, writeBatch, serverTimestamp, orderBy, query, arrayUnion
+  getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc, writeBatch, serverTimestamp, orderBy, query, arrayUnion, where, deleteField
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
@@ -106,6 +106,7 @@ onAuthStateChanged(auth, async (user) => {
   openTab(location.hash.replace("#", "") || "roster");
   if (location.hash !== "#signups") loadSignups().catch(() => {}); // fills the "Sign-ups" count on the tab
   if (location.hash !== "#pins") loadPinCount().catch(() => {});
+  if (location.hash !== "#photos") loadPhotoSubs(false).catch(() => {});
 });
 
 /* ---------------- Tabs ---------------- */
@@ -1418,7 +1419,116 @@ const PHOTO_SLOTS = [
 ];
 let photoMap = {};
 
+/* Photos from parents (photo.html → "photosubs"): coach checks, the site makes the Team SPIDERx card. */
+let photoSubs = [];
+const cardMaker = () => import("./card-maker.js?v=1");
+function setPhotoBadge() {
+  const n = photoSubs.length, b = $("#photo-badge");
+  b.textContent = n; b.hidden = !n;
+}
+async function loadPhotoSubs(render = true) {
+  const snap = await getDocs(query(collection(db, "photosubs"), where("status", "==", "pending")));
+  photoSubs = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+  setPhotoBadge();
+  if (render) renderPhotoSubs();
+}
+async function renderPhotoSubs() {
+  const box = $("#psub-list");
+  if (!photoSubs.length) { box.innerHTML = `<p class="muted-s">No photos waiting.</p>`; return; }
+  if (!roster.length) await loadRoster();
+  await buildKeyMap();
+  box.innerHTML = photoSubs.map((p) => {
+    const a = roster.find((r) => r.id === keyToRoster.get(p.key));
+    const when = p.createdAt?.toDate ? p.createdAt.toDate() : null;
+    const release = !a ? `<span class="pin-warn">Archer not found on the roster</span>`
+      : a.photoRelease === false ? `<span class="pin-warn">⚠ No photo release: the website shows the spider logo instead of this photo.</span>`
+      : `<span class="ph-ok">✓ Photo release OK</span>`;
+    const size = p.h >= 1200 ? `<span class="ph-ok">✓ ${p.w} × ${p.h}</span>` : `<span class="ph-warn">⚠ Small: ${p.w} × ${p.h} (may look blurry)</span>`;
+    return `<div class="psub" data-psub="${esc(p.id)}">
+      <div><img src="${esc(p.img)}" alt="Photo sent by parent"><div class="muted-s">Sent by parent</div></div>
+      <div class="psub-card"><p class="muted-s">Making the card…</p></div>
+      <div><div class="psub-name">${esc(p.first)} ${esc(p.last)}</div>
+        <div class="muted-s">${when ? ago(when) : ""}${p.contact ? " · " + esc(p.contact) : ""}</div>
+        <div style="margin-top:8px; display:flex; flex-direction:column; gap:4px; font-size:14px">${release}${size}<span class="ph-ok">✓ Parent confirmed: standing, waist up, team jersey, plain background, OK to use</span><span class="psub-note"></span></div>
+        <div class="psub-side">Name on the card: <label><input type="radio" name="side-${esc(p.id)}" value="right" checked> right</label><label><input type="radio" name="side-${esc(p.id)}" value="left"> left</label></div>
+        <div class="psub-actions">${a ? `<button type="button" class="btn btn-red btn-sm" data-ps-ok="${esc(p.id)}">Approve card</button><button type="button" class="btn btn-outline btn-sm" data-ps-plain="${esc(p.id)}">Use photo as is</button>` : ""}<button type="button" class="btn btn-outline btn-sm" data-ps-no="${esc(p.id)}">Decline</button></div>
+      </div></div>`;
+  }).join("");
+  for (const p of photoSubs) makeSubCard(p).catch(() => {});
+}
+async function makeSubCard(p, side = "right") {
+  const el = document.querySelector(`[data-psub="${CSS.escape(p.id)}"] .psub-card`);
+  if (!el) return;
+  el.innerHTML = `<p class="muted-s">Making the card…</p>`;
+  const a = roster.find((r) => r.id === keyToRoster.get(p.key));
+  const cm = await cardMaker();
+  const img = await cm.loadImage(p.img);
+  const r = await cm.makeCard(img, a ? publicName(a) : `${p.first} ${p.last}`, { side });
+  p._card = r.canvas;
+  el.innerHTML = "";
+  el.append(r.canvas);
+  const note = document.querySelector(`[data-psub="${CSS.escape(p.id)}"] .psub-note`);
+  if (note) note.innerHTML = r.warnings.map((w) => `<span class="ph-warn">⚠ ${esc(w)}</span>`).join("<br>");
+}
+$("#psub-list").addEventListener("change", (e) => {
+  const r = e.target.closest('input[type="radio"]');
+  if (!r) return;
+  const p = photoSubs.find((x) => x.id === r.closest("[data-psub]").dataset.psub);
+  if (p) makeSubCard(p, r.value).catch(() => {});
+});
+$("#psub-list").addEventListener("click", async (e) => {
+  const ok = e.target.closest("[data-ps-ok]"), plain = e.target.closest("[data-ps-plain]"), no = e.target.closest("[data-ps-no]");
+  const btn = ok || plain || no;
+  if (!btn) return;
+  const p = photoSubs.find((x) => x.id === (btn.dataset.psOk || btn.dataset.psPlain || btn.dataset.psNo));
+  if (!p) return;
+  const a = roster.find((r) => r.id === keyToRoster.get(p.key));
+  try {
+    if (no) {
+      const reason = prompt(`Decline ${p.first}'s photo? Add a short reason (it goes in the email to the parent), e.g. "too far away, please send a waist-up photo".`, "");
+      if (reason === null) return;
+      await setDoc(doc(db, "photosubs", p.id), { status: "declined", reason: reason.trim().slice(0, 200), img: deleteField(), decidedBy: auth.currentUser.email, decidedAt: serverTimestamp() }, { merge: true });
+      photoSubs = photoSubs.filter((x) => x.id !== p.id);
+      setPhotoBadge(); renderPhotoSubs();
+      if (/@/.test(p.contact || "")) {
+        const body = `Hi,
+
+Thanks for sending ${p.first}'s photo for the Team SPIDERx website. We weren't able to use this one${reason.trim() ? " because " + reason.trim() : ""}.
+
+Please send a new one from ${location.origin}/photo.html : standing and facing the camera, waist up, in the team jersey, with a plain background.
+
+Team SPIDERx Coaches`;
+        window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(p.contact)}&su=${encodeURIComponent("Team SPIDERx photo")}&body=${encodeURIComponent(body)}`, "_blank", "noopener");
+      }
+      flash("Declined. A Gmail draft to the parent opened in a new tab.");
+      return;
+    }
+    if (!a) return flash("That archer isn't on the roster.", "err");
+    btn.disabled = true; btn.textContent = "Saving…";
+    const cm = await cardMaker();
+    let blob;
+    if (ok) {
+      if (!p._card) await makeSubCard(p);
+      blob = await cm.canvasToBlob(p._card, 0.88);
+    } else {
+      const img = await cm.loadImage(p.img);
+      blob = await cm.canvasToBlob(cm.toCanvas(img, 1200), 0.88);
+    }
+    const path = `site/team-${a.id}-${Date.now()}.jpg`;
+    await uploadBytes(sref(storage, path), blob, { contentType: "image/jpeg" });
+    const url = await getDownloadURL(sref(storage, path));
+    await setDoc(doc(db, "photosubs", p.id), { status: "approved", img: deleteField(), photoUrl: url, decidedBy: auth.currentUser.email, decidedAt: serverTimestamp() }, { merge: true });
+    photoSubs = photoSubs.filter((x) => x.id !== p.id);
+    setPhotoBadge(); renderPhotoSubs();
+    await updateArchers([a.id], { photoUrl: url }, `${a.firstName} ${a.lastName}'s photo is on the Our Team page${a.publicShow ? "" : " (switch them on in the Roster tab to show it)"}.`);
+  } catch (err) {
+    flash("Couldn't save: " + err.message, "err");
+    btn.disabled = false;
+  }
+});
+
 async function loadPhotos() {
+  loadPhotoSubs().catch((err) => { $("#psub-list").innerHTML = `<p class="muted-s">Couldn't load parent photos: ${esc(err.message)}</p>`; });
   const snap = await getDoc(doc(db, "site", "photos"));
   photoMap = (snap.exists() && snap.data()) || {};
   $("#photo-groups").innerHTML = PHOTO_SLOTS.map((g) => `
