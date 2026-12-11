@@ -1,3 +1,6 @@
+/* Anything marked hidden stays hidden, even if a layout rule sets display. */
+[hidden] { display: none !important; }
+
 /* Team SPIDERx — site styles */
 :root {
   --black: #0A0A0A;
