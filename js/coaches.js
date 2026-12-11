@@ -462,6 +462,7 @@ $("#tfaa-add").addEventListener("click", async () => {
   try {
     await setDoc(doc(db, "tournaments", "tfaa-" + i.id), {
       source: "tfaa", extId: String(i.id), name: i.name, location: i.loc, startDate: i.startDate, endDate: i.endDate,
+      season: ($("#tfaa-season").selectedOptions[0] || {}).textContent || "",
       addedBy: auth.currentUser.email, addedAt: serverTimestamp()
     });
     flash(`Added ${i.name}.`);
@@ -592,6 +593,7 @@ async function publishResults(t, sections) {
     v: 1, id: t.id, source: t.source, extId: t.extId, name: t.name, location: t.location || "",
     startDate: t.startDate || "", endDate: t.endDate || "",
     onHome: prev ? prev.onHome !== false : true, status: (prev && prev.status) || "auto",
+    season: t.season || (prev && prev.season) || "", groupOverride: (prev && prev.groupOverride) || "",
     sections: withRows.map((s) => ({ name: s.name, innerLabel: s.innerLabel, bracket: !!s.bracket, rows: publicRows(s.rows) })),
     keys: [...new Set(withRows.flatMap((s) => s.rows.map((r) => r.key)))],
     updated: new Date().toISOString()
@@ -603,6 +605,10 @@ function showPublicControls(p) {
   $("#pub-tools").hidden = false;
   $("#pub-home").checked = p.onHome !== false;
   $("#pub-status").value = p.status || "auto";
+  const go = p.groupOverride || "";
+  $("#pub-group").value = go === "" ? "auto" : go === "none" ? "none" : "custom";
+  $("#pub-group-name").hidden = !(go && go !== "none");
+  $("#pub-group-name").value = go && go !== "none" ? go : "";
   $("#pub-note").textContent = p.sections.length
     ? "Visible on the public Results page" + (p.onHome !== false ? " and the homepage." : ".")
     : "No SPIDERx archers found yet, so nothing shows publicly.";
@@ -615,6 +621,18 @@ async function updatePublic(change) {
 }
 $("#pub-home").addEventListener("change", (e) => updatePublic({ onHome: e.target.checked }));
 $("#pub-status").addEventListener("change", (e) => updatePublic({ status: e.target.value }));
+// Season group on the public Results page: automatic (TFAA by season, USATS + JOAD Nationals by year),
+// no group (shown under Other events), or a custom group name shared by several tournaments.
+$("#pub-group").addEventListener("change", (e) => {
+  const v = e.target.value;
+  if (v === "custom") { $("#pub-group-name").hidden = false; $("#pub-group-name").focus(); return; }
+  $("#pub-group-name").hidden = true;
+  updatePublic({ groupOverride: v === "none" ? "none" : "" });
+});
+$("#pub-group-name").addEventListener("change", (e) => {
+  const name = e.target.value.trim();
+  if (name) updatePublic({ groupOverride: name.slice(0, 80) });
+});
 
 // Auto-refresh between ends (every 15 seconds while switched on)
 let autoTimer = null;

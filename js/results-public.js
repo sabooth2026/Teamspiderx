@@ -227,16 +227,193 @@ async function homepage(root) {
   startLive(p, draw);
 }
 
+/* ---------- season groups (Every tournament page) ---------- */
+// Tournaments are grouped into seasons so a long league doesn't bury the big events:
+//   TFAA shoots           -> "TFAA <season>"            (kind "tfaa")
+//   USATS + JOAD Nationals -> "USA Archery <year> season" (kind "usa")
+//   anything else          -> "Other events" cards        (kind "other")
+// A coach can override the group per tournament on the Coaches page.
+const USA_RX = /\bUSATS?\b|USA Archery Target Series|JOAD (Target )?Nationals|JOAD U\.?S\.? Open/i;
+const GOLD = "#F5C542", BRONZE = "#E0A46B", SILVER = "#D4D4D8";
+function groupOf(p) {
+  if (p.groupOverride === "none") return { key: "other", name: "Other events", kind: "other" };
+  if (p.groupOverride) return { key: "g:" + p.groupOverride.toLowerCase(), name: p.groupOverride, kind: /tfaa/i.test(p.groupOverride) ? "tfaa" : "usa" };
+  const year = (p.startDate || "").slice(0, 4);
+  if (p.source === "tfaa") { const n = p.season ? `TFAA ${p.season}` : `TFAA ${year}`; return { key: "g:" + n.toLowerCase(), name: n, kind: "tfaa" }; }
+  if (USA_RX.test(p.name || "") && year) { const n = `USA Archery ${year} season`; return { key: "g:" + n.toLowerCase(), name: n, kind: "usa" }; }
+  return { key: "other", name: "Other events", kind: "other" };
+}
+const keyName = (n) => String(n || "").toLowerCase().normalize("NFD").replace(/[^a-z]/g, "");
+function shortName(p) {
+  const m = /USATS?\s*#\s*(\d+)/i.exec(p.name || "");
+  if (m) return `USATS #${m[1]}`;
+  if (/JOAD (Target )?Nationals/i.test(p.name || "")) return "Nationals";
+  return p.name;
+}
+function cleanEventName(p) {
+  return String(p.name || "").replace(/^USAT\s*#\s*(\d+)\s*\d{4}\s*/i, "USATS #$1 ").replace(/^\d{4}\s+/, "").replace(/\bEaston Foundations |Rebel Gear |WIAWIS /g, "");
+}
+function shortDate(a, b) {
+  const A = parseDate(a), B = parseDate(b) || A;
+  if (!A) return "";
+  const m = (d) => d.toLocaleDateString("en-US", { month: "short" });
+  if (!B || +A === +B) return `${m(A)} ${A.getDate()}`;
+  return m(A) === m(B) ? `${m(A)} ${A.getDate()}–${B.getDate()}` : `${m(A)} ${A.getDate()} – ${m(B)} ${B.getDate()}`;
+}
+function medalDots(g, sv, b) {
+  const one = (n, col, label) => n ? `<span class="mdot" style="color:${col}"><span aria-hidden="true" style="background:${col}"></span>${n} ${label}</span>` : "";
+  return (g || sv || b) ? `<span class="mdots">${one(g, GOLD, "gold")}${one(sv, SILVER, "silver")}${one(b, BRONZE, "bronze")}</span>` : `<span class="muted-s">—</span>`;
+}
+function finishStyle(rank, finish) {
+  if (rank === 1 && /gold/i.test(finish)) return ` style="color:${GOLD}"`;
+  if (rank === 2 && /silver/i.test(finish)) return ` style="color:${SILVER}"`;
+  if (rank === 3 && /bronze/i.test(finish)) return ` style="color:${BRONZE}"`;
+  return "";
+}
+// Everything a season card needs, worked out from the tournaments' public results.
+function seasonStats(events) {
+  const hasBracket = events.some((p) => p.sections.some((s) => s.bracket && s.rows.length));
+  const people = new Map();
+  const ev = events.map((p) => {
+    const br = p.sections.find((s) => s.bracket && s.rows.length);
+    const qual = p.sections.find((s) => !s.bracket && s.rows.length);
+    const names = new Set(p.sections.flatMap((s) => s.rows.map((r) => keyName(r.name))));
+    const settled = (r) => !/^(In |Advancing)/.test(r.finish || "");
+    const medal = (n) => br ? br.rows.filter((r) => r.rank === n && settled(r)).length : 0;
+    const rowsMain = (qual || p.sections[0]).rows;
+    const firsts = rowsMain.filter((r) => r.rank === 1).length;
+    const perfect = rowsMain.filter((r) => r.total === 300).length;
+    let best = "";
+    if (br) {
+      const top = Math.min(...br.rows.map((r) => r.rank || 1e9));
+      const who = br.rows.filter((r) => r.rank === top);
+      best = top < 1e9 ? { rank: top, label: who[0].finish.split(" · ")[0], names: who.map((r) => r.name) } : "";
+    }
+    for (const sec of p.sections) for (const r of sec.rows) {
+      const k = keyName(r.name);
+      const x = people.get(k) || { name: r.name, cat: r.cat, events: new Set(), g: 0, s: 0, b: 0, top8: 0, bestRank: 1e9, bestLabel: "", bestAt: [], bestQual: 1e9, scores: [], high: 0, highX: 0, firsts: 0 };
+      x.events.add(p.id); x.cat = r.cat;
+      if (sec.bracket) {
+        if (settled(r) && r.rank === 1) x.g++; if (settled(r) && r.rank === 2) x.s++; if (settled(r) && r.rank === 3) x.b++;
+        if (r.rank && r.rank <= 8) x.top8++;
+        if (r.rank && r.rank < x.bestRank) { x.bestRank = r.rank; x.bestLabel = r.finish.split(" · ")[0]; x.bestAt = [shortName(p)]; }
+        else if (r.rank && r.rank === x.bestRank && !x.bestAt.includes(shortName(p))) x.bestAt.push(shortName(p));
+      } else if (sec === qual) {
+        if (r.rank && r.rank < x.bestQual) x.bestQual = r.rank;
+        if (r.arrows) { x.scores.push(r.total); if (r.total > x.high || (r.total === x.high && r.inner > x.highX)) { x.high = r.total; x.highX = r.inner; } }
+        if (r.rank === 1) x.firsts++;
+      }
+      people.set(k, x);
+    }
+    return { p, archers: names.size, gold: medal(1), silver: medal(2), bronze: medal(3), firsts, perfect, best };
+  });
+  const list = [...people.values()];
+  return {
+    hasBracket, ev, people: list,
+    archers: list.length,
+    gold: ev.reduce((n, e) => n + e.gold, 0), silver: ev.reduce((n, e) => n + e.silver, 0), bronze: ev.reduce((n, e) => n + e.bronze, 0),
+    top8: list.reduce((n, x) => n + x.top8, 0), firsts: ev.reduce((n, e) => n + e.firsts, 0), perfect: ev.reduce((n, e) => n + e.perfect, 0)
+  };
+}
+function seasonCard(g, open) {
+  const events = g.events.slice().sort((a, b) => (b.startDate || "").localeCompare(a.startDate || ""));
+  const st = seasonStats(events);
+  const first = events[events.length - 1], last = events[0];
+  const range = `${shortDate(first.startDate)} – ${shortDate(last.endDate || last.startDate)}, ${(last.startDate || "").slice(0, 4)}`;
+  const stat = (big, small, col) => `<div class="sstat"><span${col ? ` style="color:${col}"` : ""}>${big}</span><small>${small}</small></div>`;
+  const stats = st.hasBracket
+    ? stat(events.length, "events") + stat(st.archers, "SPIDERx archers") + (st.gold ? stat(st.gold, "gold", GOLD) : "") + (st.silver ? stat(st.silver, "silver", SILVER) : "") + (st.bronze ? stat(st.bronze, "bronze", BRONZE) : "") + stat(st.top8, "top-8 finishes")
+    : stat(events.length, g.kind === "tfaa" ? "shoots" : "events") + stat(st.archers, "SPIDERx archers") + stat(st.firsts, "first places") + (st.perfect ? stat(st.perfect, "perfect 300s") : "");
+  const evRows = st.ev.map((e) => {
+    const loc = e.p.location ? `<span class="muted-s">${esc(e.p.location)}</span>` : "";
+    const name = `<a href="results.html?t=${encodeURIComponent(e.p.id)}">${esc(g.kind === "tfaa" ? e.p.name : cleanEventName(e.p))}</a>`;
+    if (st.hasBracket) {
+      const best = e.best ? `<strong${finishStyle(e.best.rank, e.best.label)}>${esc(e.best.label)} · ${esc(e.best.names.join(", "))}</strong>` : `<span class="muted-s">—</span>`;
+      return `<tr><td class="nowrap muted-s">${shortDate(e.p.startDate, e.p.endDate)}</td><th scope="row"><span class="stack">${name}${loc}</span></th><td class="num">${e.archers}</td><td class="num">${medalDots(e.gold, e.silver, e.bronze)}</td><td>${best}</td></tr>`;
+    }
+    return `<tr><td class="nowrap muted-s">${shortDate(e.p.startDate, e.p.endDate)}</td><th scope="row"><span class="stack">${name}${loc}</span></th><td class="num">${e.archers}</td><td class="num"><strong${e.firsts ? ` style="color:${GOLD}"` : ""}>${e.firsts}</strong></td></tr>`;
+  }).join("");
+  const evHead = st.hasBracket
+    ? `<th scope="col">Date</th><th scope="col">Event</th><th scope="col" class="num">Archers</th><th scope="col" class="num">Medals</th><th scope="col">Best finish</th>`
+    : `<th scope="col">Date</th><th scope="col">${g.kind === "tfaa" ? "Shoot" : "Event"}</th><th scope="col" class="num">Archers</th><th scope="col" class="num">1st places</th>`;
+  const people = st.people.slice().sort(st.hasBracket
+    ? (a, b) => b.g - a.g || b.s - a.s || b.b - a.b || a.bestRank - b.bestRank || b.events.size - a.events.size || a.bestQual - b.bestQual
+    : (a, b) => b.events.size - a.events.size || (avg(b) - avg(a)) || b.high - a.high);
+  function avg(x) { return x.scores.length ? x.scores.reduce((n, v) => n + v, 0) / x.scores.length : 0; }
+  const who = (x) => `<th scope="row"><span class="stack"><strong>${esc(x.name)}</strong><span class="muted-s">${esc(x.cat)}</span></span></th>`;
+  const leadRows = people.map((x, i) => {
+    const hide = i >= 10 ? ` class="more-row" hidden` : "";
+    if (st.hasBracket) {
+      const best = x.bestRank < 1e9 ? `<strong${finishStyle(x.bestRank, x.bestLabel)}>${esc(x.bestLabel)} · ${esc(x.bestAt.join(", "))}</strong>` : `<span class="muted-s">—</span>`;
+      return `<tr${hide}>${who(x)}<td class="num">${x.events.size}</td><td class="num">${medalDots(x.g, x.s, x.b)}</td><td>${best}</td><td class="num">${x.bestQual < 1e9 ? ordinal(x.bestQual) : "—"}</td></tr>`;
+    }
+    const a = avg(x);
+    return `<tr${hide}>${who(x)}<td class="num">${x.events.size}</td><td class="num strong">${a ? a.toFixed(1) : "—"}</td><td class="num nowrap">${x.high ? `${x.high} · ${x.highX}X` : "—"}</td><td class="num"><strong${x.firsts ? ` style="color:${GOLD}"` : ""}>${x.firsts}</strong></td></tr>`;
+  }).join("");
+  const leadHead = st.hasBracket
+    ? `<th scope="col">Archer</th><th scope="col" class="num">Events</th><th scope="col" class="num">Medals</th><th scope="col">Best finish</th><th scope="col" class="num">Best qual</th>`
+    : `<th scope="col">Archer</th><th scope="col" class="num">Shoots</th><th scope="col" class="num">Avg</th><th scope="col" class="num">High</th><th scope="col" class="num">1st</th>`;
+  const id = "sg-" + g.key.replace(/[^a-z0-9]+/g, "-");
+  return `
+  <section class="season" data-kind="${g.kind}" aria-labelledby="${id}-h">
+    <div class="season-head">
+      <div class="season-title"><span class="season-kicker">${g.kind === "tfaa" ? "Texas Field Archery league" : g.kind === "usa" ? "USA Archery Target Series + JOAD Nationals" : ""} · ${esc(range)}</span>
+        <h2 id="${id}-h">${esc(g.name)}</h2></div>
+      <div class="season-stats">${stats}
+        <button type="button" class="btn btn-outline btn-sm" data-toggle="${id}" aria-expanded="${open}" aria-controls="${id}">${open ? "Hide" : "Show"} ${g.kind === "tfaa" ? "shoots" : "events"}</button></div>
+    </div>
+    <div class="season-body" id="${id}"${open ? "" : " hidden"}>
+      <div class="season-block"><p class="latest-label">${g.kind === "tfaa" ? "Shoots" : "Events"}</p>
+        <div class="rtable-wrap"><table class="rtable season-table"><thead><tr>${evHead}</tr></thead><tbody>${evRows}</tbody></table></div>
+        <p class="muted-s">${st.hasBracket ? "Medals and finishes are from the elimination brackets. " : ""}Click ${g.kind === "tfaa" ? "a shoot" : "an event"} for its full results. Newest first.</p></div>
+      <div class="season-block"><p class="latest-label">Season leaders</p>
+        <div class="rtable-wrap"><table class="rtable season-table"><thead><tr>${leadHead}</tr></thead><tbody>${leadRows}</tbody></table></div>
+        ${people.length > 10 ? `<button type="button" class="btn btn-outline btn-sm" data-more="${id}">Show all ${people.length} archers</button>` : ""}</div>
+    </div>
+  </section>`;
+}
+function everyTournament(root, all) {
+  const groups = new Map(), others = [];
+  for (const p of all) {
+    const g = groupOf(p);
+    if (g.kind === "other") { others.push(p); continue; }
+    if (!groups.has(g.key)) groups.set(g.key, { ...g, events: [] });
+    groups.get(g.key).events.push(p);
+  }
+  const latest = (g) => g.events.reduce((m, p) => (p.startDate > m ? p.startDate : m), "");
+  const list = [...groups.values()].sort((a, b) => latest(b).localeCompare(latest(a)));
+  const openKinds = new Set();
+  const cards = list.map((g) => { const open = !openKinds.has(g.kind); openKinds.add(g.kind); return seasonCard(g, open); }).join("");
+  const kinds = [...new Set(list.map((g) => g.kind))];
+  const chip = (k, label, on) => `<button type="button" class="chip" data-filter="${k}" aria-pressed="${on}">${label}</button>`;
+  const chips = chip("all", "All", true) + (kinds.includes("usa") ? chip("usa", "USA Archery") : "") + (kinds.includes("tfaa") ? chip("tfaa", "TFAA league") : "") + (others.length ? chip("other", "Other") : "");
+  root.innerHTML = `
+    <p class="eyebrow">Results</p><h1 class="h2">Every tournament</h1>
+    <div class="chips" role="group" aria-label="Show">${chips}</div>
+    ${cards}
+    ${others.length ? `<section class="season-other" data-kind="other"><p class="latest-label">Other events</p>
+      <div class="recent-grid">${others.sort((a, b) => (b.startDate || "").localeCompare(a.startDate || "")).map(recentCard).join("")}</div></section>` : ""}`;
+  root.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-toggle]");
+    if (t) { const body = document.getElementById(t.dataset.toggle); const open = body.hidden; body.hidden = !open; t.setAttribute("aria-expanded", open); t.textContent = t.textContent.replace(/^(Hide|Show)/, open ? "Hide" : "Show"); }
+    const m = e.target.closest("[data-more]");
+    if (m) { document.getElementById(m.dataset.more).querySelectorAll(".more-row").forEach((r) => (r.hidden = false)); m.remove(); }
+    const f = e.target.closest("[data-filter]");
+    if (f) {
+      root.querySelectorAll("[data-filter]").forEach((b) => b.setAttribute("aria-pressed", b === f));
+      root.querySelectorAll("[data-kind]").forEach((sec) => (sec.hidden = f.dataset.filter !== "all" && sec.dataset.kind !== f.dataset.filter));
+    }
+  });
+}
+
 /* ---------- results page ---------- */
 async function resultsPage(root) {
   const all = await loadAll();
   const id = new URLSearchParams(location.search).get("t");
   const p = id && all.find((x) => x.id === id);
   if (!p) {
-    root.innerHTML = all.length ? `
-      <p class="eyebrow">Results</p><h1 class="h2">Every tournament</h1>
-      <div class="recent-grid recent-grid-page">${all.map(recentCard).join("")}</div>`
-      : `<p class="eyebrow">Results</p><h1 class="h2">Results</h1><p class="muted">No tournament results posted yet.</p>`;
+    if (!all.length) { root.innerHTML = `<p class="eyebrow">Results</p><h1 class="h2">Results</h1><p class="muted">No tournament results posted yet.</p>`; return; }
+    everyTournament(root, all);
     return;
   }
   const draw = () => {
