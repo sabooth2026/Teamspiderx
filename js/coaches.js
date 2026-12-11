@@ -1540,6 +1540,9 @@ function openEvent(e, copy = false) {
   $("#ev-notes").value = e ? (e.notes || "") : "";
   $("#ev-show").checked = e ? e.show !== false : true;
   $("#ev-error").textContent = "";
+  $("#ev-eos-q").value = "";
+  $("#ev-eos-list").hidden = true;
+  $("#ev-eos-list").innerHTML = "";
   $("#event-dialog").showModal();
   (copy ? $("#ev-start") : $("#ev-name")).focus();
 }
@@ -1585,4 +1588,64 @@ $("#event-body").addEventListener("click", async (ev) => {
       await saveEvents(`${e.name} is now ${e.show === false ? "shown on" : "hidden from"} the website.`);
     }
   } catch (err) { events = before; renderEvents(); flash("Couldn't save: " + err.message, "err"); }
+});
+
+
+/* Eyes on Score: search upcoming tournaments and fill the event form.
+   Their public list has the name, start date, days, venue, group and registration close date. Their
+   registration links aren't public, so the coach pastes that link in. */
+const EOS_ORGS = { USA_ARCHERY: "USA Archery", NFAA: "NFAA", ASA: "ASA", TFAA: "TFAA", FOUR_H: "4-H", "4H": "4-H" };
+const eosOrg = (o) => EOS_ORGS[o] || (o ? String(o).toLowerCase().replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : "");
+let eosHits = [];
+async function eosEventSearch() {
+  const term = $("#ev-eos-q").value.trim();
+  const list = $("#ev-eos-list");
+  list.hidden = false;
+  list.innerHTML = `<li class="muted-s">Searching Eyes on Score…</li>`;
+  const q = encodeURIComponent(term);
+  const seen = new Set();
+  eosHits = [];
+  for (const status of ["upcoming", "live"]) {
+    for (let page = 1; page <= 3; page++) {
+      const d = await eosGet(`/tournaments/public?status=${status}${term ? `&search=${q}` : ""}&page=${page}&limit=20`).catch(() => null);
+      if (!d) break;
+      for (const t of d.items || []) if (!seen.has(t.id)) { seen.add(t.id); eosHits.push(t); }
+      if (!d.items || d.items.length < 20 || page * 20 >= (d.total || 0)) break;
+    }
+  }
+  eosHits.sort((a, b) => String(a.startDate || "9").localeCompare(String(b.startDate || "9")));
+  if (!eosHits.length) {
+    list.innerHTML = `<li class="muted-s">No upcoming Eyes on Score tournaments match${term ? ` “${esc(term)}”` : ""}. Some events only appear on <a href="https://eyesonscore.com/tournament-registration" target="_blank" rel="noopener">their registration list ↗</a>; fill those in by hand.</li>`;
+    return;
+  }
+  list.innerHTML = eosHits.map((t, i) => {
+    const d = t.startDate ? fmtDate(new Date(t.startDate)) : "Date not set";
+    return `<li><button type="button" class="link-btn" data-eos-pick="${i}">${esc(t.tournamentName)}</button> <span class="muted-s">${esc(d)}${t.venue || t.clubName ? " · " + esc(t.venue || t.clubName) : ""}${t.orgType ? " · " + esc(eosOrg(t.orgType)) : ""}</span></li>`;
+  }).join("");
+}
+$("#ev-eos-go").addEventListener("click", () => eosEventSearch().catch((e) => { $("#ev-eos-list").innerHTML = `<li class="muted-s">${esc(e.message)}</li>`; }));
+$("#ev-eos-q").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#ev-eos-go").click(); } });
+$("#ev-eos-list").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-eos-pick]");
+  if (!b) return;
+  const t = eosHits[+b.dataset.eosPick];
+  if (!t) return;
+  $("#ev-name").value = t.tournamentName || "";
+  const start = t.startDate ? new Date(t.startDate) : null;
+  if (start && !isNaN(start)) {
+    $("#ev-start").value = ymd(start);
+    const days = Math.max(1, +t.numberOfDaysToShoot || 1);
+    $("#ev-end").value = days > 1 ? ymd(new Date(start.getFullYear(), start.getMonth(), start.getDate() + days - 1)) : "";
+  }
+  $("#ev-place").value = [t.venue, t.clubName].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(", ");
+  const org = eosOrg(t.orgType);
+  if (ORGS.includes(org)) { $("#ev-org").value = org; $("#ev-org-other").value = ""; }
+  else { $("#ev-org").value = ""; $("#ev-org-other").value = org; }
+  const close = t.closeDate ? new Date(t.closeDate) : null;
+  const bits = [];
+  if (t.gameType) bits.push(t.gameType);
+  if (close && !isNaN(close)) bits.push(`Registration closes ${fmtDate(close, false)}`);
+  if (!$("#ev-notes").value.trim()) $("#ev-notes").value = bits.join(" · ");
+  $("#ev-eos-list").innerHTML = `<li class="eos-picked">✓ Filled in from Eyes on Score. Check the details, then paste the registration link below.</li>`;
+  $("#ev-link").focus();
 });
