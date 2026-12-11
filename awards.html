@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Elite & Pins | Team SPIDERx</title>
-<meta name="description" content="Team SPIDERx Elite, our USA Archery Team members, and the pin and jersey award program.">
+<title>Pins & Jerseys | Team SPIDERx</title>
+<meta name="description" content="The Team SPIDERx pin and jersey award program: scores needed for every pin, and how to report one.">
 <!-- Link previews (Facebook, Messages, etc.). Change SITE_URL when the site moves to teamspiderx.com. -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Team SPIDERx">
-<meta property="og:title" content="Elite & Pins | Team SPIDERx">
-<meta property="og:description" content="Team SPIDERx Elite, our USA Archery Team members, and the pin and jersey award program.">
+<meta property="og:title" content="Pins & Jerseys | Team SPIDERx">
+<meta property="og:description" content="The Team SPIDERx pin and jersey award program: scores needed for every pin, and how to report one.">
 <meta property="og:image" content="https://teamspiderx.com/images/og-image.jpg?v=1">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=36">
+<link rel="stylesheet" href="css/style.css?v=37">
 </head>
 <body>
 
@@ -29,7 +29,7 @@
     <nav class="nav" aria-label="Main">
       <a href="index.html#results">Results</a>
       <a href="team.html">Our Team</a>
-      <a href="awards.html">Elite &amp; Pins</a>
+      <a href="awards.html">Pins &amp; Jerseys</a>
       <a href="index.html#programs">Youth Program</a>
       <a href="events.html">Events</a>
       <a href="archemon.html">Archémon Cards</a>
@@ -42,9 +42,10 @@
 
 <main>
   <section class="wrap page-head">
-    <p class="eyebrow">Elite &amp; Pins</p>
-    <h1 class="h2 ep-title">Earn the pins.<br>Make Elite. <span>Wear the flag.</span></h1>
-    <p class="page-lede">Every Team SPIDERx archer climbs the same ladder of 11 pins. Shoot the scores, earn the pins, and the Black pin puts you on the SPIDERx Elite team.</p>
+    <p class="eyebrow">Award program</p>
+    <h1 class="h2">Earn your pins.<br>Earn your jersey.</h1>
+    <p class="page-lede">Every Team SPIDERx archer works up a ladder of 11 pins. Hit the score for your bow, earn the pin, and move up through our team jerseys.</p>
+    <div class="btn-row"><a class="btn btn-red btn-lg" href="#report">Report a pin →</a><a class="btn btn-outline btn-lg" href="team.html">See archers' pins on Our Team →</a></div>
   </section>
 
   <section class="wrap aw-section" aria-label="The pins">
@@ -61,69 +62,10 @@
         <li><span class="pin pin-lg" style="--pin:#BFBFBF" aria-hidden="true"></span><span class="pin-name">Silver</span></li>
         <li><span class="pin pin-lg" style="--pin:#D4B062" aria-hidden="true"></span><span class="pin-name">Gold</span></li>
     </ol>
-    <div class="jersey-bands ep-tiers" aria-hidden="true">
-      <span class="jb ep-tier-rise" style="grid-column: span 7">Rising archers</span><span class="jb ep-tier-elite" style="grid-column: span 4">★ SPIDERx Elite</span>
+    <div class="jersey-bands" aria-hidden="true">
+      <span class="jb jb-blue" style="grid-column: span 7">Blue · Pink · White jersey</span><span class="jb jb-black" style="grid-column: span 2">Black jersey</span><span class="jb jb-gold">Gold</span><span class="jb jb-plat">Platinum</span>
     </div>
-  </section>
-
-  <section class="wrap ep-tools" aria-label="Find archers">
-    <div class="chips" role="group" aria-label="Show" id="ep-filter"><button type="button" class="chip" data-ep="all" aria-pressed="true">Everyone</button><button type="button" class="chip" data-ep="usa" aria-pressed="false">Team USA</button><button type="button" class="chip" data-ep="elite" aria-pressed="false">Elite</button><button type="button" class="chip" data-ep="rising" aria-pressed="false" hidden>Rising</button><button type="button" class="chip" data-ep="indoor" aria-pressed="false" hidden>Indoor</button><button type="button" class="chip" data-ep="outdoor" aria-pressed="false" hidden>Outdoor</button></div>
-    <div class="team-fields"><label>Search<input id="ep-q" type="search" placeholder="Archer name"></label><a class="btn btn-red" href="#report">Report a pin</a></div>
-    <p class="sr-only" id="ep-live" aria-live="polite"></p>
-  </section>
-
-  <section class="wrap ep-sec" id="team-usa">
-    <div class="ep-head"><div><p class="eyebrow">Wall of honor</p><h2 class="h2">USA Archery Team</h2><p class="muted">Team SPIDERx archers named to the U.S. team.</p></div><span class="ep-count ep-count-usa" id="ep-usa-n"></span></div>
-    <div class="ep-grid ep-grid-3" id="ep-usa">
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/usa-caelan.webp" data-photo="usa-caelan-shanklin" data-nk="caelanshanklin" alt="Caelan Shanklin, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Caelan Shanklin</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/usa-micah.webp" data-photo="usa-micah-xie" data-nk="micahxie" alt="Micah Xie, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Micah Xie</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/usa-connor.webp" data-photo="usa-connor-goehring" data-nk="connorgoehring" alt="Connor Goehring, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Connor Goehring</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/usa-jewel.webp" data-photo="usa-jewel-blakey" data-nk="jewelblakey" alt="Jewel Blakey, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Jewel Blakey</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/usa-vivian.webp" data-photo="usa-vivian-wong" data-nk="vivianwong" alt="Vivian Wong, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Vivian Wong</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/usa-hasan.webp" data-photo="usa-hasan-el-abid" data-nk="hasanelabid" alt="Hasan El-Abid, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Hasan El-Abid</div></div></article>
-    </div>
-  </section>
-
-  <section class="wrap ep-sec" id="elite">
-    <div class="ep-head"><div><p class="eyebrow">Black pin and up</p><h2 class="h2">SPIDERx Elite</h2><p class="muted">Our competitive archers: everyone with a Black pin or higher, indoor or outdoor.</p></div><span class="ep-count ep-count-elite" id="ep-elite-n"></span></div>
-    <div class="ep-grid ep-grid-4" id="ep-elite">
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/andrew-xie.webp" data-photo="elite-andrew-xie" data-nk="andrewxie" alt="Andrew Xie, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Andrew Xie</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/caelan-shanklin.webp" data-photo="elite-caelan-shanklin" data-nk="caelanshanklin" alt="Caelan Shanklin, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Caelan Shanklin</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/cole-ware.webp" data-photo="elite-cole-ware" data-nk="coleware" alt="Cole Ware, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Cole Ware</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/connor-goehring.webp" data-photo="elite-connor-goehring" data-nk="connorgoehring" alt="Connor Goehring, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Connor Goehring</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/ellie-booth.webp" data-photo="elite-ellie-booth" data-nk="elliebooth" alt="Ellie Booth, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Ellie Booth</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/hasan-el-abid.webp" data-photo="elite-hasan-el-abid" data-nk="hasanelabid" alt="Hasan El-Abid, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Hasan El-Abid</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/jacob-goff.webp" data-photo="elite-jacob-goff" data-nk="jacobgoff" alt="Jacob Goff, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Jacob Goff</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/jewel-blakey.webp" data-photo="elite-jewel-blakey" data-nk="jewelblakey" alt="Jewel Blakey, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Jewel Blakey</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/joel-bonner.webp" data-photo="elite-joel-bonner" data-nk="joelbonner" alt="Joel Bonner, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Joel Bonner</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/joshua-judice.webp" data-photo="elite-joshua-judice" data-nk="joshuajudice" alt="Joshua Judice, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Joshua Judice</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/josiah-herrington.webp" data-photo="elite-josiah-herrington" data-nk="josiahherrington" alt="Josiah Herrington, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Josiah Herrington</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/khadijah-el-abid.webp" data-photo="elite-khadijah-el-abid" data-nk="khadijahelabid" alt="Khadijah El-Abid, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Khadijah El-Abid</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/kinley-harris.webp" data-photo="elite-kinley-harris" data-nk="kinleyharris" alt="Kinley Harris, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Kinley Harris</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/landry-blakey.webp" data-photo="elite-landry-blakey" data-nk="landryblakey" alt="Landry Blakey, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Landry Blakey</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/micah-xie.webp" data-photo="elite-micah-xie" data-nk="micahxie" alt="Micah Xie, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Micah Xie</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/milla-shanklin.webp" data-photo="elite-milla-shanklin" data-nk="millashanklin" alt="Milla Shanklin, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Milla Shanklin</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/miriam-randall.webp" data-photo="elite-miriam-randall" data-nk="miriamrandall" alt="Miriam Randall, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Miriam Randall</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/omar-el-abid.webp" data-photo="elite-omar-el-abid" data-nk="omarelabid" alt="Omar El-Abid, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Omar El-Abid</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/riley-berger.webp" data-photo="elite-riley-berger" data-nk="rileyberger" alt="Riley Berger, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Riley Berger</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/ryleigh-telischak.webp" data-photo="elite-ryleigh-telischak" data-nk="ryleightelischak" alt="Ryleigh Telischak, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Ryleigh Telischak</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/sofia-daily.webp" data-photo="elite-sofia-daily" data-nk="sofiadaily" alt="Sofia Daily, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Sofia Daily</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/teal-mazzola.webp" data-photo="elite-teal-mazzola" data-nk="tealmazzola" alt="Teal Mazzola, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Teal Mazzola</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/trustin-nelson.webp" data-photo="elite-trustin-nelson" data-nk="trustinnelson" alt="Trustin Nelson, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Trustin Nelson</div></div></article>
-      <article class="ep-card ep-card-static"><img class="ep-photo" src="images/elite/vivian-wong.webp" data-photo="elite-vivian-wong" data-nk="vivianwong" alt="Vivian Wong, Team SPIDERx" loading="lazy"><div class="ep-body"><div class="ep-name">Vivian Wong</div></div></article>
-    </div>
-  </section>
-
-  <section class="wrap ep-sec" id="rising" hidden>
-    <div class="ep-head"><div><p class="eyebrow">Climbing the ladder</p><h2 class="h2">Rising archers</h2><p class="muted">Everyone working toward the Black pin.</p></div><span class="ep-count" id="ep-rising-n"></span></div>
-    <div class="ep-grid ep-grid-3" id="ep-rising"></div>
-  </section>
-  <p class="wrap muted" id="ep-none" hidden>No archers match.</p>
-
-  <section class="wrap ep-links">
-    <a class="ep-link" href="#scores"><h3>Pin scores</h3><p>The score you need for each pin, indoor and outdoor, by bow.</p><span>See the charts →</span></a>
-    <a class="ep-link" href="#jerseys"><h3>Jersey levels</h3><p>Which jersey each pin lets you order, from Blue · Pink · White to Platinum.</p><span>See the jerseys →</span></a>
-    <a class="ep-link" href="#report"><h3>Report a pin</h3><p>Parents send the score and a score card photo. A coach approves it.</p><span>Report a pin →</span></a>
+    <p class="muted-s">The Black pin makes you SPIDERx Elite. Bronze, Silver and Gold are Elite pins too. Outdoors, the Gold jersey covers both Silver and Gold pins.</p>
   </section>
 
   <section class="wrap aw-section">
@@ -225,8 +167,6 @@
     </div>
   </div>
 </footer>
-<script>window.EP_PHOTOS={"elite-andrew-xie": "images/elite/andrew-xie.webp", "elite-caelan-shanklin": "images/elite/caelan-shanklin.webp", "elite-cole-ware": "images/elite/cole-ware.webp", "elite-connor-goehring": "images/elite/connor-goehring.webp", "elite-ellie-booth": "images/elite/ellie-booth.webp", "elite-hasan-el-abid": "images/elite/hasan-el-abid.webp", "elite-jacob-goff": "images/elite/jacob-goff.webp", "elite-jewel-blakey": "images/elite/jewel-blakey.webp", "elite-joel-bonner": "images/elite/joel-bonner.webp", "elite-joshua-judice": "images/elite/joshua-judice.webp", "elite-josiah-herrington": "images/elite/josiah-herrington.webp", "elite-khadijah-el-abid": "images/elite/khadijah-el-abid.webp", "elite-kinley-harris": "images/elite/kinley-harris.webp", "elite-landry-blakey": "images/elite/landry-blakey.webp", "elite-micah-xie": "images/elite/micah-xie.webp", "elite-milla-shanklin": "images/elite/milla-shanklin.webp", "elite-miriam-randall": "images/elite/miriam-randall.webp", "elite-omar-el-abid": "images/elite/omar-el-abid.webp", "elite-riley-berger": "images/elite/riley-berger.webp", "elite-ryleigh-telischak": "images/elite/ryleigh-telischak.webp", "elite-sofia-daily": "images/elite/sofia-daily.webp", "elite-teal-mazzola": "images/elite/teal-mazzola.webp", "elite-trustin-nelson": "images/elite/trustin-nelson.webp", "elite-vivian-wong": "images/elite/vivian-wong.webp", "usa-caelan-shanklin": "images/usa-caelan.webp", "usa-micah-xie": "images/usa-micah.webp", "usa-connor-goehring": "images/usa-connor.webp", "usa-jewel-blakey": "images/usa-jewel.webp", "usa-vivian-wong": "images/usa-vivian.webp", "usa-hasan-el-abid": "images/usa-hasan.webp"};window.EP_STATIC={"usa": [["Caelan Shanklin", "caelan-shanklin", "images/usa-caelan.webp", "caelanshanklin"], ["Micah Xie", "micah-xie", "images/usa-micah.webp", "micahxie"], ["Connor Goehring", "connor-goehring", "images/usa-connor.webp", "connorgoehring"], ["Jewel Blakey", "jewel-blakey", "images/usa-jewel.webp", "jewelblakey"], ["Vivian Wong", "vivian-wong", "images/usa-vivian.webp", "vivianwong"], ["Hasan El-Abid", "hasan-el-abid", "images/usa-hasan.webp", "hasanelabid"]], "elite": [["Andrew Xie", "andrew-xie", "images/elite/andrew-xie.webp", "andrewxie"], ["Caelan Shanklin", "caelan-shanklin", "images/elite/caelan-shanklin.webp", "caelanshanklin"], ["Cole Ware", "cole-ware", "images/elite/cole-ware.webp", "coleware"], ["Connor Goehring", "connor-goehring", "images/elite/connor-goehring.webp", "connorgoehring"], ["Ellie Booth", "ellie-booth", "images/elite/ellie-booth.webp", "elliebooth"], ["Hasan El-Abid", "hasan-el-abid", "images/elite/hasan-el-abid.webp", "hasanelabid"], ["Jacob Goff", "jacob-goff", "images/elite/jacob-goff.webp", "jacobgoff"], ["Jewel Blakey", "jewel-blakey", "images/elite/jewel-blakey.webp", "jewelblakey"], ["Joel Bonner", "joel-bonner", "images/elite/joel-bonner.webp", "joelbonner"], ["Joshua Judice", "joshua-judice", "images/elite/joshua-judice.webp", "joshuajudice"], ["Josiah Herrington", "josiah-herrington", "images/elite/josiah-herrington.webp", "josiahherrington"], ["Khadijah El-Abid", "khadijah-el-abid", "images/elite/khadijah-el-abid.webp", "khadijahelabid"], ["Kinley Harris", "kinley-harris", "images/elite/kinley-harris.webp", "kinleyharris"], ["Landry Blakey", "landry-blakey", "images/elite/landry-blakey.webp", "landryblakey"], ["Micah Xie", "micah-xie", "images/elite/micah-xie.webp", "micahxie"], ["Milla Shanklin", "milla-shanklin", "images/elite/milla-shanklin.webp", "millashanklin"], ["Miriam Randall", "miriam-randall", "images/elite/miriam-randall.webp", "miriamrandall"], ["Omar El-Abid", "omar-el-abid", "images/elite/omar-el-abid.webp", "omarelabid"], ["Riley Berger", "riley-berger", "images/elite/riley-berger.webp", "rileyberger"], ["Ryleigh Telischak", "ryleigh-telischak", "images/elite/ryleigh-telischak.webp", "ryleightelischak"], ["Sofia Daily", "sofia-daily", "images/elite/sofia-daily.webp", "sofiadaily"], ["Teal Mazzola", "teal-mazzola", "images/elite/teal-mazzola.webp", "tealmazzola"], ["Trustin Nelson", "trustin-nelson", "images/elite/trustin-nelson.webp", "trustinnelson"], ["Vivian Wong", "vivian-wong", "images/elite/vivian-wong.webp", "vivianwong"]]};</script>
-<script src="js/photos.js?v=2" defer></script>
-<script type="module" src="js/awards.js?v=6"></script>
+<script type="module" src="js/awards.js?v=7"></script>
 </body>
 </html>
