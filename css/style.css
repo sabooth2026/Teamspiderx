@@ -608,3 +608,100 @@ tr.ev-past td{opacity:.55}
 .section-usa-full{padding-bottom:72px}
 #team-usa,#events,#results{scroll-margin-top:96px}
 .usa-strip .more{color:var(--red)}
+
+/* ---------- Awards: pins and jerseys ---------- */
+.pin { --s: 28px; display: inline-block; width: var(--s); height: var(--s); border-radius: 50%; flex-shrink: 0; box-sizing: border-box;
+  background: radial-gradient(circle, #0A0A0A 0 36%, #FFFFFF 37% 49%, var(--pin) 50%); border: 2px solid var(--pin); }
+.pin[style*="#111111"] { border-color: #FFFFFF; }
+.pin-md { --s: 44px; } .pin-lg { --s: 64px; } .pin-xl { --s: 96px; }
+.aw-section { padding-top: 56px; }
+.pin-ladder { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 8px; }
+.pin-ladder li { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.pin-name { font-family: var(--display); font-weight: 700; font-size: 16px; text-transform: uppercase; }
+.jersey-bands { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.jb { display: block; padding: 8px 10px; font-family: var(--display); font-weight: 800; font-size: 15px; letter-spacing: .08em; text-transform: uppercase; text-align: center; color: #fff; }
+.jb-blue { background: linear-gradient(90deg, #1B4FA8, #2B2F8F); } .jb-black { background: #1E3A7A; } .jb-gold { background: #1E5BB0; } .jb-plat { background: #1E4E9A; }
+@media (max-width: 760px) {
+  .pin-ladder, .jersey-bands { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .jersey-bands .jb { grid-column: span 6 !important; }
+  .pin-lg { --s: 48px; }
+}
+.aw-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 14px; }
+.aw-step { background: #141414; border: 1px solid var(--line); padding: 22px; }
+.aw-step h3 { margin: 6px 0; font-family: var(--display); font-weight: 800; font-size: 26px; text-transform: uppercase; }
+.aw-step p { margin: 0; color: var(--text-muted); font-size: 15px; }
+.aw-num { font-family: var(--display); font-weight: 800; font-size: 40px; line-height: 1; color: var(--red); }
+@media (max-width: 860px) { .aw-steps { grid-template-columns: 1fr; } }
+.aw-tabs { margin-bottom: 18px; }
+.aw-table-wrap { overflow-x: auto; border: 1px solid var(--line); }
+.aw-table { width: 100%; border-collapse: collapse; }
+.aw-table th, .aw-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.aw-table thead th { background: #141414; font-family: var(--display); font-weight: 700; font-size: 15px; letter-spacing: .06em; text-transform: uppercase; }
+.aw-table thead .aw-colh { background: #C8102E; border-left: 1px solid #0A0A0A; }
+.aw-table td { font-family: var(--display); font-weight: 700; font-size: 22px; white-space: nowrap; }
+.aw-table tbody th { font-weight: 400; }
+.aw-pin { display: inline-flex; align-items: center; gap: 12px; }
+.aw-pin strong { display: block; font-family: var(--display); font-weight: 700; font-size: 20px; text-transform: uppercase; line-height: 1; }
+.aw-pin small { color: #D4B062; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+.aw-jh { width: 46px; color: var(--text-muted); font-size: 12px !important; }
+.aw-jcell { padding: 0 8px !important; text-align: center !important; }
+.aw-jcell span { writing-mode: vertical-rl; transform: rotate(180deg); font-family: var(--display); font-weight: 800; font-size: 15px; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; color: #fff; }
+.aw-dist { display: inline-block; width: 44px; color: var(--text-muted); font-family: Inter, sans-serif; font-weight: 500; font-size: 13px; }
+.aw-table td:has(.aw-dist) { font-size: 18px; line-height: 1.5; }
+.aw-jerseys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 14px; }
+.aw-jersey { background: #141414; border: 1px solid var(--line); }
+.aw-jersey .jb { height: 10px; padding: 0; }
+.aw-jersey h3 { margin: 16px 18px 4px; font-family: var(--display); font-weight: 800; font-size: 26px; text-transform: uppercase; }
+.aw-jersey p { margin: 0 18px 18px; color: #D4D4D4; font-size: 15px; }
+@media (max-width: 860px) { .aw-jerseys { grid-template-columns: 1fr 1fr; } }
+/* Report a pin */
+.pr-step { margin: 0 0 14px; font-family: var(--display); font-weight: 800; font-size: 24px; text-transform: uppercase; }
+.pr-grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; align-items: end; }
+.pr-full { grid-column: 1 / -1; margin: 0; }
+@media (max-width: 760px) { .pr-grid3 { grid-template-columns: 1fr; } }
+#pr-score { margin-top: 16px; }
+.pr-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; margin-bottom: 14px; }
+.seg { display: inline-flex; border: 1px solid #404040; padding: 0; margin: 0; }
+.seg label { cursor: pointer; }
+.seg input { position: absolute; opacity: 0; }
+.seg span { display: block; padding: 11px 18px; font-family: var(--display); font-weight: 700; font-size: 17px; letter-spacing: .06em; text-transform: uppercase; }
+.seg input:checked + span { background: #C8102E; }
+.seg input:focus-visible + span { outline: 2px solid var(--red); outline-offset: 2px; }
+.pr-found { display: flex; align-items: center; gap: 14px; }
+.pr-found-name { font-family: var(--display); font-weight: 800; font-size: 26px; text-transform: uppercase; line-height: 1; }
+.pr-preview { margin-top: 16px; }
+.pr-preview:empty { display: none; }
+.pr-good { background: #0F1A12; border: 1px solid #1E4D2B; padding: 18px 20px; }
+.pr-short { background: #1A1608; border: 1px solid #5A4A1A; padding: 16px 20px; }
+.pr-big { font-family: var(--display); font-weight: 800; font-size: 28px; text-transform: uppercase; }
+.pr-pins { list-style: none; margin: 10px 0 0; padding: 0; }
+.pr-pins li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid #1f2a22; }
+.pr-pin-name { flex: 1; font-family: var(--display); font-weight: 700; font-size: 20px; text-transform: uppercase; }
+.pr-tag { font-size: 13px; font-weight: 700; }
+.pr-have { opacity: .45; } .pr-fast .pr-tag { color: #7DD3FC; } .pr-earn .pr-tag { color: #4ADE80; }
+.pr-elite { color: #D4B062; font-weight: 600; margin: 10px 0 0; }
+.pr-actions { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-top: 18px; flex-wrap: wrap; }
+.pr-done { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.pr-done .btn-row { justify-content: center; }
+.field select { background: var(--black); border: 1px solid #404040; color: var(--white); font: 16px var(--body); padding: 10px 12px; min-height: 44px; box-sizing: border-box; text-transform: none; letter-spacing: 0; }
+.field select:focus { outline: 2px solid var(--red); border-color: transparent; }
+.field small { text-transform: none; letter-spacing: 0; }
+.pr-row .field { min-width: 160px; }
+/* Coaches: Pins tab */
+.empty-note { color: var(--text-muted); padding: 24px 0; }
+.pin-claim { display: grid; grid-template-columns: 200px 230px 1fr auto; gap: 18px; align-items: center; background: #141414; border: 1px solid var(--line); padding: 16px 18px; margin-bottom: 10px; }
+@media (max-width: 1000px) { .pin-claim { grid-template-columns: 1fr; } }
+.pin-claim-name { font-family: var(--display); font-weight: 800; font-size: 22px; text-transform: uppercase; line-height: 1.05; }
+.pin-claim-pins { display: flex; align-items: center; gap: 10px; }
+.pin-claim-pin { font-family: var(--display); font-weight: 800; font-size: 19px; text-transform: uppercase; }
+.pin-claim-score { font-family: var(--display); font-weight: 700; font-size: 22px; }
+.pin-claim-score .muted-s { font-family: var(--body); font-weight: 400; }
+.pin-claim-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.pin-fast { color: #7DD3FC; font-size: 13px; }
+.pin-ok { color: #4ADE80; font-weight: 700; font-size: 14px; }
+.pin-warn { color: #F5B942; font-weight: 700; font-size: 14px; }
+.pin-elite { color: #D4B062; font-size: 13px; margin-top: 4px; }
+.pin-pick { display: inline-flex; align-items: center; gap: 8px; }
+.pin-pick select { background: var(--black); color: var(--white); border: 1px solid #404040; padding: 6px 8px; font: 14px var(--body); }
+.chart-edit input { width: 110px; background: var(--black); color: var(--white); border: 1px solid #404040; padding: 7px 9px; font: 700 17px var(--display); }
+.chart-edit input.chart-wide { width: 230px; font-size: 15px; }
