@@ -783,3 +783,17 @@ tr.ev-past td{opacity:.55}
 .usa-fs legend { font-family: var(--display); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 0 6px; }
 .usa-check { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-weight: 600; }
 .usa-check input { width: 18px; height: 18px; accent-color: var(--red-bg); }
+
+/* Our Team: Team USA + Elite badges */
+.tcard-badges { flex-wrap: wrap; gap: 6px; }
+.tbadge-usa { background: #0A2A6B; color: #FFFFFF; border: 1px solid #7FB2FF; padding: 2px 9px; }
+.tstat-usa { color: #7FB2FF; }
+.tcard-usa { border-color: #3B5BA5; }
+.tcard-usa .tcard-photo { border-bottom: 3px solid #3B5BA5; }
+.tcard-usaline { margin: 0; color: #7FB2FF; font-size: 13px; }
+.team-usa-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; background: #0F1A33; border: 1px solid #3B5BA5; padding: 14px 18px; margin-bottom: 20px; }
+.team-usa-note strong { font: 800 22px/1 var(--display); text-transform: uppercase; color: #7FB2FF; }
+.team-usa-note span { color: #D4D4D4; font-size: 14px; }
+.team-usa-note .link-btn { margin-left: auto; }
+.team-key { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; color: var(--text-muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 14px; margin-top: 24px; }
+.team-key .tbadge { font-size: 11px; margin-right: 4px; }
