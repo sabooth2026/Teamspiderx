@@ -595,3 +595,14 @@ tr.ev-past td{opacity:.55}
 .eos-list li{padding:5px 0;border-bottom:1px solid #1f242b}
 .eos-picked{color:#8fd19e}
 .ev-link-help{margin:-6px 0 10px}
+/* Homepage: Team USA strip */
+.usa-strip{display:flex;align-items:center;gap:28px;padding:22px 28px;border:1px solid #3a1a20;background:linear-gradient(90deg,#1a0a0d,#141414 60%);color:#fff;text-decoration:none}
+.usa-strip:hover{border-color:var(--red)}
+.usa-faces{display:inline-flex;padding-left:12px;flex-shrink:0}
+.usa-face{width:64px;height:64px;border-radius:50%;margin-left:-12px;border:3px solid #0A0A0A;background:#1f1f1f center 20%/cover no-repeat}
+.usa-text{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.usa-text .eyebrow{margin:0}
+.usa-line{font-family:var(--display);font-weight:800;font-size:32px;line-height:1.05;text-transform:uppercase}
+.usa-strip .more{white-space:nowrap}
+@media (max-width:760px){.usa-strip{flex-direction:column;align-items:flex-start;gap:14px;padding:20px}.usa-line{font-size:26px}}
+.section-usa-full{padding-bottom:72px}
