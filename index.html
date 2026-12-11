@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=7">
+<link rel="stylesheet" href="css/style.css?v=8">
 </head>
 <body>
 
@@ -16,6 +16,7 @@
   <div class="wrap">
     <a class="logo" href="index.html"><span class="logo-text">Team SPIDER<span>x</span></span></a>
     <nav class="nav" aria-label="Main">
+      <a href="index.html#results">Results</a>
       <a href="index.html#team-usa">Team USA</a>
       <a href="elite.html">Elite Team</a>
       <a href="index.html#programs">Youth Program</a>
@@ -38,9 +39,13 @@
       <p class="hero-lede">A community of youth archers chasing podiums, records and Team USA spots in USA Archery, NFAA, ASA and state competition.</p>
       <div class="btn-row">
         <a class="btn btn-red btn-lg" href="#join">Join the team</a>
-        <a class="btn btn-outline btn-lg" href="elite.html">Meet the team</a>
+        <a class="btn btn-outline btn-lg" href="#results">Latest results</a>
       </div>
     </div>
+  </section>
+
+  <section class="latest" id="results" aria-labelledby="latest-title" hidden>
+    <div class="wrap" id="latest-root"></div>
   </section>
 
   <section class="stats" aria-label="Team highlights">
@@ -178,5 +183,6 @@
   </div>
 </footer>
 <script src="js/photos.js" defer></script>
+<script type="module" src="js/results-public.js?v=1"></script>
 </body>
 </html>
