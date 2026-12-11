@@ -239,7 +239,9 @@ function groupOf(p) {
   if (p.groupOverride === "none") return { key: "other", name: "Other events", kind: "other" };
   if (p.groupOverride) return { key: "g:" + p.groupOverride.toLowerCase(), name: p.groupOverride, kind: /tfaa/i.test(p.groupOverride) ? "tfaa" : "usa" };
   const year = (p.startDate || "").slice(0, 4);
-  if (p.source === "tfaa") { const n = p.season ? `TFAA ${p.season}` : `TFAA ${year}`; return { key: "g:" + n.toLowerCase(), name: n, kind: "tfaa" }; }
+  if (p.source === "tfaa") { const y = +year, mo = +(p.startDate || "").slice(5, 7);
+    // Older TFAA entries didn't store their season; league seasons run fall to spring, so infer it from the date.
+    const n = p.season ? `TFAA ${p.season}` : (y ? `TFAA ${mo >= 7 ? y : y - 1}–${mo >= 7 ? y + 1 : y} season` : "TFAA"); return { key: "g:" + n.toLowerCase(), name: n, kind: "tfaa" }; }
   if (USA_RX.test(p.name || "") && year) { const n = `USA Archery ${year} season`; return { key: "g:" + n.toLowerCase(), name: n, kind: "usa" }; }
   return { key: "other", name: "Other events", kind: "other" };
 }
