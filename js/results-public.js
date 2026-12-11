@@ -384,8 +384,8 @@ function everyTournament(root, all) {
   }
   const latest = (g) => g.events.reduce((m, p) => (p.startDate > m ? p.startDate : m), "");
   const list = [...groups.values()].sort((a, b) => latest(b).localeCompare(latest(a)));
-  const openKinds = new Set();
-  const cards = list.map((g) => { const open = !openKinds.has(g.kind); openKinds.add(g.kind); return seasonCard(g, open); }).join("");
+  // Every season starts collapsed; visitors open the ones they want.
+  const cards = list.map((g) => seasonCard(g, false)).join("");
   const kinds = [...new Set(list.map((g) => g.kind))];
   const chip = (k, label, on) => `<button type="button" class="chip" data-filter="${k}" aria-pressed="${on}">${label}</button>`;
   const chips = chip("all", "All", true) + (kinds.includes("usa") ? chip("usa", "USA Archery") : "") + (kinds.includes("tfaa") ? chip("tfaa", "TFAA league") : "") + (others.length ? chip("other", "Other") : "");
