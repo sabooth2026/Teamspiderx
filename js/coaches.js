@@ -384,10 +384,35 @@ async function loadRoster(republish) {
   const snap = await getDocs(collection(db, "roster"));
   roster = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => norm(a.lastName + a.firstName).localeCompare(norm(b.lastName + b.firstName)));
+  if (!loadRoster.backfilled) { loadRoster.backfilled = true; if (await backfillMembership().catch(() => false)) return loadRoster(republish); }
   renderRoster();
   // After an edit or removal, refresh the public copy so a changed name or a removed archer doesn't linger.
   if (republish) await publishTeam().catch(() => flash("The public team page didn't update. Try again.", "err"));
   publishPublicKeys().catch(() => {});
+}
+
+// Sign-ups marked Paid/Verified before the Membership column existed never wrote the membership onto the
+// roster. Copy it over once per visit for any linked archer that is still missing it.
+async function backfillMembership() {
+  const snap = await getDocs(collection(db, "signups"));
+  const byId = new Map(roster.map((r) => [r.id, r]));
+  const batch = writeBatch(db);
+  let n = 0;
+  for (const d of snap.docs) {
+    const s = d.data();
+    if (s.status !== "paid" && s.status !== "invited") continue;
+    for (const id of s.rosterIds || []) {
+      const r = byId.get(id);
+      if (!r || r.memberStatus) continue;
+      batch.set(doc(db, "roster", id), {
+        membership: s.membership || "", plan: s.plan || "", memberStatus: s.kind === "existing" ? "verified" : "paid",
+        memberCheckedBy: s.paidBy || auth.currentUser.email, memberCheckedAt: s.paidAt || serverTimestamp()
+      }, { merge: true });
+      n++;
+    }
+  }
+  if (n) await batch.commit();
+  return n > 0;
 }
 
 /* ---------- Public fingerprints ----------
