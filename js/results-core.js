@@ -151,7 +151,6 @@ export async function computeEos(extId, isOurs) {
 // Each group has entries with qualifying place/score and, when the event had eliminations,
 // a final place, the round reached and any medal.
 const ARCH_ROUND = { R128: "1/64 round", R64: "1/32 round", R32: "1/16 round", R16: "1/8 round", QF: "Quarterfinal", SF: "Semifinal", F: "Final" };
-const MEDAL_NAME = { gold: "Gold", silver: "Silver", bronze: "Bronze" };
 const niceName = (n) => (/[a-z]/.test(n) ? n : n.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase()));
 export async function computeEosArchive(extId, isOurs) {
   const d = await eosGet(`/archive/events/${extId}/results`);
@@ -170,13 +169,15 @@ export async function computeEosArchive(extId, isOurs) {
       qual.push({ ...base, rank: e.place || null, of });
       const el = e.elimination;
       if (ev.hasEliminations && el && (e.finalPlace || el.roundReached)) {
+        // The archive gives each archer an exact final place; "medal" marks the medal match they shot in,
+        // so the place decides the label (the bronze-match loser is 4th, not bronze).
         const fp = e.finalPlace || null;
         let finish;
-        if (el.medal && MEDAL_NAME[el.medal]) finish = MEDAL_NAME[el.medal];
-        else if (fp === 2) finish = "Silver";
+        if (fp && fp <= 3) finish = ["Gold", "Silver", "Bronze"][fp - 1];
         else if (fp === 4) finish = "4th";
-        else finish = `${fp ? "T-" + ordinal(fp) + " · " : ""}${ARCH_ROUND[el.roundReached] || "Eliminations"}`;
-        finals.push({ ...base, rank: fp || (el.medal === "gold" ? 1 : el.medal === "bronze" ? 3 : null), of, finish });
+        else if (!fp && el.medal === "gold") finish = "Gold";
+        else finish = `${fp ? ordinal(fp) + " · " : ""}${ARCH_ROUND[el.roundReached] || "Eliminations"}`;
+        finals.push({ ...base, rank: fp || (el.medal === "gold" ? 1 : null), of, finish });
       }
     }
   }

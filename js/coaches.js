@@ -9,7 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
-import { BE_API, eosGet, computeResults, publicRows, nameKey } from "./results-core.js?v=4";
+import { BE_API, eosGet, computeResults, publicRows, nameKey } from "./results-core.js?v=5";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
