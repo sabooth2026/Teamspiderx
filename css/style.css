@@ -320,3 +320,7 @@ h1, h2, h3 { font-family: var(--display); text-transform: uppercase; margin: 0; 
 .pub-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding: 14px 0 18px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
 .pub-status { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-soft); }
 .pub-status select { background: var(--black); color: var(--white); border: 1px solid #525252; padding: 8px 10px; font: inherit; min-height: 40px; }
+.finish { font-weight: 600; color: var(--text-soft); }
+.finish.medal-1 { color: #F5C542; }
+.finish.medal-2 { color: #D4D4D8; }
+.finish.medal-3 { color: #E0A46B; }
