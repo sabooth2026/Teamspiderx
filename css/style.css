@@ -250,3 +250,6 @@ h1, h2, h3 { font-family: var(--display); text-transform: uppercase; margin: 0; 
 .photo-btn { font-size: 13px; color: var(--red); font-weight: 600; }
 .photo-slot.uploading { opacity: .5; pointer-events: none; }
 .photo-slot.uploading .photo-btn::after { content: " · uploading…"; }
+.results-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.auto-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--text-soft); cursor: pointer; min-height: 44px; }
+.auto-toggle input { width: 18px; height: 18px; accent-color: var(--red-bg); }
