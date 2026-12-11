@@ -141,7 +141,7 @@ async function loadRoster(republish) {
   if (republish) publishTeam().catch(() => flash("The public team page didn't update. Try again.", "err"));
 }
 
-const BADGES = ["Elite", "Platinum", "Gold"];
+const BADGES = ["Elite", "Gold", "Platinum"]; // order shown to coaches
 let rosterFilter = "all";
 function renderRoster() {
   const q = norm($("#roster-search").value);
@@ -157,12 +157,13 @@ function renderRoster() {
     <tr>
       <td><strong>${esc(a.firstName)} ${esc(a.lastName)}</strong></td>
       <td><span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${a.publicShow === true}" data-show="${esc(a.id)}" aria-label="Show ${esc(a.firstName)} ${esc(a.lastName)} on the public team page"><span></span></button>${a.publicShow === true ? "Shown" : "Hidden"}</span></td>
+      <td><span class="photo-cell"><img class="roster-thumb" src="${esc(archerPhoto(a))}" alt=""><label class="link-btn photo-up">${a.photoUrl ? "Replace" : "Upload"}<input type="file" accept="image/*" data-photo-aid="${esc(a.id)}" hidden aria-label="Upload a photo of ${esc(a.firstName)} ${esc(a.lastName)}"></label></span></td>
       <td><span class="badge-pick" role="radiogroup" aria-label="Badge for ${esc(a.firstName)} ${esc(a.lastName)}">${BADGES.map((b) => `<button type="button" role="radio" class="badge-btn badge-${b.toLowerCase()}" aria-checked="${a.badge === b}" data-badge="${b}" data-aid="${esc(a.id)}">${b}</button>`).join("")}</span></td>
       <td>${esc(a.division)}</td><td>${esc(a.ageClass)}</td><td>${esc(a.group)}</td>
       <td>${esc(a.usaNumber)}</td><td>${esc(a.parent)}</td>
       <td>${a.phone ? `<a href="tel:${esc(a.phone)}">${esc(a.phone)}</a>` : ""}</td>
       <td class="row-actions"><button class="link-btn" data-edit="${esc(a.id)}">Edit</button><button class="link-btn danger" data-del="${esc(a.id)}">Remove</button></td>
-    </tr>`).join("") : `<tr><td colspan="10" class="empty">${roster.length ? "No archers match." : "No archers yet. Import a file or add one."}</td></tr>`;
+    </tr>`).join("") : `<tr><td colspan="11" class="empty">${roster.length ? "No archers match." : "No archers yet. Import a file or add one."}</td></tr>`;
 }
 $("#roster-search").addEventListener("input", renderRoster);
 
@@ -183,12 +184,18 @@ function publicName(a) {
   const first = String(a.firstName || "").trim(), last = String(a.lastName || "").trim();
   return teamSettings.nameMode === "initial" ? `${first} ${last ? last[0].toUpperCase() + "." : ""}`.trim() : `${first} ${last}`.trim();
 }
+// Photo used for an archer: one a coach uploaded on the roster, else their Elite card, else the spider logo.
+function archerPhoto(a) {
+  return a.photoUrl || (window.DEFAULT_PHOTOS || {})["elite-" + slug(`${a.firstName} ${a.lastName}`)] || "images/spider-logo.png";
+}
+// Public page order: Platinum, Gold, Elite, then archers with no badge; alphabetical within each.
+const PUBLIC_RANK = { Platinum: 0, Gold: 1, Elite: 2 };
 async function publishTeam() {
   const archers = roster.filter((a) => a.publicShow === true).map((a) => {
-    const o = { name: publicName(a), badge: BADGES.includes(a.badge) ? a.badge : "", photoKey: "elite-" + slug(`${a.firstName} ${a.lastName}`) };
+    const o = { name: publicName(a), badge: BADGES.includes(a.badge) ? a.badge : "", photo: a.photoUrl || "", photoKey: "elite-" + slug(`${a.firstName} ${a.lastName}`) };
     if (teamSettings.detail === "full") { o.division = a.division || ""; o.ageClass = a.ageClass || ""; }
     return o;
-  }).sort((x, y) => x.name.localeCompare(y.name));
+  }).sort((x, y) => (PUBLIC_RANK[x.badge] ?? 3) - (PUBLIC_RANK[y.badge] ?? 3) || x.name.localeCompare(y.name));
   await setDoc(doc(db, "site", "team"), {
     settings: teamSettings,
     data: JSON.stringify({ v: 1, settings: teamSettings, archers, updated: new Date().toISOString() }),
@@ -224,6 +231,23 @@ $("#roster-body").addEventListener("keydown", (e) => {
   const sibs = [...bb.parentElement.children], i = sibs.indexOf(bb);
   sibs[(i + (e.key === "ArrowRight" ? 1 : sibs.length - 1)) % sibs.length].focus();
   e.preventDefault();
+});
+$("#roster-body").addEventListener("change", async (e) => {
+  const input = e.target.closest("[data-photo-aid]");
+  if (!input || !input.files[0]) return;
+  const a = roster.find((x) => x.id === input.dataset.photoAid);
+  const label = input.closest(".photo-up");
+  label.firstChild.textContent = "Uploading…";
+  try {
+    const blob = await resizeImage(input.files[0], 900);
+    const path = `site/team-${a.id}-${Date.now()}.jpg`;
+    await uploadBytes(sref(storage, path), blob, { contentType: "image/jpeg" });
+    const url = await getDownloadURL(sref(storage, path));
+    await updateArchers([a.id], { photoUrl: url }, `Photo updated for ${a.firstName} ${a.lastName}.`);
+  } catch (err) {
+    flash("Upload failed: " + err.message, "err");
+    renderRoster();
+  }
 });
 $("#roster-filter").addEventListener("click", (e) => {
   const c = e.target.closest("[data-rf]");

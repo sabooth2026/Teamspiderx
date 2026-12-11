@@ -3,20 +3,20 @@
 // the archers coaches switched on, with their name (as coaches chose to show it), division,
 // age class and badge. Photos come from the Elite cards and coach uploads (site/photos).
 const BASE = "https://firestore.googleapis.com/v1/projects/teamspiderx-e6648/databases/(default)/documents/site/";
-const BADGES = ["Elite", "Platinum", "Gold"];
+const BADGES = ["Elite", "Gold", "Platinum"]; // order for the counts and filter buttons
+const RANK = { Platinum: 0, Gold: 1, Elite: 2 }; // order of the cards
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const norm = (v) => String(v ?? "").toLowerCase().normalize("NFD").replace(/[^a-z0-9 ]/g, "");
 const getDoc = (id) => fetch(BASE + id).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
 const badgeHtml = (b) => (b ? `<span class="tbadge tbadge-${b.toLowerCase()}">${esc(b)}</span>` : "");
-const initials = (n) => n.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
 async function main() {
   const root = document.getElementById("team-root");
   const [teamDoc, photoDoc] = await Promise.all([getDoc("team"), getDoc("photos")]);
   let data = null;
   try { data = JSON.parse(teamDoc.fields.data.stringValue); } catch (e) { /* not published yet */ }
-  const archers = (data && data.archers) || [];
+  const archers = ((data && data.archers) || []).slice().sort((x, y) => (RANK[x.badge] ?? 3) - (RANK[y.badge] ?? 3) || x.name.localeCompare(y.name));
   if (!archers.length) {
     root.innerHTML = `<p class="eyebrow">Our team</p><h1 class="h2">Meet Team SPIDERx</h1><p class="muted">The team list is coming soon.</p>`;
     return;
@@ -26,7 +26,8 @@ async function main() {
   const defaults = window.TEAM_PHOTOS || {};
   // Elite cards print the archer's full name, so they're only used when full names are shown.
   const fullNames = !data.settings || data.settings.nameMode !== "initial";
-  const photoOf = (a) => (fullNames ? uploaded[a.photoKey] || defaults[a.photoKey] || "" : "");
+  // A photo a coach uploaded on the roster comes first; Elite cards next (full names only); else the spider logo.
+  const photoOf = (a) => a.photo || (fullNames ? uploaded[a.photoKey] || defaults[a.photoKey] || "" : "");
 
   const count = (b) => archers.filter((a) => a.badge === b).length;
   const divisions = [...new Set(archers.map((a) => a.division).filter(Boolean))].sort();
@@ -59,7 +60,7 @@ async function main() {
       const src = photoOf(a);
       const detail = [a.division, a.ageClass].filter(Boolean).map(esc).join(" · ");
       return `<li class="tcard">
-        ${src ? `<img class="tcard-photo" src="${esc(src)}" alt="" loading="lazy">` : `<div class="tcard-photo tcard-initials" aria-hidden="true">${esc(initials(a.name))}</div>`}
+        ${src ? `<img class="tcard-photo" src="${esc(src)}" alt="" loading="lazy">` : `<div class="tcard-photo tcard-logo" aria-hidden="true"><img src="images/spider-logo.png" alt=""></div>`}
         <div class="tcard-body"><h2 class="tcard-name">${esc(a.name)}</h2>${detail ? `<p class="tcard-detail">${detail}</p>` : ""}<div class="tcard-badges">${badgeHtml(a.badge)}</div></div>
       </li>`;
     }).join("") : `<li class="muted team-empty">No archers match.</li>`;
