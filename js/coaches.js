@@ -157,13 +157,13 @@ function renderRoster() {
     <tr>
       <td><strong>${esc(a.firstName)} ${esc(a.lastName)}</strong></td>
       <td><span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${a.publicShow === true}" data-show="${esc(a.id)}" aria-label="Show ${esc(a.firstName)} ${esc(a.lastName)} on the public team page"><span></span></button>${a.publicShow === true ? "Shown" : "Hidden"}</span></td>
-      <td><span class="photo-cell"><img class="roster-thumb" src="${esc(archerPhoto(a))}" alt=""><label class="link-btn photo-up">${a.photoUrl ? "Replace" : "Upload"}<input type="file" accept="image/*" data-photo-aid="${esc(a.id)}" hidden aria-label="Upload a photo of ${esc(a.firstName)} ${esc(a.lastName)}"></label></span></td>
-      <td><span class="badge-pick" role="radiogroup" aria-label="Badge for ${esc(a.firstName)} ${esc(a.lastName)}">${BADGES.map((b) => `<button type="button" role="radio" class="badge-btn badge-${b.toLowerCase()}" aria-checked="${a.badge === b}" data-badge="${b}" data-aid="${esc(a.id)}">${b}</button>`).join("")}</span></td>
-      <td>${esc(a.division)}</td><td>${esc(a.ageClass)}</td><td>${esc(a.group)}</td>
-      <td>${esc(a.usaNumber)}</td><td>${esc(a.parent)}</td>
+      <td class="td-photo"><span class="photo-cell"><img class="roster-thumb" src="${esc(archerPhoto(a))}" alt=""><label class="link-btn photo-up">${a.photoUrl ? "Replace" : "Upload"}<input type="file" accept="image/*" data-photo-aid="${esc(a.id)}" hidden aria-label="Upload a photo of ${esc(a.firstName)} ${esc(a.lastName)}"></label></span></td>
+      <td class="td-badge"><span class="badge-pick" role="radiogroup" aria-label="Badge for ${esc(a.firstName)} ${esc(a.lastName)}">${BADGES.map((b) => `<button type="button" role="radio" class="badge-btn badge-${b.toLowerCase()}" aria-checked="${a.badge === b}" data-badge="${b}" data-aid="${esc(a.id)}">${b}</button>`).join("")}</span></td>
+      <td>${esc(a.division)}</td><td>${esc(a.group)}</td>
+      <td>${esc(a.parent)}</td>
       <td>${a.phone ? `<a href="tel:${esc(a.phone)}">${esc(a.phone)}</a>` : ""}</td>
       <td class="row-actions"><button class="link-btn" data-edit="${esc(a.id)}">Edit</button><button class="link-btn danger" data-del="${esc(a.id)}">Remove</button></td>
-    </tr>`).join("") : `<tr><td colspan="11" class="empty">${roster.length ? "No archers match." : "No archers yet. Import a file or add one."}</td></tr>`;
+    </tr>`).join("") : `<tr><td colspan="9" class="empty">${roster.length ? "No archers match." : "No archers yet. Import a file or add one."}</td></tr>`;
 }
 $("#roster-search").addEventListener("input", renderRoster);
 
