@@ -103,6 +103,7 @@ onAuthStateChanged(auth, async (user) => {
   $$(".admin-only").forEach((el) => (el.hidden = !isAdmin()));
   showView("app-view");
   openTab(location.hash.replace("#", "") || "roster");
+  if (location.hash !== "#signups") loadSignups().catch(() => {}); // fills the "Sign-ups" count on the tab
 });
 
 /* ---------------- Tabs ---------------- */
@@ -111,9 +112,170 @@ function openTab(name) {
   $$(".ctab").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === name));
   $$(".cpanel").forEach((p) => (p.hidden = p.id !== "panel-" + name));
   history.replaceState(null, "", "#" + name);
-  ({ roster: loadRoster, tournaments: loadTournaments, photos: loadPhotos, coaches: loadCoaches }[name] || (() => {}))();
+  ({ roster: loadRoster, signups: loadSignups, tournaments: loadTournaments, photos: loadPhotos, coaches: loadCoaches }[name] || (() => {}))();
 }
 $$(".ctab").forEach((b) => b.addEventListener("click", () => openTab(b.dataset.tab)));
+
+/* ---------------- Sign-ups (from the website's Join page) ----------------
+   Families fill in the Join page, then pay in OrgMyRange. A coach checks the payment there and clicks
+   "Paid → add to roster", which adds each archer to the roster (hidden from the public team page).
+   "Send WhatsApp invite" then opens a welcome email in the coach's own mail app with the group link,
+   which is kept in the coach-only "private/whatsapp" document. */
+let signups = [];
+let signupFilter = "action";
+let waLink = null;
+const FOLLOW_UP_DAYS = 5;
+
+async function loadSignups() {
+  const snap = await getDocs(query(collection(db, "signups"), orderBy("createdAt", "desc")));
+  signups = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  renderSignups();
+}
+const signupDate = (s) => (s.createdAt && s.createdAt.toDate ? s.createdAt.toDate() : new Date());
+function ago(d) {
+  const days = Math.floor((Date.now() - d) / 864e5);
+  if (days < 1) { const h = Math.floor((Date.now() - d) / 36e5); return h < 1 ? "Just now" : `${h} hour${h === 1 ? "" : "s"} ago`; }
+  if (days === 1) return "Yesterday";
+  if (days < 7) return `${days} days ago`;
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+const needsAction = (s) => s.status === "pending" || s.status === "paid";
+function renderSignups() {
+  const n = signups.filter(needsAction).length;
+  const badge = $("#signup-badge");
+  badge.textContent = n;
+  badge.hidden = !n;
+  $$("#signup-filter [data-sf]").forEach((c) => c.setAttribute("aria-pressed", c.dataset.sf === signupFilter));
+  const rows = signups.filter((s) => signupFilter === "all" || (signupFilter === "action" ? needsAction(s) : s.status === signupFilter));
+  const pill = (s) => s.status === "pending" ? `<span class="spill spill-pending">Pending payment</span>`
+    : s.status === "paid" ? `<span class="spill spill-paid">Paid · on roster</span>` : `<span class="spill spill-sent">Invite sent</span>`;
+  $("#signup-body").innerHTML = rows.length ? rows.map((s) => {
+    const d = signupDate(s);
+    const late = s.status === "pending" && Date.now() - d > FOLLOW_UP_DAYS * 864e5;
+    const archers = (s.archers || []).map((a) => `<div><strong>${esc(a.first)} ${esc(a.last)}</strong> <span class="muted-s">${esc(a.birthYear)} · ${esc(a.bow)}</span></div>`).join("");
+    const flags = [s.photoOk ? "Photo OK" : "No photos", s.textOk ? "Text OK" : "No texts"].join(" · ");
+    const next = s.status === "pending"
+      ? `<button type="button" class="btn btn-red btn-sm" data-paid="${esc(s.id)}">Paid → add to roster</button><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`
+      : s.status === "paid"
+        ? `<button type="button" class="btn btn-red btn-sm" data-invite="${esc(s.id)}">Send WhatsApp invite</button>`
+        : `<span class="muted-s">Sent${s.invitedBy ? " by " + esc(s.invitedBy.split("@")[0]) : ""}${s.invitedAt && s.invitedAt.toDate ? " · " + s.invitedAt.toDate().toLocaleDateString("en-US", { month: "short", day: "numeric" }) : ""}</span>`;
+    return `<tr>
+      <td class="signup-archers">${archers}</td>
+      <td><div>${esc(s.parentFirst)} ${esc(s.parentLast)}</div><div class="muted-s"><a href="mailto:${esc(s.email)}">${esc(s.email)}</a> · <a href="tel:${esc(s.phone)}">${esc(s.phone)}</a></div><div class="muted-s">${flags}</div></td>
+      <td>${esc(s.membership)}</td>
+      <td>${ago(d)}${late ? ` <span class="signup-late">· follow up</span>` : ""}</td>
+      <td>${pill(s)}</td>
+      <td><div class="signup-actions">${next}</div></td>
+    </tr>`;
+  }).join("") : `<tr><td colspan="6" class="empty">${signups.length ? "Nothing here right now." : "No sign-ups yet. Families sign up on the website's Join page."}</td></tr>`;
+}
+$("#signup-filter").addEventListener("click", (e) => {
+  const c = e.target.closest("[data-sf]");
+  if (c) { signupFilter = c.dataset.sf; renderSignups(); }
+});
+
+// Bow styles on the Join page → the roster's Division values.
+const bowToDivision = (b) => ({ "Fixed Pins / Bowhunter": "Bowhunter", "Not sure yet": "" }[b] ?? b);
+
+async function markPaid(s) {
+  const names = (s.archers || []).map((a) => `${a.first} ${a.last}`).join(", ");
+  if (!confirm(`Have you seen "${s.membership}" paid in OrgMyRange for ${s.parentFirst} ${s.parentLast}?\n\nThis adds ${names} to the roster.`)) return;
+  if (!roster.length) await loadRoster();
+  const used = new Set(roster.map((r) => r.id));
+  const batch = writeBatch(db);
+  const ids = [];
+  const when = signupDate(s).toLocaleDateString("en-US");
+  for (const a of s.archers || []) {
+    const data = {
+      firstName: a.first, lastName: a.last, division: bowToDivision(a.bow),
+      parent: `${s.parentFirst} ${s.parentLast}`, phone: s.phone, email: s.email,
+      notes: `Born ${a.birthYear}. Signed up online ${when}: ${s.membership}.${s.photoOk ? "" : " No photo release."}`,
+      publicShow: false, badge: "", signupId: s.id, updatedAt: serverTimestamp()
+    };
+    const base = rosterId(data);
+    let id = base, n = 2;
+    while (used.has(id)) id = `${base}-${n++}`;
+    used.add(id);
+    ids.push(id);
+    batch.set(doc(db, "roster", id), data);
+  }
+  batch.set(doc(db, "signups", s.id), { status: "paid", paidBy: auth.currentUser.email, paidAt: serverTimestamp(), rosterIds: ids }, { merge: true });
+  await batch.commit();
+  flash(`${names} added to the roster. Next: send the WhatsApp invite.`);
+  roster = [];
+  await loadSignups();
+}
+
+async function getWaLink() {
+  if (waLink !== null) return waLink;
+  try {
+    const snap = await getDoc(doc(db, "private", "whatsapp"));
+    waLink = (snap.exists() && snap.data().link) || "";
+  } catch { waLink = ""; }
+  return waLink;
+}
+function openWaSettings(note) {
+  $("#wa-link").value = waLink || "";
+  if (note) flash(note);
+  $("#wa-dialog").showModal();
+}
+$("#wa-settings").addEventListener("click", async () => { await getWaLink(); openWaSettings(); });
+$("#wa-cancel").addEventListener("click", () => $("#wa-dialog").close());
+$("#wa-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const link = $("#wa-link").value.trim();
+  if (!/^https:\/\/(chat\.whatsapp\.com|wa\.me)\//.test(link)) return flash("That doesn't look like a WhatsApp invite link (it should start with https://chat.whatsapp.com/).", "err");
+  await setDoc(doc(db, "private", "whatsapp"), { link, updatedBy: auth.currentUser.email, updatedAt: serverTimestamp() });
+  waLink = link;
+  $("#wa-dialog").close();
+  flash("WhatsApp invite link saved.");
+});
+
+function welcomeEmail(s, link) {
+  const kids = (s.archers || []).map((a) => a.first);
+  const who = kids.length > 1 ? kids.slice(0, -1).join(", ") + " and " + kids[kids.length - 1] : kids[0];
+  const subject = "Welcome to Team SPIDERx!";
+  const body = [
+    `Hi ${s.parentFirst},`,
+    "",
+    `Welcome to Team SPIDERx! We've confirmed your membership for ${who}.`,
+    "",
+    "Please join our team WhatsApp group. It's where we share practice times, tournament info and team news:",
+    link,
+    "",
+    "New archers take a 15-minute safety course before their first time on the shooting line. It's offered 15 minutes before scheduled team practices.",
+    "",
+    "See you on the range!",
+    "Team SPIDERx Coaches"
+  ].join("\n");
+  return `mailto:${encodeURIComponent(s.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+async function sendInvite(s) {
+  const link = await getWaLink();
+  if (!link) return openWaSettings("Add the team's WhatsApp invite link first, then click Send WhatsApp invite again.");
+  window.location.href = welcomeEmail(s, link);
+  await setDoc(doc(db, "signups", s.id), { status: "invited", invitedBy: auth.currentUser.email, invitedAt: serverTimestamp() }, { merge: true });
+  flash(`Welcome email opened in your mail app for ${s.parentFirst} ${s.parentLast}. Marked as invite sent.`);
+  await loadSignups();
+}
+
+$("#signup-body").addEventListener("click", async (e) => {
+  const paid = e.target.closest("[data-paid]"), inv = e.target.closest("[data-invite]"), del = e.target.closest("[data-sdel]");
+  const id = (paid || inv || del || {}).dataset;
+  if (!id) return;
+  const s = signups.find((x) => x.id === (id.paid || id.invite || id.sdel));
+  if (!s) return;
+  try {
+    if (paid) await markPaid(s);
+    if (inv) await sendInvite(s);
+    if (del) {
+      if (!confirm(`Remove the sign-up for ${s.parentFirst} ${s.parentLast}? Use this for duplicates or families who never paid.`)) return;
+      await deleteDoc(doc(db, "signups", s.id));
+      flash("Sign-up removed.");
+      await loadSignups();
+    }
+  } catch (err) { flash("Something went wrong: " + err.message, "err"); }
+});
 
 /* ---------------- Roster ---------------- */
 let roster = [];
