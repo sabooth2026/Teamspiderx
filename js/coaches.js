@@ -9,6 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
+import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor } from "./pins-core.js?v=1";
 import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason } from "./results-core.js?v=6";
 
 const app = initializeApp(firebaseConfig);
@@ -104,6 +105,7 @@ onAuthStateChanged(auth, async (user) => {
   showView("app-view");
   openTab(location.hash.replace("#", "") || "roster");
   if (location.hash !== "#signups") loadSignups().catch(() => {}); // fills the "Sign-ups" count on the tab
+  if (location.hash !== "#pins") loadPinCount().catch(() => {});
 });
 
 /* ---------------- Tabs ---------------- */
@@ -112,7 +114,7 @@ function openTab(name) {
   $$(".ctab").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === name));
   $$(".cpanel").forEach((p) => (p.hidden = p.id !== "panel-" + name));
   history.replaceState(null, "", "#" + name);
-  ({ roster: loadRoster, signups: loadSignups, events: loadEvents, tournaments: loadTournaments, photos: loadPhotos, coaches: loadCoaches }[name] || (() => {}))();
+  ({ roster: loadRoster, signups: loadSignups, events: loadEvents, pins: loadPins, tournaments: loadTournaments, photos: loadPhotos, coaches: loadCoaches }[name] || (() => {}))();
 }
 $$(".ctab").forEach((b) => b.addEventListener("click", () => openTab(b.dataset.tab)));
 
@@ -507,7 +509,8 @@ async function publishPublicKeys() {
   const blocked = await Promise.all(roster.filter((a) => a.photoRelease === false && photoNk(a)).map((a) => sha256("photo|" + photoNk(a))));
   await Promise.all([
     setDoc(doc(db, "site", "memberKeys"), { keys: [...m.keys()], updatedAt: serverTimestamp() }),
-    setDoc(doc(db, "site", "photoblock"), { keys: [...new Set(blocked)], updatedAt: serverTimestamp() })
+    setDoc(doc(db, "site", "photoblock"), { keys: [...new Set(blocked)], updatedAt: serverTimestamp() }),
+    setDoc(doc(db, "site", "pinlevels"), { levels: pinLevelsFor(m), updatedAt: serverTimestamp() })
   ]);
 }
 
@@ -1648,4 +1651,251 @@ $("#ev-eos-list").addEventListener("click", (e) => {
   if (!$("#ev-notes").value.trim()) $("#ev-notes").value = bits.join(" · ");
   $("#ev-eos-list").innerHTML = `<li class="eos-picked">✓ Filled in from Eyes on Score. Check the details, then paste the registration link below.</li>`;
   $("#ev-link").focus();
+});
+
+
+/* ---------- Pins ----------
+   Parents report scores on the Awards page (pinclaims, coach-only). Coaches approve here. Each roster entry keeps
+   pinIndoor and pinOutdoor (index into PINS, -1 = none) plus pinLog (one entry per pin: earned with a score,
+   fast-tracked, or set by a coach). site/pinlevels holds just those two levels, keyed by the same scrambled
+   parent+archer keys as site/memberKeys, so the Awards page can show an archer's current pins. */
+const lvl = (v) => (Number.isInteger(v) ? v : -1);
+function pinLevelsFor(keyMap) {
+  const out = {};
+  for (const [k, id] of keyMap) {
+    const a = roster.find((r) => r.id === id);
+    if (a && (lvl(a.pinIndoor) >= 0 || lvl(a.pinOutdoor) >= 0)) out[k] = [lvl(a.pinIndoor), lvl(a.pinOutdoor)];
+  }
+  return out;
+}
+const BADGE_RANK = { "": 0, Elite: 1, Gold: 2, Platinum: 3 };
+let pinClaims = [], pinView = "waiting", pinChart = mergeChart(null), chartTab = "indoorCompound", chartDraft = null;
+const pinDot = (i, size = 26) => i >= 0 ? `<span class="pin" style="--pin:${PINS[i].color}; --s:${size}px" aria-hidden="true"></span>` : "";
+const pinName = (i) => (i >= 0 ? PINS[i].name : "None");
+async function loadPinChart() {
+  try {
+    const snap = await getDoc(doc(db, "site", "pinchart"));
+    pinChart = mergeChart(snap.exists() && snap.data().json ? JSON.parse(snap.data().json) : null);
+  } catch { pinChart = mergeChart(null); }
+}
+function setPinBadge() {
+  const n = pinClaims.filter((c) => c.status === "pending").length;
+  $("#pin-badge").textContent = n;
+  $("#pin-badge").hidden = !n;
+}
+async function loadPinCount() {
+  const snap = await getDocs(collection(db, "pinclaims"));
+  pinClaims = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  setPinBadge();
+}
+async function loadPins() {
+  if (!roster.length) await loadRoster();
+  await buildKeyMap();
+  await loadPinChart();
+  try { await loadPinCount(); } catch (e) { pinClaims = []; flash("Couldn't load pin reports: " + e.message, "err"); }
+  renderPins();
+}
+$("#pin-filter").addEventListener("click", (e) => {
+  const c = e.target.closest("[data-pv]");
+  if (c) { pinView = c.dataset.pv; renderPins(); }
+});
+const claimTime = (c) => (c.createdAt && c.createdAt.toDate ? c.createdAt.toDate() : new Date(0));
+const roundText = (c) => [c.program === "indoor" ? "Indoor" : "Outdoor", c.bow, c.program === "indoor" ? c.round : c.distance].filter(Boolean).join(" · ");
+function claimSel(c) {
+  const [key, col] = String(c.col || "").split(":");
+  return pinChart[key] ? { key, col: +col } : null;
+}
+function renderPins() {
+  $$("#pin-filter [data-pv]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.pv === pinView));
+  const waiting = pinClaims.filter((c) => c.status === "pending").length;
+  $("#pin-filter [data-pv=waiting]").textContent = `Waiting for approval${waiting ? " " + waiting : ""}`;
+  setPinBadge();
+  const body = $("#pin-body");
+  if (pinView === "waiting" || pinView === "history") {
+    const list = pinClaims.filter((c) => (pinView === "waiting" ? c.status === "pending" : c.status !== "pending")).sort((a, b) => claimTime(b) - claimTime(a)).slice(0, pinView === "history" ? 60 : 500);
+    body.innerHTML = list.length ? list.map(claimCard).join("") : `<p class="empty-note">${pinView === "waiting" ? "No pin reports waiting. Parents report pins from the Awards page." : "Nothing approved or declined yet."}</p>`;
+    return;
+  }
+  if (pinView === "archers") return renderArcherPins();
+  renderChartEditor();
+}
+function claimCard(c) {
+  const a = roster.find((r) => r.id === keyToRoster.get(c.key));
+  const field = c.program === "indoor" ? "pinIndoor" : "pinOutdoor";
+  const cur = a ? lvl(a[field]) : -1;
+  const sel = claimSel(c);
+  const best = highestPin(pinChart, sel, c.score, c.x || 0, c.distance || "");
+  const from = Math.max(cur, lvl(c.fromPin));
+  const fast = [];
+  for (let i = from + 1; i < c.toPin; i++) fast.push(i);
+  const check = best >= c.toPin
+    ? `<span class="pin-ok">✓ Meets ${PINS[c.toPin].name} (${esc(needText(pinChart, sel, c.toPin, c.distance || ""))})</span>`
+    : `<span class="pin-warn">⚠ Short: ${PINS[c.toPin].name} needs ${esc(needText(pinChart, sel, c.toPin, c.distance || ""))}</span>`;
+  const when = claimTime(c);
+  const already = a && cur >= c.toPin && c.status === "pending" ? `<div class="muted-s">Already recorded: ${esc(a.firstName)} has the ${pinName(cur)} ${c.program} pin.</div>` : "";
+  const elite = c.status === "pending" && c.toPin >= 7 && cur < 7 && a && Math.max(cur, lvl(a[c.program === "indoor" ? "pinOutdoor" : "pinIndoor"])) < 7
+    ? `<div class="pin-elite">★ Black pin: approving makes ${esc(a.firstName)} SPIDERx Elite. The Elite badge switches on and the Black jersey unlocks. Remember the website photo.</div>` : "";
+  let actions;
+  if (c.status === "pending") {
+    actions = a ? `<button type="button" class="btn btn-red btn-sm" data-pin-ok="${esc(c.id)}">Approve</button><button type="button" class="btn btn-outline btn-sm" data-pin-no="${esc(c.id)}">Decline</button>`
+      : `<span class="pin-warn">Archer not found on the roster</span><button type="button" class="btn btn-outline btn-sm" data-pin-no="${esc(c.id)}">Decline</button>`;
+  } else {
+    const by = c.decidedBy ? " by " + esc(c.decidedBy.split("@")[0]) : "";
+    const mail = c.status === "declined" && /@/.test(c.contact || "")
+      ? ` · <a href="https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(c.contact)}&su=${encodeURIComponent("Team SPIDERx pin report")}&body=${encodeURIComponent(`Hi,\n\nThanks for reporting ${c.first}'s score of ${c.score} (${roundText(c)}, ${c.place}). We weren't able to approve the ${PINS[c.toPin].name} pin${c.reason ? " because " + c.reason : ""}.\n\nPlease check the score and send it again from the Awards page, or reply with any questions.\n\nTeam SPIDERx Coaches`)}" target="_blank" rel="noopener">Email parent ↗</a>` : "";
+    actions = `<span class="spill ${c.status === "approved" ? "spill-paid" : "spill-pending"}">${c.status === "approved" ? "Approved" : "Declined"}</span><span class="muted-s">${by}${c.reason ? " · " + esc(c.reason) : ""}${mail}</span><button type="button" class="link-btn danger" data-pin-del="${esc(c.id)}">Remove</button>`;
+  }
+  return `<div class="pin-claim">
+    <div><div class="pin-claim-name">${esc(c.first)} ${esc(c.last)}</div><div class="muted-s">${when.getTime() ? ago(when) : ""}${c.contact ? " · " + esc(c.contact) : ""}</div></div>
+    <div class="pin-claim-pins">${pinDot(c.toPin, 40)}<div><div class="pin-claim-pin">${PINS[c.toPin].name} · ${c.program}</div>${fast.length ? `<div class="pin-fast">+ Fast-tracked: ${fast.map((i) => PINS[i].name).join(", ")}</div>` : ""}</div></div>
+    <div><div class="pin-claim-score">${esc(c.score)}${c.x ? ` · ${esc(c.x)}X` : ""} <span class="muted-s">${esc(roundText(c))}</span></div><div class="muted-s">${esc(c.place || "")}${c.date ? " · " + esc(c.date) : ""}</div><div>${check}</div>${already}${elite}</div>
+    <div class="pin-claim-actions">${actions}</div></div>`;
+}
+function pinEntries(program, from, to, extra) {
+  const out = [];
+  for (let i = from + 1; i <= to; i++) out.push({ program, pin: i, how: i === to ? extra.how : "fast", at: ymd(new Date()), by: auth.currentUser.email, ...(i === to ? extra.detail : { fromScore: extra.detail.score ?? null }) });
+  return out;
+}
+// Write new pin levels for one archer (and switch the team badge up if the pins call for it).
+async function savePins(a, program, to, entries, batch) {
+  const field = program === "indoor" ? "pinIndoor" : "pinOutdoor";
+  const other = lvl(a[program === "indoor" ? "pinOutdoor" : "pinIndoor"]);
+  const fields = { [field]: to, updatedAt: serverTimestamp() };
+  if (entries.length) fields.pinLog = arrayUnion(...entries);
+  const want = badgeFor(Math.max(to, other));
+  let badgeNote = "";
+  if (BADGE_RANK[want] > BADGE_RANK[a.badge || ""]) { fields.badge = want; badgeNote = ` Badge is now ${want}.`; }
+  batch.set(doc(db, "roster", a.id), fields, { merge: true });
+  return () => { a[field] = to; a.pinLog = [...(a.pinLog || []), ...entries]; if (fields.badge) a.badge = fields.badge; return badgeNote; };
+}
+$("#pin-body").addEventListener("click", async (e) => {
+  const ok = e.target.closest("[data-pin-ok]"), no = e.target.closest("[data-pin-no]"), del = e.target.closest("[data-pin-del]");
+  const id = (ok || no || del || {}).dataset;
+  if (!id) return;
+  const c = pinClaims.find((x) => x.id === (id.pinOk || id.pinNo || id.pinDel));
+  if (!c) return;
+  try {
+    if (ok) {
+      const a = roster.find((r) => r.id === keyToRoster.get(c.key));
+      if (!a) return flash("That archer isn't on the roster any more.", "err");
+      const field = c.program === "indoor" ? "pinIndoor" : "pinOutdoor";
+      const cur = lvl(a[field]);
+      const batch = writeBatch(db);
+      let apply = () => "";
+      const newPins = Math.max(0, c.toPin - cur);
+      if (c.toPin > cur) {
+        const detail = { score: c.score, x: c.x || 0, bow: c.bow, round: c.round || "", distance: c.distance || "", date: c.date, place: c.place, claim: c.id };
+        apply = await savePins(a, c.program, c.toPin, pinEntries(c.program, cur, c.toPin, { how: "score", detail }), batch);
+      }
+      batch.set(doc(db, "pinclaims", c.id), { status: "approved", decidedBy: auth.currentUser.email, decidedAt: serverTimestamp() }, { merge: true });
+      await batch.commit();
+      const note = apply();
+      c.status = "approved"; c.decidedBy = auth.currentUser.email;
+      flash(newPins ? `Approved: ${a.firstName} now has the ${PINS[c.toPin].name} ${c.program} pin${newPins > 1 ? ` (${newPins} new pins)` : ""}. Jersey: ${jerseyFor(Math.max(lvl(a.pinIndoor), lvl(a.pinOutdoor)))}.${note}` : `Approved. ${a.firstName} already had that pin, so nothing changed.`);
+      renderPins();
+      publishTeam().catch(() => {});
+      publishPublicKeys().catch(() => {});
+    }
+    if (no) {
+      const reason = prompt(`Decline ${c.first}'s ${PINS[c.toPin].name} pin report? Add a short reason (optional). It shows in the email to the parent.`, "");
+      if (reason === null) return;
+      await setDoc(doc(db, "pinclaims", c.id), { status: "declined", reason: reason.trim().slice(0, 200), decidedBy: auth.currentUser.email, decidedAt: serverTimestamp() }, { merge: true });
+      Object.assign(c, { status: "declined", reason: reason.trim(), decidedBy: auth.currentUser.email });
+      flash(`Declined. To let the parent know, use "Email parent" under Approved & declined.`);
+      renderPins();
+    }
+    if (del) {
+      if (!confirm(`Remove this ${c.status} report for ${c.first} ${c.last}? Pins already recorded stay on the roster.`)) return;
+      await deleteDoc(doc(db, "pinclaims", c.id));
+      pinClaims = pinClaims.filter((x) => x.id !== c.id);
+      renderPins();
+    }
+  } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+});
+
+/* Archer pins: every archer's indoor and outdoor pin; coaches can set them by hand (pins earned before the website). */
+function renderArcherPins() {
+  const opts = (v) => `<option value="-1" ${v < 0 ? "selected" : ""}>None</option>` + PINS.map((p, i) => `<option value="${i}" ${v === i ? "selected" : ""}>${p.name}</option>`).join("");
+  const rows = [...roster].sort((x, y) => Math.max(lvl(y.pinIndoor), lvl(y.pinOutdoor)) - Math.max(lvl(x.pinIndoor), lvl(x.pinOutdoor)) || norm(x.lastName + x.firstName).localeCompare(norm(y.lastName + y.firstName)));
+  $("#pin-body").innerHTML = `<p class="muted-s">Change a pin here to record one by hand, for example pins earned before the website. Badges move up automatically with Black, Silver and Gold pins.</p>
+  <div class="table-wrap"><table class="ctable"><thead><tr><th>Archer</th><th>Division</th><th>Indoor pin</th><th>Outdoor pin</th><th>Can order jersey</th><th>Last pin</th></tr></thead><tbody>
+  ${rows.map((a) => {
+    const i = lvl(a.pinIndoor), o = lvl(a.pinOutdoor), last = (a.pinLog || []).slice(-1)[0];
+    return `<tr><td><strong>${esc(a.firstName)} ${esc(a.lastName)}</strong></td><td>${esc(a.division || "")}</td>
+      <td><span class="pin-pick">${pinDot(i, 22)}<select data-pin-set="${esc(a.id)}" data-prog="indoor" aria-label="Indoor pin for ${esc(a.firstName)} ${esc(a.lastName)}">${opts(i)}</select></span></td>
+      <td><span class="pin-pick">${pinDot(o, 22)}<select data-pin-set="${esc(a.id)}" data-prog="outdoor" aria-label="Outdoor pin for ${esc(a.firstName)} ${esc(a.lastName)}">${opts(o)}</select></span></td>
+      <td>${Math.max(i, o) >= 0 ? esc(jerseyFor(Math.max(i, o))) : `<span class="muted-s">Blue · Pink · White</span>`}</td>
+      <td class="muted-s">${last ? `${esc(PINS[last.pin] ? PINS[last.pin].name : "")} ${esc(last.program || "")} · ${esc(last.at || "")}${last.how === "fast" ? " · fast-tracked" : last.how === "manual" ? " · set by coach" : ""}` : ""}</td></tr>`;
+  }).join("")}</tbody></table></div>`;
+}
+$("#pin-body").addEventListener("change", async (e) => {
+  const sel = e.target.closest("[data-pin-set]");
+  if (!sel) return;
+  const a = roster.find((r) => r.id === sel.dataset.pinSet), program = sel.dataset.prog, v = +sel.value;
+  if (!a) return;
+  try {
+    const batch = writeBatch(db);
+    const entries = v >= 0 ? [{ program, pin: v, how: "manual", at: ymd(new Date()), by: auth.currentUser.email }] : [];
+    const apply = await savePins(a, program, v, entries, batch);
+    await batch.commit();
+    const note = apply();
+    flash(`${a.firstName}'s ${program} pin: ${pinName(v)}.${note}`);
+    renderArcherPins();
+    publishTeam().catch(() => {});
+    publishPublicKeys().catch(() => {});
+  } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+});
+
+/* Score chart editor: saved to site/pinchart; the Awards page and the parent score check read it. */
+const outdoorText = (cell) => (cell || []).map(([d, s]) => `${d} ${s}`).join(", ");
+function parseOutdoor(t) {
+  const parts = String(t).split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean);
+  const out = [];
+  for (const p of parts) { const m = /^(\d+)\s*m\s+(\d+)$/i.exec(p); if (!m) return null; out.push([m[1] + "m", +m[2]]); }
+  return out.length ? out : null;
+}
+function renderChartEditor() {
+  if (!chartDraft) chartDraft = JSON.parse(JSON.stringify(pinChart));
+  const c = chartDraft[chartTab];
+  $("#pin-body").innerHTML = `<div class="toolbar"><div class="chips" role="group" aria-label="Chart">${CHART_KEYS.map((k) => `<button type="button" class="chip" data-ctab="${k}" aria-pressed="${k === chartTab}">${esc(chartDraft[k].title)}</button>`).join("")}</div>
+    <span class="toolbar-spacer"></span><button type="button" class="btn btn-outline btn-sm" id="chart-undo">Undo changes</button><button type="button" class="btn btn-red btn-sm" id="chart-save">Save chart</button></div>
+    <div class="table-wrap"><table class="ctable chart-edit"><thead><tr><th>Pin</th>${c.cols.map((col) => `<th>${esc(col.label)}</th>`).join("")}</tr></thead><tbody>
+    ${c.rows.map((r, i) => `<tr><td><span class="pin-pick">${pinDot(i, 22)}<strong>${PINS[i].name}</strong></span></td>${r.map((v, j) => `<td><input data-cr="${i}" data-cc="${j}" value="${esc(chartTab === "outdoor" ? outdoorText(v) : fmtReq(v))}" aria-label="${PINS[i].name}, ${esc(c.cols[j].label)}" class="${chartTab === "outdoor" ? "chart-wide" : ""}"></td>`).join("")}</tr>`).join("")}
+    </tbody></table></div>
+    <p class="muted-s">${chartTab === "outdoor" ? "Type each distance and score, separated by commas: 30m 245, 50m 225." : "Type a score, or a score and X count: 300 58X."} Saving updates the public Awards page and the parents' score check.</p>`;
+}
+$("#pin-body").addEventListener("click", async (e) => {
+  const t = e.target.closest("[data-ctab]");
+  if (t) { chartTab = t.dataset.ctab; return renderChartEditor(); }
+  if (e.target.id === "chart-undo") { chartDraft = null; return renderChartEditor(); }
+  if (e.target.id !== "chart-save") return;
+  for (const inp of $$("#pin-body [data-cr]")) {
+    const v = inp.value.trim(), r = +inp.dataset.cr, cc = +inp.dataset.cc;
+    if (chartTab === "outdoor") {
+      const p = parseOutdoor(v);
+      if (!p) { inp.focus(); return flash(`Check ${PINS[r].name}: use "30m 245, 50m 225".`, "err"); }
+      chartDraft.outdoor.rows[r][cc] = p;
+    } else {
+      const p = parseReq(v);
+      if (!p) { inp.focus(); return flash(`Check ${PINS[r].name}: use a number like 285 or 300 58X.`, "err"); }
+      chartDraft[chartTab].rows[r][cc] = p.x ? `${p.s} ${p.x}X` : p.s;
+    }
+  }
+  try {
+    const stored = {};
+    for (const k of CHART_KEYS) stored[k] = { rows: chartDraft[k].rows };
+    await setDoc(doc(db, "site", "pinchart"), { json: JSON.stringify(stored), updatedAt: serverTimestamp(), updatedBy: auth.currentUser.email });
+    pinChart = mergeChart(stored);
+    chartDraft = null;
+    renderChartEditor();
+    flash("Pin chart saved. The Awards page shows the new scores now.");
+  } catch (err) { flash("Couldn't save the chart: " + err.message, "err"); }
+});
+// Keep typed values when switching chart tabs.
+$("#pin-body").addEventListener("input", (e) => {
+  const inp = e.target.closest("[data-cr]");
+  if (!inp || !chartDraft) return;
+  const r = +inp.dataset.cr, cc = +inp.dataset.cc;
+  if (chartTab === "outdoor") { const p = parseOutdoor(inp.value); if (p) chartDraft.outdoor.rows[r][cc] = p; }
+  else { const p = parseReq(inp.value); if (p) chartDraft[chartTab].rows[r][cc] = p.x ? `${p.s} ${p.x}X` : p.s; }
 });
