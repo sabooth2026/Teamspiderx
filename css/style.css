@@ -553,3 +553,7 @@ div.ph-logo { background-size: 45% auto !important; background-repeat: no-repeat
 .pr-select.pr-yes { border-color: #15803D; }
 .pr-select.pr-no { border-color: #F87171; color: #FECACA; }
 .member-ok { color: #4ADE80; font-weight: 700; white-space: nowrap; }
+.invite-to { margin: 4px 0 12px; }
+.invite-ways { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.invite-ways .btn[hidden] { display: none; }
+#invite-dialog textarea { font: 15px/1.5 var(--body); }
