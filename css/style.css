@@ -34,10 +34,10 @@ h1, h2, h3 { font-family: var(--display); text-transform: uppercase; margin: 0; 
 .more { font-family: var(--display); font-weight: 700; font-size: 18px; letter-spacing: .08em; text-transform: uppercase; }
 
 /* Buttons */
-.btn { display: inline-flex; align-items: center; min-height: 44px; font-family: var(--display); font-weight: 700; font-size: 18px; letter-spacing: .08em; text-transform: uppercase; padding: 12px 28px; border: 2px solid transparent; }
+.btn { background: transparent; display: inline-flex; align-items: center; min-height: 44px; font-family: var(--display); font-weight: 700; font-size: 18px; letter-spacing: .08em; text-transform: uppercase; padding: 12px 28px; border: 2px solid transparent; }
 .btn-red { background: var(--red-bg); color: var(--white); }
 .btn-red:hover { background: var(--red-bg-hover); color: var(--white); }
-.btn-outline { border-color: var(--white); color: var(--white); }
+.btn-outline { background: transparent; border-color: var(--white); color: var(--white); }
 .btn-outline:hover { background: var(--white); color: var(--black); }
 .btn-dark { background: var(--black); color: var(--white); }
 .btn-dark:hover { background: #262626; color: var(--white); }
