@@ -23,7 +23,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#0A0A0A">
-<link rel="stylesheet" href="css/style.css?v=38">
+<link rel="stylesheet" href="css/style.css?v=39">
 </head>
 <body>
 
@@ -49,6 +49,7 @@
     <p class="eyebrow">Archer photos</p>
     <h1 class="h2">Send your archer's photo</h1>
     <p class="page-lede">We use it for your archer's card on the <a href="team.html">Our Team</a> page. A coach checks every photo first, then the site adds the Team SPIDERx background and your archer's name, like Ellie's and Cole's cards below.</p>
+    <p class="ph-required"><strong>👕 Team jersey required.</strong> Your archer must be wearing their Team SPIDERx jersey in the photo. Photos without the jersey can't be used.</p>
   </section>
 
   <section class="wrap ph-examples" aria-label="What we're looking for">
@@ -57,7 +58,7 @@
     <ul class="ph-rules">
       <li><strong>Standing, facing the camera</strong><span>Stand up straight, shoulders square. Arms crossed or relaxed at the sides.</span></li>
       <li><strong>Waist up</strong><span>From just above the head down to the belt. Leave a little space above the hat or hair.</span></li>
-      <li><strong>Team jersey</strong><span>Wear the SPIDERx jersey. A team hat is fine.</span></li>
+      <li class="ph-rule-req"><strong>Team jersey (required)</strong><span>Your archer must be wearing their Team SPIDERx jersey. A team hat is fine.</span></li>
       <li><strong>Plain background</strong><span>A plain wall or open sky works best. We swap it for the Team SPIDERx background.</span></li>
       <li><strong>Clear and bright</strong><span>Face in good light. No sunglasses, filters or stickers, and no one else in the photo.</span></li>
       <li><strong>Tall photo, full size</strong><span>Hold the phone upright and send the original photo, not a screenshot.</span></li>
@@ -65,6 +66,7 @@
   </section>
 
   <section class="wrap ph-donts" aria-label="Photos that won't work">
+    <div class="ph-dont"><span aria-hidden="true">👕</span><strong>✗ No team jersey</strong><small>Street clothes, hoodies or jackets over the jersey.</small></div>
     <div class="ph-dont"><span aria-hidden="true">🧍</span><strong>✗ Too far away</strong><small>Whole body or feet showing. Get closer: waist up.</small></div>
     <div class="ph-dont"><span aria-hidden="true">🪑</span><strong>✗ Sitting or turned</strong><small>Standing and facing the camera only.</small></div>
     <div class="ph-dont"><span aria-hidden="true">🕶️</span><strong>✗ Sunglasses or filters</strong><small>We need to see their face clearly.</small></div>
@@ -85,6 +87,7 @@
       <p class="ph-found" id="ph-found" hidden></p>
       <div id="ph-step2" hidden>
         <h2 class="ph-step">2 · Add the photo</h2>
+        <p class="ph-required ph-required-sm"><strong>👕 Jersey on?</strong> The Team SPIDERx jersey must be showing, with nothing covering it.</p>
         <label class="ph-drop"><input type="file" id="ph-file" accept="image/*" hidden><span>📷 <strong id="ph-drop-text">Take a photo or choose one</strong><br><small>JPG, PNG or iPhone photo</small></span></label>
         <div class="ph-frame" id="ph-frame" hidden><img id="ph-frame-img" alt="Your photo"><span class="ph-line ph-line-top">Top of head</span><span class="ph-line ph-line-bottom">Waist / belt</span></div>
       </div>
@@ -98,7 +101,7 @@
       <p class="muted-s">Please confirm:</p>
       <div class="ph-ticks" id="ph-ticks">
         <label><input type="checkbox"> Standing and facing the camera, waist up</label>
-        <label><input type="checkbox"> Wearing the team jersey</label>
+        <label><input type="checkbox"> My archer is wearing their Team SPIDERx jersey (required)</label>
         <label><input type="checkbox"> Plain background, no one else in the photo</label>
         <label><input type="checkbox"> I'm the parent or guardian and it's OK to use this photo on the team website</label>
       </div>
