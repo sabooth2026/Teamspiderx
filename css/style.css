@@ -588,3 +588,10 @@ tr.ev-past td{opacity:.55}
 .event-notes{color:var(--text-muted);font-size:13px;margin-top:2px}
 .events-empty{color:var(--text-muted);padding:22px 0;border-bottom:1px solid var(--line)}
 .event-date{width:auto;min-width:110px;white-space:nowrap}
+.eos-fill{border:1px dashed #2f3640;border-radius:8px;padding:10px 12px;margin:4px 0 14px}
+.eos-search{display:flex;gap:8px}
+.eos-search input{flex:1}
+.eos-list{list-style:none;margin:8px 0 0;padding:0;max-height:200px;overflow:auto;font-size:14px}
+.eos-list li{padding:5px 0;border-bottom:1px solid #1f242b}
+.eos-picked{color:#8fd19e}
+.ev-link-help{margin:-6px 0 10px}
