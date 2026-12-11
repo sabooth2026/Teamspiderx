@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Send your archer's photo | Team SPIDERx</title>
+<meta name="description" content="Parents: send a photo of your archer for the Team SPIDERx Our Team page.">
+<!-- Link previews (Facebook, Messages, etc.). Change SITE_URL when the site moves to teamspiderx.com. -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Team SPIDERx">
+<meta property="og:title" content="Send your archer's photo | Team SPIDERx">
+<meta property="og:description" content="Parents: send a photo of your archer for the Team SPIDERx Our Team page.">
+<meta property="og:image" content="https://teamspiderx.com/images/og-image.jpg?v=1">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Team SPIDERx: youth competitive archery in Texas">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://teamspiderx.com/images/og-image.jpg?v=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#0A0A0A">
+<link rel="stylesheet" href="css/style.css?v=38">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="logo" href="index.html"><span class="logo-text">Team SPIDER<span>x</span></span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="index.html#results">Results</a>
+      <a href="team.html">Our Team</a>
+      <a href="awards.html">Pins &amp; Jerseys</a>
+      <a href="index.html#programs">Youth Program</a>
+      <a href="events.html">Events</a>
+      <a href="archemon.html">Archémon Cards</a>
+      <a href="index.html#about">About</a>
+      <a href="coaches.html" class="nav-coaches">Coaches</a>
+    </nav>
+    <a class="btn btn-red" href="join.html">Join the team</a>
+  </div>
+</header>
+
+<main>
+  <section class="wrap page-head">
+    <p class="eyebrow">Archer photos</p>
+    <h1 class="h2">Send your archer's photo</h1>
+    <p class="page-lede">We use it for your archer's card on the <a href="team.html">Our Team</a> page. A coach checks every photo first, then the site adds the Team SPIDERx background and your archer's name, like Ellie's and Cole's cards below.</p>
+  </section>
+
+  <section class="wrap ph-examples" aria-label="What we're looking for">
+    <figure class="ph-ex"><img src="images/elite/ellie-booth.webp" alt="Example: Ellie, standing, arms crossed, waist up, in the team jersey" loading="lazy" width="640" height="640"><figcaption><strong>✓ Like this</strong> · Ellie</figcaption></figure>
+    <figure class="ph-ex"><img src="images/elite/cole-ware.webp" alt="Example: Cole, standing, arms at his sides, waist up, in the team jersey and hat" loading="lazy" width="640" height="640"><figcaption><strong>✓ Like this</strong> · Cole</figcaption></figure>
+    <ul class="ph-rules">
+      <li><strong>Standing, facing the camera</strong><span>Stand up straight, shoulders square. Arms crossed or relaxed at the sides.</span></li>
+      <li><strong>Waist up</strong><span>From just above the head down to the belt. Leave a little space above the hat or hair.</span></li>
+      <li><strong>Team jersey</strong><span>Wear the SPIDERx jersey. A team hat is fine.</span></li>
+      <li><strong>Plain background</strong><span>A plain wall or open sky works best. We swap it for the Team SPIDERx background.</span></li>
+      <li><strong>Clear and bright</strong><span>Face in good light. No sunglasses, filters or stickers, and no one else in the photo.</span></li>
+      <li><strong>Tall photo, full size</strong><span>Hold the phone upright and send the original photo, not a screenshot.</span></li>
+    </ul>
+  </section>
+
+  <section class="wrap ph-donts" aria-label="Photos that won't work">
+    <div class="ph-dont"><span aria-hidden="true">🧍</span><strong>✗ Too far away</strong><small>Whole body or feet showing. Get closer: waist up.</small></div>
+    <div class="ph-dont"><span aria-hidden="true">🪑</span><strong>✗ Sitting or turned</strong><small>Standing and facing the camera only.</small></div>
+    <div class="ph-dont"><span aria-hidden="true">🕶️</span><strong>✗ Sunglasses or filters</strong><small>We need to see their face clearly.</small></div>
+    <div class="ph-dont"><span aria-hidden="true">👨‍👩‍👧</span><strong>✗ Other people</strong><small>Just your archer in the photo.</small></div>
+    <div class="ph-dont"><span aria-hidden="true">🌳</span><strong>✗ Busy background</strong><small>Trees, crowds or targets right behind them.</small></div>
+  </section>
+
+  <section class="wrap ph-panel" id="ph-form" aria-label="Send a photo">
+    <div class="ph-col">
+      <h2 class="ph-step">1 · Find your archer</h2>
+      <form id="ph-find" class="ph-find" novalidate>
+        <label class="field"><span>Your email or phone</span><input name="contact" autocomplete="email" required></label>
+        <label class="field"><span>Archer's first name</span><input name="first" autocomplete="off" required></label>
+        <label class="field"><span>Archer's last name</span><input name="last" autocomplete="off" required></label>
+        <p id="ph-find-error" class="join-error" role="alert" hidden></p>
+        <button class="btn btn-red" id="ph-find-go">Find my archer</button>
+      </form>
+      <p class="ph-found" id="ph-found" hidden></p>
+      <div id="ph-step2" hidden>
+        <h2 class="ph-step">2 · Add the photo</h2>
+        <label class="ph-drop"><input type="file" id="ph-file" accept="image/*" hidden><span>📷 <strong id="ph-drop-text">Take a photo or choose one</strong><br><small>JPG, PNG or iPhone photo</small></span></label>
+        <div class="ph-frame" id="ph-frame" hidden><img id="ph-frame-img" alt="Your photo"><span class="ph-line ph-line-top">Top of head</span><span class="ph-line ph-line-bottom">Waist / belt</span></div>
+      </div>
+    </div>
+    <div class="ph-col" id="ph-step3" hidden>
+      <h2 class="ph-step">3 · Check &amp; send</h2>
+      <p class="muted-s">Checked for you:</p>
+      <ul class="ph-checks" id="ph-checks"></ul>
+      <p class="muted-s">How the card could look:</p>
+      <div class="ph-card" id="ph-card"></div>
+      <p class="muted-s">Please confirm:</p>
+      <div class="ph-ticks" id="ph-ticks">
+        <label><input type="checkbox"> Standing and facing the camera, waist up</label>
+        <label><input type="checkbox"> Wearing the team jersey</label>
+        <label><input type="checkbox"> Plain background, no one else in the photo</label>
+        <label><input type="checkbox"> I'm the parent or guardian and it's OK to use this photo on the team website</label>
+      </div>
+      <p id="ph-send-error" class="join-error" role="alert" hidden></p>
+      <button type="button" class="btn btn-red btn-lg" id="ph-send" disabled>Send to coach →</button>
+      <p class="muted-s">Only coaches see the photo until they approve it.</p>
+    </div>
+  </section>
+  <section class="wrap join-panel" id="ph-done" hidden>
+    <div class="pr-done"><h3 class="h2" style="font-size:44px">Sent to your coach!</h3>
+      <p>Your coach will check the photo and put your archer's card on the <a href="team.html">Our Team</a> page.</p>
+      <div class="btn-row"><a class="btn btn-red" href="photo.html">Send another photo</a></div></div>
+  </section>
+  <div style="height:96px"></div>
+</main>
+
+<footer class="site-footer" id="about">
+  <div class="wrap">
+    <div>
+      <div class="logo-text">Team SPIDER<span>x</span></div>
+      <p class="muted">A community of youth archers · Texas</p>
+    </div>
+    <div>
+      <div class="footer-label">Contact</div>
+      <a href="mailto:IamTeamSPIDERx@gmail.com">IamTeamSPIDERx@gmail.com</a>
+    </div>
+    <div>
+      <div class="footer-label">Follow</div>
+      <div class="socials">
+        <a href="#">Facebook</a>
+        <a href="#">YouTube</a>
+        <a href="#">Eyes on Score</a>
+      </div>
+    </div>
+  </div>
+</footer>
+<script type="module" src="js/photo-submit.js?v=1"></script>
+</body>
+</html>
