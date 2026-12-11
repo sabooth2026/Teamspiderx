@@ -528,3 +528,27 @@ h1, h2, h3 { font-family: var(--display); text-transform: uppercase; margin: 0; 
 .spill-paid { background: #15803D; color: #fff; }
 .spill-sent { background: #404040; color: #fff; }
 #pay-title:focus { outline: none; }
+/* Photo release: archer photos wait for the check, then show (or show the spider logo) */
+html:not(.ph-ready) [data-nk] { visibility: hidden; }
+img.ph-logo { object-fit: contain; background: linear-gradient(160deg, #1F1F1F, #0F0F0F); padding: 18%; box-sizing: border-box; opacity: .6; }
+div.ph-logo { background-size: 45% auto !important; background-repeat: no-repeat; background-position: center !important; background-color: #151515; }
+/* Join: find my archer */
+.join-find-panel { max-width: 760px; margin-top: 24px; }
+.join-found { border-color: #15803D; max-width: 760px; margin-top: 16px; }
+.found-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 20px; }
+.found-tick { color: #4ADE80; font-weight: 800; }
+.join-choice { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.join-choice legend { font-weight: 600; margin-bottom: 10px; }
+.join-big { font-size: 22px; font-weight: 700; }
+.join-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.join-grid-locked { grid-template-columns: 1fr 1fr; }
+#find-result .join-panel { max-width: 760px; margin-top: 16px; }
+#find-result .join-panel > .btn { align-self: flex-start; }
+#thanks-title:focus, #form-title:focus { outline: none; }
+/* Coaches: verify + photo release */
+.spill-verify { background: #1D4ED8; color: #fff; }
+.nophoto-tag { display: inline-block; background: #7F1D1D; color: #FECACA; font: 700 11px var(--display); letter-spacing: .08em; text-transform: uppercase; padding: 2px 7px; vertical-align: 2px; white-space: nowrap; }
+.match-ok { color: #4ADE80; font-size: 13px; font-weight: 600; }
+.pr-select { background: var(--black); color: var(--white); border: 1px solid #525252; padding: 6px 8px; min-height: 36px; font: 14px var(--body); }
+.pr-select.pr-yes { border-color: #15803D; }
+.pr-select.pr-no { border-color: #F87171; color: #FECACA; }
