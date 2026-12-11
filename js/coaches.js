@@ -112,7 +112,7 @@ function openTab(name) {
   $$(".ctab").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === name));
   $$(".cpanel").forEach((p) => (p.hidden = p.id !== "panel-" + name));
   history.replaceState(null, "", "#" + name);
-  ({ roster: loadRoster, signups: loadSignups, tournaments: loadTournaments, photos: loadPhotos, coaches: loadCoaches }[name] || (() => {}))();
+  ({ roster: loadRoster, signups: loadSignups, events: loadEvents, tournaments: loadTournaments, photos: loadPhotos, coaches: loadCoaches }[name] || (() => {}))();
 }
 $$(".ctab").forEach((b) => b.addEventListener("click", () => openTab(b.dataset.tab)));
 
@@ -1477,4 +1477,112 @@ $("#coach-list").addEventListener("click", async (e) => {
   await deleteDoc(doc(db, "coaches", email));
   flash(`${email} can no longer access the Coaches area.`);
   loadCoaches();
+});
+
+
+/* ---------- Events ----------
+   Stored as one public document, site/events, field "json" = [{id, name, start, end, place, org, link, notes, show}].
+   Events are public information, so nothing private goes in here. The homepage reads it with js/events.js. */
+let events = [];
+let showPastEvents = false;
+let editingEvent = null;
+async function loadEvents() {
+  try {
+    const snap = await getDoc(doc(db, "site", "events"));
+    events = snap.exists() ? JSON.parse(snap.data().json || "[]") : [];
+  } catch (e) { events = []; }
+  renderEvents();
+}
+const evEnd = (e) => e.end || e.start;
+function evDateText(e) {
+  const a = parseYmd(e.start), b = parseYmd(e.end);
+  if (!a) return "";
+  if (!b || e.end === e.start) return fmtDate(a);
+  if (a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth()) return `${a.toLocaleDateString("en-US", { month: "short" })} ${a.getDate()}–${b.getDate()}, ${a.getFullYear()}`;
+  return `${fmtDate(a, a.getFullYear() !== b.getFullYear())} – ${fmtDate(b)}`;
+}
+function renderEvents() {
+  const today = ymd(new Date());
+  const sorted = [...events].sort((x, y) => x.start.localeCompare(y.start));
+  const upcoming = sorted.filter((e) => evEnd(e) >= today), past = sorted.filter((e) => evEnd(e) < today).reverse();
+  const rows = showPastEvents ? [...upcoming, ...past] : upcoming;
+  $("#event-body").innerHTML = rows.length ? rows.map((e) => {
+    const old = evEnd(e) < today;
+    return `<tr class="${old ? "ev-past" : ""}">
+      <td style="white-space:nowrap">${esc(evDateText(e))}${old ? ` <span class="muted-s">· past</span>` : ""}</td>
+      <td><strong>${esc(e.name)}</strong>${e.notes ? `<div class="muted-s">${esc(e.notes)}</div>` : ""}${e.link ? `<div class="muted-s"><a href="${esc(e.link)}" target="_blank" rel="noopener">Registration link ↗</a></div>` : ""}</td>
+      <td>${esc(e.place || "")}</td>
+      <td>${e.org ? `<span class="tag">${esc(e.org)}</span>` : ""}</td>
+      <td><span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${e.show !== false}" data-ev-show="${esc(e.id)}" aria-label="Show ${esc(e.name)} on the website"><span></span></button>${e.show !== false ? (old ? "Ended" : "Shown") : "Hidden"}</span></td>
+      <td class="row-actions"><button class="link-btn" data-ev-edit="${esc(e.id)}">Edit</button><button class="link-btn" data-ev-copy="${esc(e.id)}">Copy</button><button class="link-btn danger" data-ev-del="${esc(e.id)}">Delete</button></td>
+    </tr>`;
+  }).join("") : `<tr><td colspan="6" class="empty">${events.length ? "No upcoming events. Add one, or show past events below." : "No events yet. Click + Add event."}</td></tr>`;
+  $("#event-past").hidden = !past.length;
+  $("#event-past").textContent = showPastEvents ? "Hide past events" : `Show past events (${past.length})`;
+}
+async function saveEvents(msg) {
+  await setDoc(doc(db, "site", "events"), { json: JSON.stringify(events), updatedAt: serverTimestamp(), updatedBy: auth.currentUser.email });
+  renderEvents();
+  if (msg) flash(msg);
+}
+const ORGS = ["USA Archery", "TFAA", "NFAA", "ASA", "4-H", "Team SPIDERx"];
+function openEvent(e, copy = false) {
+  editingEvent = e && !copy ? e : null;
+  $("#event-title").textContent = editingEvent ? "Edit event" : copy ? "Copy event" : "Add event";
+  $("#ev-name").value = e ? e.name : "";
+  $("#ev-start").value = e && !copy ? e.start : "";
+  $("#ev-end").value = e && !copy ? (e.end || "") : "";
+  $("#ev-place").value = e ? (e.place || "") : "";
+  const known = e && ORGS.includes(e.org);
+  $("#ev-org").value = !e ? "USA Archery" : known ? e.org : "";
+  $("#ev-org-other").value = e && !known ? (e.org || "") : "";
+  $("#ev-link").value = e ? (e.link || "") : "";
+  $("#ev-notes").value = e ? (e.notes || "") : "";
+  $("#ev-show").checked = e ? e.show !== false : true;
+  $("#ev-error").textContent = "";
+  $("#event-dialog").showModal();
+  (copy ? $("#ev-start") : $("#ev-name")).focus();
+}
+$("#event-add").addEventListener("click", () => openEvent(null));
+$("#ev-cancel").addEventListener("click", () => $("#event-dialog").close());
+$("#event-past").addEventListener("click", () => { showPastEvents = !showPastEvents; renderEvents(); });
+$("#event-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const start = $("#ev-start").value, end = $("#ev-end").value;
+  if (end && end < start) { $("#ev-error").textContent = "The end date is before the start date."; $("#ev-end").focus(); return; }
+  const link = $("#ev-link").value.trim();
+  if (link && !/^https?:\/\//i.test(link)) { $("#ev-error").textContent = "The registration link should start with https://"; $("#ev-link").focus(); return; }
+  const data = {
+    name: $("#ev-name").value.trim(), start, end: end && end !== start ? end : "",
+    place: $("#ev-place").value.trim(), org: $("#ev-org").value || $("#ev-org-other").value.trim(),
+    link, notes: $("#ev-notes").value.trim(), show: $("#ev-show").checked
+  };
+  const before = events;
+  if (editingEvent) events = events.map((x) => x.id === editingEvent.id ? { ...x, ...data } : x);
+  else events = [...events, { id: "ev-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...data }];
+  try {
+    await saveEvents(`Saved: ${data.name}${data.show ? " (on the homepage)" : " (hidden from the website)"}.`);
+    $("#event-dialog").close();
+  } catch (err) { events = before; $("#ev-error").textContent = "Couldn't save: " + err.message; }
+});
+$("#event-body").addEventListener("click", async (ev) => {
+  const ed = ev.target.closest("[data-ev-edit]"), cp = ev.target.closest("[data-ev-copy]"), del = ev.target.closest("[data-ev-del]"), sw = ev.target.closest("[data-ev-show]");
+  const id = (ed || cp || del || sw || {}).dataset;
+  if (!id) return;
+  const e = events.find((x) => x.id === (id.evEdit || id.evCopy || id.evDel || id.evShow));
+  if (!e) return;
+  if (ed) return openEvent(e);
+  if (cp) return openEvent(e, true);
+  const before = events;
+  try {
+    if (del) {
+      if (!confirm(`Delete "${e.name}"? It will come off the website.`)) return;
+      events = events.filter((x) => x.id !== e.id);
+      await saveEvents(`Deleted: ${e.name}.`);
+    }
+    if (sw) {
+      events = events.map((x) => x.id === e.id ? { ...x, show: x.show === false } : x);
+      await saveEvents(`${e.name} is now ${e.show === false ? "shown on" : "hidden from"} the website.`);
+    }
+  } catch (err) { events = before; renderEvents(); flash("Couldn't save: " + err.message, "err"); }
 });
