@@ -378,3 +378,31 @@ h1, h2, h3 { font-family: var(--display); text-transform: uppercase; margin: 0; 
 .tfaa-opt-main { display: flex; flex-direction: column; gap: 2px; }
 .tfaa-posted { color: #4ADE80; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .tfaa-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; border-top: 1px solid var(--line); padding-top: 16px; }
+/* Results page: season groups */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 16px; }
+.chip { background: transparent; color: var(--white); border: 1px solid #404040; font: 600 15px var(--body); padding: 8px 16px; min-height: 40px; cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--red-bg); border-color: var(--red-bg); }
+.season { background: var(--panel); border: 1px solid var(--line); margin-top: 24px; }
+.season-head { padding: 24px 28px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 20px; border-bottom: 1px solid var(--line); }
+.season-title { display: flex; flex-direction: column; gap: 6px; }
+.season-kicker { color: var(--text-muted); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+.season-title h2 { margin: 0; font: 800 40px/1 var(--display); text-transform: uppercase; }
+.season-stats { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 28px; }
+.sstat { display: flex; flex-direction: column; }
+.sstat span { font: 800 40px/1 var(--display); }
+.sstat small { color: var(--text-muted); font-size: 13px; }
+.season-body { padding: 24px 28px 28px; display: flex; flex-direction: column; gap: 32px; }
+.season-block { display: flex; flex-direction: column; gap: 12px; }
+.season-block .btn { align-self: flex-start; }
+.season-table { min-width: 680px; }
+.season-table th, .season-table td { padding: 12px 14px; vertical-align: middle; }
+.season-table .stack { display: flex; flex-direction: column; gap: 2px; }
+.season-table tbody th a { color: var(--white); font-weight: 600; }
+.season-table tbody th a:hover { color: var(--red); }
+.nowrap { white-space: nowrap; }
+.mdots { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.mdot { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; white-space: nowrap; }
+.mdot span { width: 10px; height: 10px; border-radius: 50%; }
+.season-other { margin-top: 32px; display: flex; flex-direction: column; gap: 16px; }
+.pub-group-name { background: var(--black); color: var(--white); border: 1px solid #525252; padding: 8px 10px; font: inherit; min-height: 40px; }
+@media (max-width: 720px) { .season-head, .season-body { padding: 18px; } .season-title h2 { font-size: 30px; } .sstat span { font-size: 30px; } }
