@@ -336,3 +336,23 @@ h1, h2, h3 { font-family: var(--display); text-transform: uppercase; margin: 0; 
 .dup-choice { display: flex; gap: 16px; }
 .dup-choice label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; min-height: 32px; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
+/* Final (eliminations) + qualifying */
+.latest-table-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 12px; }
+.rtable-final { min-width: 640px; }
+.final-medal { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
+.medal-dot { width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+.medal-1 { color: #F5C542; }
+.medal-2 { color: #D4D4D8; }
+.medal-3 { color: #E0A46B; }
+.top-final { border-top: 3px solid #525252; }
+.top-final .top-num { color: var(--text-muted); }
+.top-label { font-family: var(--display); font-weight: 700; font-size: 15px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); text-align: center; }
+.top-medal-1 { border-top-color: #F5C542; } .top-medal-1 .top-num, .top-medal-1 .top-label { color: #F5C542; }
+.top-medal-2 { border-top-color: #D4D4D8; } .top-medal-2 .top-num, .top-medal-2 .top-label { color: #D4D4D8; }
+.top-medal-3 { border-top-color: #E0A46B; } .top-medal-3 .top-num, .top-medal-3 .top-label { color: #E0A46B; }
+.top-qual { text-align: right; display: flex; flex-direction: column; gap: 2px; }
+.top-qual-k { color: var(--text-muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+.top-qual-v { font-family: var(--display); font-weight: 700; font-size: 24px; line-height: 1; }
+.top-qual-v span { color: var(--text-muted); font-size: 16px; }
+.top-qual-s { color: var(--text-muted); font-size: 13px; }
+.latest-top { flex-basis: 440px; }
