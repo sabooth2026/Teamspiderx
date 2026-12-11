@@ -5,7 +5,7 @@ import {
   sendEmailVerification, sendPasswordResetEmail, signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc, writeBatch, serverTimestamp, orderBy, query
+  getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc, writeBatch, serverTimestamp, orderBy, query, arrayUnion
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
@@ -213,6 +213,9 @@ async function markPaid(s) {
   const batch = writeBatch(db);
   const ids = [];
   const when = signupDate(s).toLocaleDateString("en-US");
+  // Kids on one sign-up share one family plan: link them (joining any family one of them is already in).
+  const famId = plan.length > 1 ? (plan.map((x) => x.match && x.match.familyId).find(Boolean) || "fam-" + s.id) : "";
+  const fam = famId ? { familyId: famId } : {};
   for (const { a, match } of plan) {
     if (match) {
       const fields = {
@@ -222,6 +225,7 @@ async function markPaid(s) {
         memberCheckedBy: auth.currentUser.email, memberCheckedAt: serverTimestamp(),
         notes: [match.notes, `${s.kind === "existing" ? "Verified" : "Renewed"} online ${when}: ${s.membership}.`].filter(Boolean).join(" ")
       };
+      Object.assign(fields, fam);
       if (a.bow && !match.division) fields.division = bowToDivision(a.bow);
       batch.set(doc(db, "roster", match.id), fields, { merge: true });
       ids.push(match.id);
@@ -233,7 +237,7 @@ async function markPaid(s) {
       notes: `${a.birthYear ? `Born ${a.birthYear}. ` : ""}Signed up online ${when}: ${s.membership}.`,
       photoRelease: !!s.photoOk, publicShow: false, badge: "", signupId: s.id, updatedAt: serverTimestamp(),
       membership: s.membership, plan: s.plan, memberStatus: s.kind === "existing" ? "verified" : "paid", paidDate, expiresDate,
-      memberCheckedBy: auth.currentUser.email, memberCheckedAt: serverTimestamp(),
+      memberCheckedBy: auth.currentUser.email, memberCheckedAt: serverTimestamp(), ...fam,
     };
     const base = rosterId(data);
     let id = base, n = 2;
@@ -542,7 +546,10 @@ function expiryState(v) {
   return days < 0 ? "expired" : days <= EXPIRING_DAYS ? "soon" : "ok";
 }
 // Resolves to { paidDate, expiresDate } or null when cancelled.
-function askPaidDate({ title, summary = "", plan = "", initial = "", expires = "", ok = "Save" }) {
+function askPaidDate({ title, summary = "", plan = "", initial = "", expires = "", ok = "Save", family = [] }) {
+  $("#paid-family-wrap").hidden = !family.length;
+  $("#paid-family").checked = true;
+  $("#paid-family-names").textContent = family.join(", ");
   $("#paid-title").textContent = title;
   $("#paid-summary").textContent = summary;
   $("#paid-summary").hidden = !summary;
@@ -574,12 +581,13 @@ $("#paid-form").addEventListener("submit", (e) => {
   const v = $("#paid-date").value, x = $("#paid-expires").value;
   if (!parseYmd(v)) { $("#paid-date").focus(); return; }
   if (!parseYmd(x) || x <= v) { $("#paid-exp-hint").textContent = "The end date has to be after the date paid."; $("#paid-expires").focus(); return; }
-  closePaid({ paidDate: v, expiresDate: x });
+  closePaid({ paidDate: v, expiresDate: x, applyFamily: !$("#paid-family-wrap").hidden && $("#paid-family").checked });
 });
 
 function memberCell(a) {
   if (!isMember(a)) return `<span class="muted-s">Not confirmed</span>`;
-  const plan = a.plan === "yearly" ? "Yearly" : a.plan === "monthly" ? "Monthly" : "";
+  const famN = familyOf(a).length;
+  const plan = (a.plan === "yearly" ? "Yearly" : a.plan === "monthly" ? "Monthly" : "") + (famN ? ` family plan (${famN + 1} archers)` : "");
   const by = a.memberCheckedBy ? " by " + a.memberCheckedBy.split("@")[0] : "";
   const d = parseYmd(a.paidDate);
   const exp = expiryOf(a), st = expiryState(exp);
@@ -596,12 +604,137 @@ function memberCell(a) {
   const head = st === "expired" ? `<span class="member-exp">⚠ Expired</span>` : `<span class="member-ok" title="${esc((a.membership || "") + (by ? " · confirmed" + by : ""))}">✓ ${a.memberStatus === "verified" ? "Verified" : "Paid"}</span>`;
   return `${head}<div class="muted-s">${esc(line)}</div>${expLine}${btn}`;
 }
+/* ---------- Families ----------
+   Siblings on one family plan share a familyId. The site suggests siblings when archers share a parent email,
+   phone or parent name; a coach confirms (Link) or dismisses (Not siblings, saved in notFamily). */
+const familyOf = (a) => (a && a.familyId ? roster.filter((x) => x.id !== a.id && x.familyId === a.familyId) : []);
+function contactSigs(a) {
+  const out = [];
+  const e = norm(a.email);
+  if (e.includes("@")) out.push("e:" + e);
+  const ph = String(a.phone || "").replace(/\D/g, "").slice(-10);
+  if (ph.length === 10) out.push("p:" + ph);
+  const pn = norm(a.parent);
+  if (pn.includes(" ")) out.push("n:" + pn);
+  return out;
+}
+function siblingSuggestions(a) {
+  const mine = new Set(contactSigs(a));
+  if (!mine.size) return [];
+  return roster.filter((x) => x.id !== a.id && !(a.familyId && x.familyId === a.familyId)
+    && !(a.notFamily || []).includes(x.id) && !(x.notFamily || []).includes(a.id)
+    && contactSigs(x).some((k) => mine.has(k)));
+}
+const MEMBER_FIELDS = ["memberStatus", "plan", "membership", "paidDate", "expiresDate", "memberCheckedBy", "memberCheckedAt"];
+// Make every archer in ids (plus anyone already in their families) one family. Archers without a confirmed
+// membership pick up the family's membership and dates.
+async function linkFamily(ids, keepId = "") {
+  const all = new Set(ids);
+  const fids = [...new Set(ids.map((id) => (roster.find((x) => x.id === id) || {}).familyId).filter(Boolean))];
+  for (const f of fids) roster.filter((x) => x.familyId === f).forEach((x) => all.add(x.id));
+  const members = [...all].map((id) => roster.find((x) => x.id === id)).filter(Boolean);
+  const fid = keepId || fids[0] || "fam-" + Date.now().toString(36);
+  const src = members.filter(isMember).sort((x, y) => String(y.paidDate || "").localeCompare(String(x.paidDate || "")))[0];
+  const batch = writeBatch(db);
+  const copied = [];
+  for (const m of members) {
+    const f = { familyId: fid, updatedAt: serverTimestamp() };
+    if (src && m !== src && !isMember(m)) {
+      for (const k of MEMBER_FIELDS) if (src[k] !== undefined) f[k] = src[k];
+      copied.push(m.firstName);
+    }
+    batch.set(doc(db, "roster", m.id), f, { merge: true });
+    Object.assign(m, f);
+  }
+  await batch.commit();
+  renderRoster();
+  publishPublicKeys().catch(() => {});
+  return { members, copied, src };
+}
+async function unlinkFamily(ids) {
+  const batch = writeBatch(db);
+  for (const id of ids) {
+    batch.set(doc(db, "roster", id), { familyId: "", updatedAt: serverTimestamp() }, { merge: true });
+    const m = roster.find((x) => x.id === id);
+    if (m) m.familyId = "";
+  }
+  await batch.commit();
+}
+async function notSiblings(aId, bId) {
+  const batch = writeBatch(db);
+  batch.set(doc(db, "roster", aId), { notFamily: arrayUnion(bId) }, { merge: true });
+  batch.set(doc(db, "roster", bId), { notFamily: arrayUnion(aId) }, { merge: true });
+  await batch.commit();
+  for (const [x, y] of [[aId, bId], [bId, aId]]) {
+    const m = roster.find((r) => r.id === x);
+    if (m) m.notFamily = [...(m.notFamily || []), y];
+  }
+  renderRoster();
+}
+function familyCell(a) {
+  const fam = familyOf(a);
+  const sugg = siblingSuggestions(a);
+  let html = "";
+  if (fam.length) html += `<div class="fam">Family: ${fam.map((x) => esc(x.firstName)).join(", ")} <button type="button" class="linkbtn linkbtn-inline" data-fam-edit="${esc(a.id)}">Edit</button></div>`;
+  for (const x of sugg) html += `<div class="fam-sug">Sibling? <strong>${esc(x.firstName)} ${esc(x.lastName)}</strong> <button type="button" class="linkbtn linkbtn-inline" data-fam-link="${esc(a.id)}" data-fam-with="${esc(x.id)}">Link</button> · <button type="button" class="linkbtn linkbtn-inline linkbtn-muted" data-fam-no="${esc(a.id)}" data-fam-with="${esc(x.id)}">Not siblings</button></div>`;
+  return html;
+}
+
+// Edit family: pick the siblings by hand.
+let famEditing = null;
+function openFamily(a) {
+  famEditing = a;
+  $("#family-title").textContent = `Family: ${a.firstName} ${a.lastName}`;
+  $("#family-search").value = "";
+  famChecked = new Set(familyOf(a).map((x) => x.id));
+  renderFamilyList();
+  $("#family-dialog").showModal();
+}
+let famChecked = new Set();
+function renderFamilyList() {
+  const a = famEditing;
+  const q = norm($("#family-search").value);
+  const sugg = new Set(siblingSuggestions(a).map((x) => x.id));
+  const list = roster.filter((x) => x.id !== a.id)
+    .filter((x) => famChecked.has(x.id) || sugg.has(x.id) || (q && norm(x.firstName + " " + x.lastName).includes(q)))
+    .sort((x, y) => (famChecked.has(y.id) - famChecked.has(x.id)) || (sugg.has(y.id) - sugg.has(x.id)));
+  $("#family-list").innerHTML = list.length ? list.map((x) => `<label class="fam-row"><input type="checkbox" data-fam-pick="${esc(x.id)}" ${famChecked.has(x.id) ? "checked" : ""}> <span><strong>${esc(x.firstName)} ${esc(x.lastName)}</strong>${sugg.has(x.id) ? ` <span class="fam-tag">same parent contact</span>` : ""}${x.familyId && x.familyId !== a.familyId ? ` <span class="muted-s">(in another family)</span>` : ""}</span></label>`).join("")
+    : `<p class="muted-s">${q ? "No archers match." : "Search for a brother or sister to add."}</p>`;
+}
+$("#family-search").addEventListener("input", renderFamilyList);
+$("#family-list").addEventListener("change", (e) => {
+  const c = e.target.closest("[data-fam-pick]");
+  if (!c) return;
+  if (c.checked) famChecked.add(c.dataset.famPick); else famChecked.delete(c.dataset.famPick);
+});
+$("#family-cancel").addEventListener("click", () => { $("#family-dialog").close(); famEditing = null; });
+$("#family-save").addEventListener("click", async () => {
+  const a = famEditing;
+  if (!a) return;
+  const before = familyOf(a).map((x) => x.id);
+  const removed = before.filter((id) => !famChecked.has(id));
+  try {
+    if (removed.length) await unlinkFamily(removed);
+    if (famChecked.size) {
+      const { members, copied, src } = await linkFamily([a.id, ...famChecked], a.familyId || "");
+      flash(`Family saved: ${members.map((x) => x.firstName).join(", ")}.${copied.length && src ? ` ${copied.join(", ")} now share${copied.length === 1 ? "s" : ""} ${src.firstName}'s membership and dates.` : ""}`);
+    } else {
+      if (a.familyId) await unlinkFamily([a.id, ...before]);
+      renderRoster();
+      flash(`${a.firstName} isn't linked to a family.`);
+    }
+  } catch (err) { flash("Couldn't save the family: " + err.message, "err"); }
+  $("#family-dialog").close();
+  famEditing = null;
+});
+
 let rosterFilter = "all";
 function renderRoster() {
   const q = norm($("#roster-search").value);
   const pass = (a) => rosterFilter === "all" || (rosterFilter === "shown" ? a.publicShow === true : rosterFilter === "hidden" ? a.publicShow !== true
     : rosterFilter === "member" ? isMember(a) : rosterFilter === "nomember" ? !isMember(a)
-    : rosterFilter === "expiring" ? isMember(a) && ["soon", "expired"].includes(expiryState(expiryOf(a))) : a.badge === rosterFilter);
+    : rosterFilter === "expiring" ? isMember(a) && ["soon", "expired"].includes(expiryState(expiryOf(a)))
+    : rosterFilter === "family" ? familyOf(a).length > 0 : rosterFilter === "siblings" ? siblingSuggestions(a).length > 0 : a.badge === rosterFilter);
   const rows = roster.filter((a) => pass(a) && (!q || norm([a.firstName, a.lastName, a.division, a.ageClass, a.group, a.club, a.badge].join(" ")).includes(q)));
   const shown = roster.filter((a) => a.publicShow === true).length;
   $("#team-pub-count").textContent = `${shown} of ${roster.length} archer${roster.length === 1 ? "" : "s"} shown`;
@@ -609,12 +742,14 @@ function renderRoster() {
   for (const b of BADGES) counts[b] = roster.filter((a) => a.badge === b).length;
   counts.member = roster.filter(isMember).length;
   counts.nomember = roster.length - counts.member;
+  counts.family = roster.filter((a) => familyOf(a).length > 0).length;
+  counts.siblings = roster.filter((a) => siblingSuggestions(a).length > 0).length;
   counts.expiring = roster.filter((a) => isMember(a) && ["soon", "expired"].includes(expiryState(expiryOf(a)))).length;
   $$("#roster-filter [data-rf]").forEach((c) => { c.setAttribute("aria-pressed", c.dataset.rf === rosterFilter); c.dataset.n = counts[c.dataset.rf]; });
   $("#roster-count").textContent = `${roster.length} archer${roster.length === 1 ? "" : "s"}`;
   $("#roster-body").innerHTML = rows.length ? rows.map((a) => `
     <tr>
-      <td><strong>${esc(a.firstName)} ${esc(a.lastName)}</strong>${a.photoRelease === false ? ` <span class="nophoto-tag">No photo release</span>` : ""}</td>
+      <td><strong>${esc(a.firstName)} ${esc(a.lastName)}</strong>${a.photoRelease === false ? ` <span class="nophoto-tag">No photo release</span>` : ""}${familyCell(a)}</td>
       <td>${memberCell(a)}</td>
       <td><span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${a.publicShow === true}" data-show="${esc(a.id)}" aria-label="Show ${esc(a.firstName)} ${esc(a.lastName)} on the public team page"><span></span></button>${a.publicShow === true ? "Shown" : "Hidden"}</span></td>
       <td class="td-photo"><span class="photo-cell"><img class="roster-thumb" src="${esc(archerPhoto(a))}" alt=""><label class="link-btn photo-up">${a.photoUrl ? "Replace" : "Upload"}<input type="file" accept="image/*" data-photo-aid="${esc(a.id)}" hidden aria-label="Upload a photo of ${esc(a.firstName)} ${esc(a.lastName)}"></label></span></td>
@@ -623,7 +758,7 @@ function renderRoster() {
       <td>${esc(a.division)}</td><td>${esc(a.group)}</td>
       <td>${esc(a.parent)}</td>
       <td>${a.phone ? `<a href="tel:${esc(a.phone)}">${esc(a.phone)}</a>` : ""}</td>
-      <td class="row-actions"><button class="link-btn" data-edit="${esc(a.id)}">Edit</button><button class="link-btn danger" data-del="${esc(a.id)}">Remove</button></td>
+      <td class="row-actions"><button class="link-btn" data-edit="${esc(a.id)}">Edit</button><button class="link-btn" data-fam-edit="${esc(a.id)}">Family</button><button class="link-btn danger" data-del="${esc(a.id)}">Remove</button></td>
     </tr>`).join("") : `<tr><td colspan="11" class="empty">${roster.length ? "No archers match." : "No archers yet. Import a file or add one."}</td></tr>`;
 }
 $("#roster-search").addEventListener("input", renderRoster);
@@ -745,12 +880,29 @@ for (const [sel, key] of [["#team-name-mode", "nameMode"], ["#team-detail", "det
 }
 
 $("#roster-body").addEventListener("click", async (e) => {
+  const fe = e.target.closest("[data-fam-edit]"), fl = e.target.closest("[data-fam-link]"), fn = e.target.closest("[data-fam-no]");
+  if (fe) { const a = roster.find((x) => x.id === fe.dataset.famEdit); if (a) openFamily(a); return; }
+  if (fl || fn) {
+    const el = fl || fn;
+    const a = roster.find((x) => x.id === (el.dataset.famLink || el.dataset.famNo)), b = roster.find((x) => x.id === el.dataset.famWith);
+    if (!a || !b) return;
+    try {
+      if (fn) { await notSiblings(a.id, b.id); flash(`Got it: ${a.firstName} and ${b.firstName} won't be suggested again.`); return; }
+      const { members, copied, src } = await linkFamily([a.id, b.id]);
+      flash(`Linked as a family: ${members.map((x) => x.firstName).join(", ")}.${copied.length && src ? ` ${copied.join(", ")} now share${copied.length === 1 ? "s" : ""} ${src.firstName}'s membership and dates.` : ""}`);
+    } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+    return;
+  }
   const pd = e.target.closest("[data-paydate]");
   if (pd) {
     const a = roster.find((x) => x.id === pd.dataset.paydate);
     if (!a) return;
-    const v = await askPaidDate({ title: `Membership dates: ${a.firstName} ${a.lastName}`, summary: a.membership || "", plan: a.plan, initial: a.paidDate || "", expires: a.expiresDate || "" });
-    if (v) await updateArchers([a.id], v, `Saved: ${a.firstName} paid ${fmtDate(parseYmd(v.paidDate))}, membership ends ${fmtDate(parseYmd(v.expiresDate))}.`);
+    const fam = familyOf(a);
+    const v = await askPaidDate({ title: `Membership dates: ${a.firstName} ${a.lastName}`, summary: a.membership || "", plan: a.plan, initial: a.paidDate || "", expires: a.expiresDate || "", family: fam.map((x) => x.firstName) });
+    if (!v) return;
+    const targets = v.applyFamily ? [a, ...fam] : [a];
+    await updateArchers(targets.map((x) => x.id), { paidDate: v.paidDate, expiresDate: v.expiresDate },
+      `Saved for ${targets.map((x) => x.firstName).join(", ")}: paid ${fmtDate(parseYmd(v.paidDate))}, membership ends ${fmtDate(parseYmd(v.expiresDate))}.`);
     return;
   }
   const edit = e.target.dataset.edit, del = e.target.dataset.del;
