@@ -1869,11 +1869,10 @@ function renderArcherPins() {
   const showPanel = `<section class="pin-show">
     <button type="button" class="switch" role="switch" aria-checked="${!!ts.pinsShow}" id="pins-show" aria-label="Show archers' pins on the website"><span></span></button>
     <div><div class="pin-show-title">Show archers' pins on the website</div>
-      <div class="muted-s">${ts.pinsShow ? "On" : "Off"}. When on, pins show for the ${onTeam} archer${onTeam === 1 ? "" : "s"} switched on for the Our Team page (Roster tab), with the same name setting. No emails or phone numbers. SPIDERx Elite (Black pin and up) and Team USA cards on the Elite &amp; Pins page show photos, following each family's photo release.</div></div>
+      <div class="muted-s">${ts.pinsShow ? "On" : "Off"}. When on, pins show for the ${onTeam} archer${onTeam === 1 ? "" : "s"} switched on for the Our Team page (Roster tab), with the same name setting. No emails or phone numbers. Pins show on each archer's card on the Our Team page.</div></div>
     <div class="pin-show-opts">
-      <label><input type="checkbox" id="pins-board" ${ts.pinsBoard !== false ? "checked" : ""} ${ts.pinsShow ? "" : "disabled"}> Elite &amp; Pins page</label>
       <label><input type="checkbox" id="pins-team" ${ts.pinsTeam !== false ? "checked" : ""} ${ts.pinsShow ? "" : "disabled"}> Our Team cards</label>
-      <a href="awards.html#elite" target="_blank" rel="noopener">See it on the website ↗</a>
+      <a href="team.html" target="_blank" rel="noopener">See it on the website ↗</a>
     </div></section>`;
   $("#pin-body").innerHTML = showPanel + `<p class="muted-s">Change a pin here to record one by hand, for example pins earned before the website. Badges move up automatically with Black, Silver and Gold pins.</p>
   <div class="table-wrap"><table class="ctable"><thead><tr><th>Archer</th><th>Division</th><th>Indoor pin</th><th>Outdoor pin</th><th>Can order jersey</th><th>Last pin</th><th>Website</th></tr></thead><tbody>
