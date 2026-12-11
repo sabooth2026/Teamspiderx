@@ -20,7 +20,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=23">
+<link rel="stylesheet" href="css/style.css?v=24">
 </head>
 <body>
 
@@ -151,7 +151,7 @@
         <a class="link-btn" href="join.html" target="_blank" rel="noopener">View the Join page ↗</a>
         <button id="wa-settings" class="btn btn-outline btn-sm" type="button">WhatsApp invite settings</button>
       </div>
-      <p class="muted-s signup-help">Check the payment in OrgMyRange, then click <strong>Paid</strong> (or <strong>Verified</strong> for families who say they're already paying). Archers already on the roster are updated, not added twice. After that, <strong>Send WhatsApp invite</strong> opens a ready-to-send welcome email in your mail app.</p>
+      <p class="muted-s signup-help">Check the payment in OrgMyRange, then click <strong>Paid</strong> (or <strong>Verified</strong> for families who say they're already paying). Archers already on the roster are updated, not added twice. After that, <strong>Send WhatsApp invite</strong> shows the welcome message to send by Gmail, email, WhatsApp or text.</p>
       <div class="table-wrap"><table class="ctable signup-table">
         <thead><tr><th>Archers</th><th>Parent</th><th>Membership to look for</th><th>Signed up</th><th>Status</th><th>Next step</th></tr></thead>
         <tbody id="signup-body"></tbody>
@@ -250,6 +250,24 @@
     </form>
   </dialog>
 
+  <!-- Send the welcome + WhatsApp invite: coach picks how to send, then confirms it went out -->
+  <dialog id="invite-dialog" class="cdialog">
+    <h3>Send the WhatsApp invite</h3>
+    <p class="muted-s">Check the message, send it one of these ways, then click <strong>Mark as sent</strong>.</p>
+    <div class="invite-to"><span class="muted-s">To</span> <strong id="invite-to"></strong></div>
+    <label class="field"><span>Subject</span><input id="invite-subject"></label>
+    <label class="field"><span>Message</span><textarea id="invite-body" rows="11"></textarea></label>
+    <div class="invite-ways">
+      <a id="invite-gmail" class="btn btn-red" target="_blank" rel="noopener">Open in Gmail ↗</a>
+      <a id="invite-mailapp" class="btn btn-outline">Open in my email app</a>
+      <a id="invite-wa" class="btn btn-outline" target="_blank" rel="noopener">Send on WhatsApp ↗</a>
+      <a id="invite-sms" class="btn btn-outline">Text message</a>
+      <button type="button" id="invite-copy" class="btn btn-outline">Copy message</button>
+    </div>
+    <p id="invite-note" class="muted-s" role="status"></p>
+    <div class="dialog-actions"><button type="button" id="invite-cancel" class="btn btn-outline">Cancel</button><button type="button" id="invite-done" class="btn btn-red">Mark as sent</button></div>
+  </dialog>
+
   <!-- WhatsApp invite link (stored privately for coaches) -->
   <dialog id="wa-dialog" class="cdialog">
     <form id="wa-form" method="dialog">
@@ -301,6 +319,6 @@
 </footer>
 <script>window.ELITE_ROSTER=["Andrew Xie", "Caelan Shanklin", "Cole Ware", "Connor Goehring", "Ellie Booth", "Hasan El-Abid", "Jacob Goff", "Jewel Blakey", "Joel Bonner", "Joshua Judice", "Josiah Herrington", "Khadijah El-Abid", "Kinley Harris", "Landry Blakey", "Micah Xie", "Milla Shanklin", "Miriam Randall", "Omar El-Abid", "Riley Berger", "Ryleigh Telischak", "Sofia Daily", "Teal Mazzola", "Trustin Nelson", "Vivian Wong"];window.DEFAULT_PHOTOS={"hero": "images/hero.jpg", "program-elite": "images/elite.jpg", "program-youth": "images/program.jpg", "usa-caelan-shanklin": "images/usa-caelan.webp", "usa-micah-xie": "images/usa-micah.webp", "usa-connor-goehring": "images/usa-connor.webp", "usa-jewel-blakey": "images/usa-jewel.webp", "usa-vivian-wong": "images/usa-vivian.webp", "usa-hasan-el-abid": "images/usa-hasan.webp", "elite-andrew-xie": "images/elite/andrew-xie.webp", "elite-caelan-shanklin": "images/elite/caelan-shanklin.webp", "elite-cole-ware": "images/elite/cole-ware.webp", "elite-connor-goehring": "images/elite/connor-goehring.webp", "elite-ellie-booth": "images/elite/ellie-booth.webp", "elite-hasan-el-abid": "images/elite/hasan-el-abid.webp", "elite-jacob-goff": "images/elite/jacob-goff.webp", "elite-jewel-blakey": "images/elite/jewel-blakey.webp", "elite-joel-bonner": "images/elite/joel-bonner.webp", "elite-joshua-judice": "images/elite/joshua-judice.webp", "elite-josiah-herrington": "images/elite/josiah-herrington.webp", "elite-khadijah-el-abid": "images/elite/khadijah-el-abid.webp", "elite-kinley-harris": "images/elite/kinley-harris.webp", "elite-landry-blakey": "images/elite/landry-blakey.webp", "elite-micah-xie": "images/elite/micah-xie.webp", "elite-milla-shanklin": "images/elite/milla-shanklin.webp", "elite-miriam-randall": "images/elite/miriam-randall.webp", "elite-omar-el-abid": "images/elite/omar-el-abid.webp", "elite-riley-berger": "images/elite/riley-berger.webp", "elite-ryleigh-telischak": "images/elite/ryleigh-telischak.webp", "elite-sofia-daily": "images/elite/sofia-daily.webp", "elite-teal-mazzola": "images/elite/teal-mazzola.webp", "elite-trustin-nelson": "images/elite/trustin-nelson.webp", "elite-vivian-wong": "images/elite/vivian-wong.webp"};</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script type="module" src="js/coaches.js?v=19"></script>
+<script type="module" src="js/coaches.js?v=20"></script>
 </body>
 </html>
