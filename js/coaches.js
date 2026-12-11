@@ -129,7 +129,16 @@ const FOLLOW_UP_DAYS = 5;
 async function loadSignups() {
   const snap = await getDocs(query(collection(db, "signups"), orderBy("createdAt", "desc")));
   signups = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  if (!roster.length) await loadRoster();
+  await buildKeyMap();
   renderSignups();
+}
+// Which roster entry a signed-up archer is: the fingerprint "Find my archer" matched, else a unique name match.
+function rosterMatch(a) {
+  if (a.key && keyToRoster.has(a.key)) return roster.find((r) => r.id === keyToRoster.get(a.key)) || null;
+  const k = nameKey(a.first, a.last);
+  const hits = roster.filter((r) => nameKey(r.firstName, r.lastName) === k);
+  return hits.length === 1 ? hits[0] : null;
 }
 const signupDate = (s) => (s.createdAt && s.createdAt.toDate ? s.createdAt.toDate() : new Date());
 function ago(d) {
@@ -139,7 +148,7 @@ function ago(d) {
   if (days < 7) return `${days} days ago`;
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
-const needsAction = (s) => s.status === "pending" || s.status === "paid";
+const needsAction = (s) => s.status === "pending" || s.status === "paid" || s.status === "verify";
 function renderSignups() {
   const n = signups.filter(needsAction).length;
   const badge = $("#signup-badge");
@@ -148,21 +157,29 @@ function renderSignups() {
   $$("#signup-filter [data-sf]").forEach((c) => c.setAttribute("aria-pressed", c.dataset.sf === signupFilter));
   const rows = signups.filter((s) => signupFilter === "all" || (signupFilter === "action" ? needsAction(s) : s.status === signupFilter));
   const pill = (s) => s.status === "pending" ? `<span class="spill spill-pending">Pending payment</span>`
-    : s.status === "paid" ? `<span class="spill spill-paid">Paid · on roster</span>` : `<span class="spill spill-sent">Invite sent</span>`;
+    : s.status === "verify" ? `<span class="spill spill-verify">Existing member · verify</span>`
+    : s.status === "paid" ? `<span class="spill spill-paid">${s.kind === "existing" ? "Verified" : "Paid"} · on roster</span>` : `<span class="spill spill-sent">Invite sent</span>`;
   $("#signup-body").innerHTML = rows.length ? rows.map((s) => {
     const d = signupDate(s);
     const late = s.status === "pending" && Date.now() - d > FOLLOW_UP_DAYS * 864e5;
-    const archers = (s.archers || []).map((a) => `<div><strong>${esc(a.first)} ${esc(a.last)}</strong> <span class="muted-s">${esc(a.birthYear)} · ${esc(a.bow)}</span></div>`).join("");
-    const flags = [s.photoOk ? "Photo OK" : "No photos", s.textOk ? "Text OK" : "No texts"].join(" · ");
-    const next = s.status === "pending"
-      ? `<button type="button" class="btn btn-red btn-sm" data-paid="${esc(s.id)}">Paid → add to roster</button><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`
+    const matches = (s.archers || []).map(rosterMatch);
+    const archers = (s.archers || []).map((a, i) => `<div><strong>${esc(a.first)} ${esc(a.last)}</strong>${a.birthYear ? ` <span class="muted-s">${esc(a.birthYear)} · ${esc(a.bow)}</span>` : ""}${s.photoOk ? "" : ` <span class="nophoto-tag">No photo release</span>`}${s.status === "pending" || s.status === "verify" ? (matches[i] ? ` <div class="match-ok">✓ On the roster</div>` : ` <div class="muted-s">New to the roster</div>`) : ""}</div>`).join("");
+    const flags = [s.photoOk ? "Photo OK" : "No photo release", s.textOk ? "Text OK" : "No texts"].join(" · ");
+    const anyMatch = matches.some(Boolean);
+    const membership = s.kind === "existing"
+      ? `Says <strong>${esc(s.plan)}</strong>: look for ${esc(s.membership)}${s.accountName ? `<div class="muted-s">OrgMyRange account: ${esc(s.accountName)}</div>` : ""}`
+      : `${esc(s.membership)}${s.kind === "renew" ? `<div class="muted-s">Renewing</div>` : ""}`;
+    const next = s.status === "verify"
+      ? `<button type="button" class="btn btn-red btn-sm" data-verify="${esc(s.id)}">Verified</button><button type="button" class="btn btn-outline btn-sm" data-notpaying="${esc(s.id)}">Not paying</button><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`
+      : s.status === "pending"
+      ? `<button type="button" class="btn btn-red btn-sm" data-paid="${esc(s.id)}">Paid → ${anyMatch ? "update" : "add to"} roster</button><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`
       : s.status === "paid"
         ? `<button type="button" class="btn btn-red btn-sm" data-invite="${esc(s.id)}">Send WhatsApp invite</button><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`
         : `<span class="muted-s">Sent${s.invitedBy ? " by " + esc(s.invitedBy.split("@")[0]) : ""}${s.invitedAt && s.invitedAt.toDate ? " · " + s.invitedAt.toDate().toLocaleDateString("en-US", { month: "short", day: "numeric" }) : ""}</span><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`;
     return `<tr>
       <td class="signup-archers">${archers}</td>
       <td><div>${esc(s.parentFirst)} ${esc(s.parentLast)}</div><div class="muted-s"><a href="mailto:${esc(s.email)}">${esc(s.email)}</a> · <a href="tel:${esc(s.phone)}">${esc(s.phone)}</a></div><div class="muted-s">${flags}</div></td>
-      <td>${esc(s.membership)}</td>
+      <td>${membership}</td>
       <td>${ago(d)}${late ? ` <span class="signup-late">· follow up</span>` : ""}</td>
       <td>${pill(s)}</td>
       <td><div class="signup-actions">${next}</div></td>
@@ -178,19 +195,35 @@ $("#signup-filter").addEventListener("click", (e) => {
 const bowToDivision = (b) => ({ "Fixed Pins / Bowhunter": "Bowhunter", "Not sure yet": "" }[b] ?? b);
 
 async function markPaid(s) {
-  const names = (s.archers || []).map((a) => `${a.first} ${a.last}`).join(", ");
-  if (!confirm(`Have you seen "${s.membership}" paid in OrgMyRange for ${s.parentFirst} ${s.parentLast}?\n\nThis adds ${names} to the roster.`)) return;
   if (!roster.length) await loadRoster();
+  await buildKeyMap();
+  const plan = (s.archers || []).map((a) => ({ a, match: rosterMatch(a) }));
+  const upd = plan.filter((x) => x.match).map((x) => `${x.match.firstName} ${x.match.lastName}`);
+  const add = plan.filter((x) => !x.match).map((x) => `${x.a.first} ${x.a.last}`);
+  const verb = s.kind === "existing" ? "Have you found" : "Have you seen";
+  const what = [upd.length ? `Update on the roster: ${upd.join(", ")}` : "", add.length ? `Add to the roster: ${add.join(", ")}` : ""].filter(Boolean).join("\n");
+  if (!confirm(`${verb} "${s.membership}" paid in OrgMyRange for ${s.parentFirst} ${s.parentLast}?\n\n${what}\nPhoto release: ${s.photoOk ? "yes" : "NO (their pictures won't be posted)"}`)) return;
   const used = new Set(roster.map((r) => r.id));
   const batch = writeBatch(db);
   const ids = [];
   const when = signupDate(s).toLocaleDateString("en-US");
-  for (const a of s.archers || []) {
+  for (const { a, match } of plan) {
+    if (match) {
+      const fields = {
+        parent: `${s.parentFirst} ${s.parentLast}`, phone: s.phone, email: s.email,
+        photoRelease: !!s.photoOk, signupId: s.id, updatedAt: serverTimestamp(),
+        notes: [match.notes, `${s.kind === "existing" ? "Verified" : "Renewed"} online ${when}: ${s.membership}.`].filter(Boolean).join(" ")
+      };
+      if (a.bow && !match.division) fields.division = bowToDivision(a.bow);
+      batch.set(doc(db, "roster", match.id), fields, { merge: true });
+      ids.push(match.id);
+      continue;
+    }
     const data = {
-      firstName: a.first, lastName: a.last, division: bowToDivision(a.bow),
+      firstName: a.first, lastName: a.last, division: bowToDivision(a.bow || ""),
       parent: `${s.parentFirst} ${s.parentLast}`, phone: s.phone, email: s.email,
-      notes: `Born ${a.birthYear}. Signed up online ${when}: ${s.membership}.${s.photoOk ? "" : " No photo release."}`,
-      publicShow: false, badge: "", signupId: s.id, updatedAt: serverTimestamp()
+      notes: `${a.birthYear ? `Born ${a.birthYear}. ` : ""}Signed up online ${when}: ${s.membership}.`,
+      photoRelease: !!s.photoOk, publicShow: false, badge: "", signupId: s.id, updatedAt: serverTimestamp()
     };
     const base = rosterId(data);
     let id = base, n = 2;
@@ -201,8 +234,8 @@ async function markPaid(s) {
   }
   batch.set(doc(db, "signups", s.id), { status: "paid", paidBy: auth.currentUser.email, paidAt: serverTimestamp(), rosterIds: ids }, { merge: true });
   await batch.commit();
-  flash(`${names} added to the roster. Next: send the WhatsApp invite.`);
-  roster = [];
+  flash(`Done: ${[...upd, ...add].join(", ")} ${s.kind === "existing" ? "verified" : "on the roster"}. Next: send the WhatsApp invite.`);
+  await loadRoster(true); // refreshes the public team page, member fingerprints and photo release list
   await loadSignups();
 }
 
@@ -260,13 +293,18 @@ async function sendInvite(s) {
 }
 
 $("#signup-body").addEventListener("click", async (e) => {
-  const paid = e.target.closest("[data-paid]"), inv = e.target.closest("[data-invite]"), del = e.target.closest("[data-sdel]");
-  const id = (paid || inv || del || {}).dataset;
+  const paid = e.target.closest("[data-paid]") || e.target.closest("[data-verify]"), inv = e.target.closest("[data-invite]"), del = e.target.closest("[data-sdel]"), np = e.target.closest("[data-notpaying]");
+  const id = (paid || inv || del || np || {}).dataset;
   if (!id) return;
-  const s = signups.find((x) => x.id === (id.paid || id.invite || id.sdel));
+  const s = signups.find((x) => x.id === (id.paid || id.verify || id.invite || id.sdel || id.notpaying));
   if (!s) return;
   try {
     if (paid) await markPaid(s);
+    if (np) {
+      await setDoc(doc(db, "signups", s.id), { status: "pending", checkedBy: auth.currentUser.email, checkedAt: serverTimestamp() }, { merge: true });
+      flash(`Moved to Pending payment. Reach out to ${s.parentFirst} with the payment steps: ${s.membership}.`);
+      await loadSignups();
+    }
     if (inv) await sendInvite(s);
     if (del) {
       const onRoster = s.status !== "pending" ? " Archers already added to the roster stay there; remove them on the Roster tab if needed." : "";
@@ -301,7 +339,45 @@ async function loadRoster(republish) {
     .sort((a, b) => norm(a.lastName + a.firstName).localeCompare(norm(b.lastName + b.firstName)));
   renderRoster();
   // After an edit or removal, refresh the public copy so a changed name or a removed archer doesn't linger.
-  if (republish) publishTeam().catch(() => flash("The public team page didn't update. Try again.", "err"));
+  if (republish) await publishTeam().catch(() => flash("The public team page didn't update. Try again.", "err"));
+  publishPublicKeys().catch(() => {});
+}
+
+/* ---------- Public fingerprints ----------
+   "Find my archer" on the Join page and the photo release both work from scrambled keys (SHA-256), so the
+   public site never sees the roster:
+   • site/memberKeys: one key per (parent email or phone, archer name) pair.
+   • site/photoblock: one key per archer whose parent did NOT give a photo release; the public pages swap
+     those archers' photos for the spider logo. */
+const KEY_SALT = "spiderx-v1";
+async function sha256(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function contactKeys(a) {
+  const out = new Set();
+  String(a.email || "").toLowerCase().split(/[\s,;/]+/).forEach((e) => { if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) out.add(e); });
+  String(a.phone || "").split(/[,;/]|\bor\b/i).forEach((p) => { const d = p.replace(/\D/g, ""); if (d.length >= 10) out.add(d.slice(-10)); });
+  return [...out];
+}
+const photoNk = (a) => {
+  const w = `${a.firstName || ""} ${a.lastName || ""}`.trim().split(/\s+/);
+  return w[0] ? (w[0] + w[w.length - 1]).toLowerCase().normalize("NFD").replace(/[^a-z]/g, "") : "";
+};
+let keyToRoster = new Map();
+async function buildKeyMap() {
+  const m = new Map();
+  for (const a of roster) for (const c of contactKeys(a)) m.set(await sha256(`${KEY_SALT}|${c}|${nameKey(a.firstName, a.lastName)}`), a.id);
+  keyToRoster = m;
+  return m;
+}
+async function publishPublicKeys() {
+  const m = await buildKeyMap();
+  const blocked = await Promise.all(roster.filter((a) => a.photoRelease === false && photoNk(a)).map((a) => sha256("photo|" + photoNk(a))));
+  await Promise.all([
+    setDoc(doc(db, "site", "memberKeys"), { keys: [...m.keys()], updatedAt: serverTimestamp() }),
+    setDoc(doc(db, "site", "photoblock"), { keys: [...new Set(blocked)], updatedAt: serverTimestamp() })
+  ]);
 }
 
 const BADGES = ["Elite", "Gold", "Platinum"]; // order shown to coaches
@@ -318,15 +394,16 @@ function renderRoster() {
   $("#roster-count").textContent = `${roster.length} archer${roster.length === 1 ? "" : "s"}`;
   $("#roster-body").innerHTML = rows.length ? rows.map((a) => `
     <tr>
-      <td><strong>${esc(a.firstName)} ${esc(a.lastName)}</strong></td>
+      <td><strong>${esc(a.firstName)} ${esc(a.lastName)}</strong>${a.photoRelease === false ? ` <span class="nophoto-tag">No photo release</span>` : ""}</td>
       <td><span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${a.publicShow === true}" data-show="${esc(a.id)}" aria-label="Show ${esc(a.firstName)} ${esc(a.lastName)} on the public team page"><span></span></button>${a.publicShow === true ? "Shown" : "Hidden"}</span></td>
       <td class="td-photo"><span class="photo-cell"><img class="roster-thumb" src="${esc(archerPhoto(a))}" alt=""><label class="link-btn photo-up">${a.photoUrl ? "Replace" : "Upload"}<input type="file" accept="image/*" data-photo-aid="${esc(a.id)}" hidden aria-label="Upload a photo of ${esc(a.firstName)} ${esc(a.lastName)}"></label></span></td>
+      <td><select class="pr-select pr-${a.photoRelease === true ? "yes" : a.photoRelease === false ? "no" : "unknown"}" data-pr="${esc(a.id)}" aria-label="Photo release for ${esc(a.firstName)} ${esc(a.lastName)}"><option value="" ${a.photoRelease == null ? "selected" : ""}>Not on file</option><option value="yes" ${a.photoRelease === true ? "selected" : ""}>Photo OK</option><option value="no" ${a.photoRelease === false ? "selected" : ""}>No photo release</option></select></td>
       <td class="td-badge"><span class="badge-pick" role="radiogroup" aria-label="Badge for ${esc(a.firstName)} ${esc(a.lastName)}">${BADGES.map((b) => `<button type="button" role="radio" class="badge-btn badge-${b.toLowerCase()}" aria-checked="${a.badge === b}" data-badge="${b}" data-aid="${esc(a.id)}">${b}</button>`).join("")}</span></td>
       <td>${esc(a.division)}</td><td>${esc(a.group)}</td>
       <td>${esc(a.parent)}</td>
       <td>${a.phone ? `<a href="tel:${esc(a.phone)}">${esc(a.phone)}</a>` : ""}</td>
       <td class="row-actions"><button class="link-btn" data-edit="${esc(a.id)}">Edit</button><button class="link-btn danger" data-del="${esc(a.id)}">Remove</button></td>
-    </tr>`).join("") : `<tr><td colspan="9" class="empty">${roster.length ? "No archers match." : "No archers yet. Import a file or add one."}</td></tr>`;
+    </tr>`).join("") : `<tr><td colspan="10" class="empty">${roster.length ? "No archers match." : "No archers yet. Import a file or add one."}</td></tr>`;
 }
 $("#roster-search").addEventListener("input", renderRoster);
 
@@ -355,7 +432,9 @@ function archerPhoto(a) {
 const PUBLIC_RANK = { Platinum: 0, Gold: 1, Elite: 2 };
 async function publishTeam() {
   const archers = roster.filter((a) => a.publicShow === true).map((a) => {
-    const o = { name: publicName(a), badge: BADGES.includes(a.badge) ? a.badge : "", photo: a.photoUrl || "", photoKey: "elite-" + slug(`${a.firstName} ${a.lastName}`) };
+    const noPhoto = a.photoRelease === false; // no photo release: the public page shows the spider logo
+    const o = { name: publicName(a), badge: BADGES.includes(a.badge) ? a.badge : "", photo: noPhoto ? "" : a.photoUrl || "", photoKey: noPhoto ? "" : "elite-" + slug(`${a.firstName} ${a.lastName}`) };
+    if (noPhoto) o.noPhoto = true;
     if (teamSettings.detail === "full") { o.division = a.division || ""; o.ageClass = a.ageClass || ""; }
     return o;
   }).sort((x, y) => (PUBLIC_RANK[x.badge] ?? 3) - (PUBLIC_RANK[y.badge] ?? 3) || x.name.localeCompare(y.name));
@@ -371,8 +450,8 @@ async function updateArchers(ids, fields, msg) {
   await batch.commit();
   for (const a of roster) if (ids.includes(a.id)) Object.assign(a, fields);
   renderRoster();
-  try { await publishTeam(); if (msg) flash(msg); }
-  catch (err) { flash("Saved, but the public team page didn't update: " + err.message, "err"); }
+  try { await publishTeam(); await publishPublicKeys(); if (msg) flash(msg); }
+  catch (err) { flash("Saved, but the public website didn't update: " + err.message, "err"); }
 }
 $("#roster-body").addEventListener("click", (e) => {
   const sw = e.target.closest("[data-show]");
@@ -387,6 +466,15 @@ $("#roster-body").addEventListener("click", (e) => {
     const badge = a.badge === bb.dataset.badge ? "" : bb.dataset.badge; // click the current badge again to clear it
     return updateArchers([a.id], { badge }, badge ? `${a.firstName} ${a.lastName}: ${badge} badge.` : `${a.firstName} ${a.lastName}: badge removed.`);
   }
+});
+$("#roster-body").addEventListener("change", (e) => {
+  const sel = e.target.closest("[data-pr]");
+  if (!sel) return;
+  const a = roster.find((x) => x.id === sel.dataset.pr);
+  const v = sel.value === "yes" ? true : sel.value === "no" ? false : null;
+  const msg = v === false ? `${a.firstName} ${a.lastName}: no photo release. Their pictures are now hidden on the website.`
+    : v === true ? `${a.firstName} ${a.lastName}: photo release on file.` : `${a.firstName} ${a.lastName}: photo release marked not on file.`;
+  updateArchers([a.id], { photoRelease: v }, msg);
 });
 $("#roster-body").addEventListener("keydown", (e) => {
   const bb = e.target.closest("[data-badge]");
