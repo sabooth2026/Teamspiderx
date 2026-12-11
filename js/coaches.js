@@ -189,14 +189,19 @@ $("#archer-form").addEventListener("submit", async (e) => {
 
 // Import CSV / Excel
 let pendingImport = [];
+// Import: new archers go straight in; possible duplicates (same name as someone on the roster,
+// or listed twice in the file) are shown and the coach chooses Skip or Add for each one.
 $("#import-file").addEventListener("change", async (e) => {
   const file = e.target.files[0];
   e.target.value = "";
   if (!file) return;
+  if (!roster.length) await loadRoster();
   const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
   const sheet = wb.Sheets[wb.SheetNames[0]];
   const rows = XLSX.utils.sheet_to_json(sheet, { defval: "", raw: false });
-  const seen = new Map();
+  const onRoster = new Map(roster.map((r) => [nameKey(r.firstName, r.lastName), r]));
+  const inFile = new Map();
+  pendingImport = [];
   for (const row of rows) {
     const a = {};
     for (const [h, v] of Object.entries(row)) {
@@ -205,27 +210,73 @@ $("#import-file").addEventListener("change", async (e) => {
     }
     if (!a.firstName || !a.lastName) continue;
     a.firstName = titleCase(a.firstName); a.lastName = titleCase(a.lastName);
-    seen.set(rosterId(a), a); // later duplicate rows replace earlier ones
+    const k = nameKey(a.firstName, a.lastName);
+    const dupOf = onRoster.has(k) ? { where: "roster", other: onRoster.get(k) } : inFile.has(k) ? { where: "file", other: inFile.get(k) } : null;
+    if (!inFile.has(k)) inFile.set(k, a);
+    pendingImport.push({ a, dupOf, choice: dupOf ? null : "add" });
   }
-  pendingImport = [...seen.entries()];
-  const existing = new Set(roster.map((a) => a.id));
-  const nNew = pendingImport.filter(([id]) => !existing.has(id)).length;
-  $("#import-summary").innerHTML = `<strong>${esc(file.name)}</strong>: ${rows.length} rows → ${pendingImport.length} archers
-    (<strong>${nNew}</strong> new, <strong>${pendingImport.length - nNew}</strong> already on the roster will be updated). Duplicate rows were merged.`;
-  $("#import-preview").innerHTML = pendingImport.map(([id, a]) =>
-    `<li>${existing.has(id) ? "" : '<span class="tag-new">New</span> '}${esc(a.firstName)} ${esc(a.lastName)} · ${esc(a.division || "")} ${esc(a.ageClass || "")}</li>`).join("");
+  importFileName = file.name;
+  importRowCount = rows.length;
+  renderImport();
   $("#import-dialog").showModal();
 });
+let importFileName = "", importRowCount = 0;
+const archerLine = (a) => [a.division, a.ageClass, a.club].filter(Boolean).map(esc).join(" · ") || "No division listed";
+function renderImport() {
+  const fresh = pendingImport.filter((x) => !x.dupOf);
+  const dups = pendingImport.filter((x) => x.dupOf);
+  const undecided = dups.filter((x) => !x.choice).length;
+  const adding = pendingImport.filter((x) => x.choice === "add").length;
+  $("#import-summary").innerHTML = `<strong>${esc(importFileName)}</strong>: ${importRowCount} rows. ` +
+    `<strong>${fresh.length}</strong> new archer${fresh.length === 1 ? "" : "s"}` +
+    (dups.length ? `, <strong>${dups.length}</strong> possible duplicate${dups.length === 1 ? "" : "s"}.` : ".");
+  $("#import-preview").innerHTML = fresh.length
+    ? fresh.map((x) => `<li><span class="tag-new">New</span> ${esc(x.a.firstName)} ${esc(x.a.lastName)} · ${archerLine(x.a)}</li>`).join("")
+    : `<li class="muted-s">No new archers in this file.</li>`;
+  $("#import-dups-wrap").hidden = !dups.length;
+  $("#import-dups").innerHTML = dups.map((x) => {
+    const i = pendingImport.indexOf(x);
+    const where = x.dupOf.where === "roster" ? "Already on the roster" : "Listed earlier in this file";
+    return `<li class="dup-item">
+      <div class="dup-who"><strong>${esc(x.a.firstName)} ${esc(x.a.lastName)}</strong>
+        <span class="muted-s">In file: ${archerLine(x.a)}</span>
+        <span class="muted-s">${where}: ${archerLine(x.dupOf.other)}</span></div>
+      <div class="dup-choice" role="radiogroup" aria-label="${esc(x.a.firstName)} ${esc(x.a.lastName)}">
+        <label><input type="radio" name="dup-${i}" value="skip" data-dup="${i}" ${x.choice === "skip" ? "checked" : ""}> Skip</label>
+        <label><input type="radio" name="dup-${i}" value="add" data-dup="${i}" ${x.choice === "add" ? "checked" : ""}> Add</label>
+      </div></li>`;
+  }).join("");
+  $("#import-confirm").disabled = undecided > 0 || !adding;
+  $("#import-confirm").textContent = undecided ? `Choose for ${undecided} duplicate${undecided === 1 ? "" : "s"}` : `Import ${adding} archer${adding === 1 ? "" : "s"}`;
+}
+$("#import-dups").addEventListener("change", (e) => {
+  const i = e.target.dataset.dup;
+  if (i === undefined) return;
+  pendingImport[+i].choice = e.target.value;
+  renderImport();
+});
+$("#dups-skip-all").addEventListener("click", () => { pendingImport.forEach((x) => { if (x.dupOf) x.choice = "skip"; }); renderImport(); });
+$("#dups-add-all").addEventListener("click", () => { pendingImport.forEach((x) => { if (x.dupOf) x.choice = "add"; }); renderImport(); });
 const titleCase = (s) => s.replace(/\b([a-z])/g, (m) => m.toUpperCase());
 $("#import-cancel").addEventListener("click", () => $("#import-dialog").close());
 $("#import-confirm").addEventListener("click", async () => {
-  for (let i = 0; i < pendingImport.length; i += 400) {
+  const toAdd = pendingImport.filter((x) => x.choice === "add");
+  const used = new Set(roster.map((r) => r.id));
+  const writes = toAdd.map(({ a }) => {
+    const base = rosterId(a);
+    let id = base, n = 2;
+    while (used.has(id)) id = `${base}-${n++}`; // an added duplicate becomes its own entry, never overwrites
+    used.add(id);
+    return [id, a];
+  });
+  for (let i = 0; i < writes.length; i += 400) {
     const batch = writeBatch(db);
-    for (const [id, a] of pendingImport.slice(i, i + 400)) batch.set(doc(db, "roster", id), { ...a, updatedAt: serverTimestamp() }, { merge: true });
+    for (const [id, a] of writes.slice(i, i + 400)) batch.set(doc(db, "roster", id), { ...a, updatedAt: serverTimestamp() });
     await batch.commit();
   }
+  const skipped = pendingImport.filter((x) => x.choice === "skip").length;
   $("#import-dialog").close();
-  flash(`Imported ${pendingImport.length} archers.`);
+  flash(`Imported ${writes.length} archer${writes.length === 1 ? "" : "s"}` + (skipped ? `, skipped ${skipped} duplicate${skipped === 1 ? "" : "s"}.` : "."));
   loadRoster();
 });
 
