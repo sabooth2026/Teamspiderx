@@ -9,6 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
+import { BE_API, eosGet, computeResults, publicRows } from "./results-core.js?v=1";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -236,19 +237,6 @@ $("#export-roster").addEventListener("click", () => {
 });
 
 /* ---------------- Tournaments ---------------- */
-const BE_API = "https://resultsapi.herokuapp.com";
-// Eyes on Score only accepts browser requests from its own app, so we go through our own relay
-// (Cloud Run "eos-proxy" in the teamspiderx project), which fetches the same public data server-side.
-const EOS_RELAY = "https://eos-proxy-435362402938.us-central1.run.app/";
-const eosGet = async (path) => {
-  const [p, q = ""] = path.split("?");
-  const url = EOS_RELAY + "?path=" + encodeURIComponent(p) + (q ? "&" + q : "");
-  let r;
-  try { r = await fetch(url); } catch { throw new Error("Couldn't reach Eyes on Score right now. Try again in a minute."); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.success === false) throw new Error(j.error || `Eyes on Score answered ${r.status}`);
-  return j.data;
-};
 let tournaments = [];
 
 async function loadTournaments() {
@@ -324,21 +312,6 @@ async function addEosTournament(id) {
   } catch (err) { flash(err.message, "err"); }
 }
 
-async function eosSections(t) {
-  const sb = await eosGet(`/tournaments/${t.extId}/scoreboard`);
-  const xLabel = (sb.tournament.scoring && sb.tournament.scoring.keys || []).includes("X") ? "Xs" : "Top";
-  const rows = [];
-  for (const g of sb.standings || []) {
-    const cat = [g.division && g.division.name, g.bowClass && g.bowClass.name, g.gender].filter(Boolean).join(" · ");
-    (g.archers || []).forEach((a, i) => {
-      if (!matchRoster(a.firstName, a.lastName)) return;
-      const arrows = (a.ends || []).reduce((n, e) => n + (e.arrows || []).length, 0);
-      rows.push({ name: `${a.firstName} ${a.lastName}`, cat, target: a.bale || "", total: a.totalScore || 0, inner: a.xCount || 0, tens: a.tenCount || 0, arrows, rank: arrows ? i + 1 : null, of: g.archers.length });
-    });
-  }
-  return [{ name: sb.tournament.tournamentName, rows, innerLabel: xLabel }];
-}
-
 async function addBeTournament(tid) {
   const t = await fetch(`${BE_API}/tournaments/${tid}`).then((r) => r.json());
   await setDoc(doc(db, "tournaments", "be-" + t.id), {
@@ -358,22 +331,11 @@ $("#tourn-list").addEventListener("click", async (e) => {
     const t = tournaments.find((x) => x.id === del);
     if (!confirm(`Remove ${t.name} from your tournament list?`)) return;
     await deleteDoc(doc(db, "tournaments", del));
+    await deleteDoc(doc(db, "results", del)).catch(() => {});
     $("#results").hidden = true;
     loadTournaments();
   }
 });
-
-// Arrow codes from Between Ends: a = inner ring (X, or 11 on 11-point rounds), T = 10, M = miss, digits = value.
-function scoreString(str, elevenPoint) {
-  let total = 0, inner = 0, tens = 0, n = 0;
-  for (const c of str || "") {
-    if (c === "a") { total += elevenPoint ? 11 : 10; inner++; n++; }
-    else if (c === "T") { total += 10; tens++; n++; }
-    else if (c === "M") { n++; }
-    else if (/[1-9]/.test(c)) { total += +c; n++; }
-  }
-  return { total, inner, tens, arrows: n };
-}
 
 function matchRoster(fnm, lnm) {
   const key = norm(fnm + " " + lnm);
@@ -390,42 +352,17 @@ async function showResults(id, quiet) {
   $("#results-title").textContent = t.name;
   $("#results-meta").textContent = `${t.startDate}${t.location ? " · " + t.location : ""}`;
   if (!quiet) {
+    $("#pub-tools").hidden = true;
     $("#results-body").innerHTML = `<p class="muted-s">Loading results…</p>`;
     box.scrollIntoView({ behavior: "smooth", block: "start" });
   }
   try {
-    const sections = t.source === "eos" ? await eosSections(t) : await beSections(t);
+    const { sections } = await computeResults(t.source, t.extId, (f, l) => !!matchRoster(f, l));
     renderSections(sections);
+    await publishResults(t, sections);
   } catch (err) {
     $("#results-body").innerHTML = `<p class="empty">Couldn't load results: ${esc(err.message)}</p>`;
   }
-}
-
-async function beSections(t) {
-    const tour = await fetch(`${BE_API}/tournaments/${t.extId}`).then((r) => r.json());
-    const sections = [];
-    for (const ev of tour.events || []) {
-      const [e, sc] = await Promise.all([
-        fetch(`${BE_API}/events/${ev.id}`).then((r) => r.json()),
-        fetch(`${BE_API}/events/${ev.id}/scores`).then((r) => r.json()).catch(() => ({}))
-      ]);
-      const scores = (sc && sc.ars) || {};
-      // Between Ends flags World Archery (X = 10) rounds with "fita"; other rounds score the inner ring as 11.
-      const elevenPoint = !e.fita;
-      const rows = [];
-      for (const cg of e.cgs || []) {
-        const field = cg.ars.map((a) => ({ aid: a.aid, r: e.rps[a.aid], s: scoreString(scores[a.aid], elevenPoint) })).filter((x) => x.r);
-        const ranked = [...field].sort((a, b) => b.s.total - a.s.total || b.s.inner - a.s.inner || b.s.tens - a.s.tens);
-        for (const x of field) {
-          const who = matchRoster(x.r.fnm, x.r.lnm);
-          if (!who) continue;
-          const rank = x.s.arrows ? ranked.findIndex((y) => y.aid === x.aid) + 1 : null;
-          rows.push({ name: `${x.r.fnm} ${x.r.lnm}`, cat: cg.nm, target: (x.r.tgt || []).join(", "), ...x.s, rank, of: field.length });
-        }
-      }
-      sections.push({ name: e.enm || ev.event_name, rows, innerLabel: elevenPoint ? "11s" : "Xs" });
-    }
-    return sections;
 }
 
 function renderSections(sections) {
@@ -443,6 +380,51 @@ function renderSections(sections) {
           </tbody></table></div>`).join("");
     $("#results-updated").textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
 }
+
+/* Public copy of a tournament's results, shown on the homepage and the Results page.
+   Holds only names, categories, places and scores: never targets or roster details. */
+let publicCopy = null; // { id, payload }
+async function readPublic(id) {
+  if (publicCopy && publicCopy.id === id) return publicCopy.payload;
+  try {
+    const snap = await getDoc(doc(db, "results", id));
+    return snap.exists() ? JSON.parse(snap.data().data || "{}") : null;
+  } catch { return null; }
+}
+async function writePublic(id, payload) {
+  await setDoc(doc(db, "results", id), { data: JSON.stringify(payload), updatedAt: serverTimestamp() });
+  publicCopy = { id, payload };
+}
+async function publishResults(t, sections) {
+  const prev = await readPublic(t.id);
+  const withRows = sections.filter((s) => s.rows.length);
+  const payload = {
+    v: 1, id: t.id, source: t.source, extId: t.extId, name: t.name, location: t.location || "",
+    startDate: t.startDate || "", endDate: t.endDate || "",
+    onHome: prev ? prev.onHome !== false : true, status: (prev && prev.status) || "auto",
+    sections: withRows.map((s) => ({ name: s.name, innerLabel: s.innerLabel, rows: publicRows(s.rows) })),
+    keys: [...new Set(withRows.flatMap((s) => s.rows.map((r) => r.key)))],
+    updated: new Date().toISOString()
+  };
+  try { await writePublic(t.id, payload); } catch (err) { flash("Results loaded, but the public copy didn't save: " + err.message, "err"); }
+  showPublicControls(payload);
+}
+function showPublicControls(p) {
+  $("#pub-tools").hidden = false;
+  $("#pub-home").checked = p.onHome !== false;
+  $("#pub-status").value = p.status || "auto";
+  $("#pub-note").textContent = p.sections.length
+    ? "Visible on the public Results page" + (p.onHome !== false ? " and the homepage." : ".")
+    : "No SPIDERx archers found yet, so nothing shows publicly.";
+}
+async function updatePublic(change) {
+  if (!publicCopy || publicCopy.id !== currentResults) return;
+  const payload = { ...publicCopy.payload, ...change };
+  try { await writePublic(currentResults, payload); showPublicControls(payload); flash("Public results updated."); }
+  catch (err) { flash(err.message, "err"); }
+}
+$("#pub-home").addEventListener("change", (e) => updatePublic({ onHome: e.target.checked }));
+$("#pub-status").addEventListener("change", (e) => updatePublic({ status: e.target.value }));
 
 // Auto-refresh between ends (every 15 seconds while switched on)
 let autoTimer = null;
