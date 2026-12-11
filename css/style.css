@@ -363,3 +363,18 @@ h1, h2, h3 { font-family: var(--display); text-transform: uppercase; margin: 0; 
 .tag-src { display: inline-block; margin-left: 6px; padding: 1px 8px; border: 1px solid #525252; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-soft); }
 .tag-live-now { border-color: var(--red-bg); background: var(--red-bg); color: var(--white); }
 .tag-archive { color: var(--text-muted); }
+/* Coaches: TFAA picker */
+.tfaa-picker { background: var(--panel); border: 1px solid var(--line); padding: 22px; margin: 8px 0 24px; display: flex; flex-direction: column; gap: 18px; }
+.tfaa-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; align-items: start; }
+.tfaa-field { display: flex; flex-direction: column; gap: 8px; }
+.tfaa-label { font: 700 15px var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); }
+.tfaa-field select { background: var(--black); color: var(--white); border: 1px solid #404040; font: 16px var(--body); padding: 10px 12px; min-height: 44px; width: 100%; }
+.tfaa-field select:focus { outline: 2px solid var(--red); outline-offset: 0; }
+.tfaa-shoots { display: flex; flex-direction: column; gap: 6px; }
+.tfaa-opt { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--black); border: 1px solid #404040; color: var(--white); font: inherit; padding: 10px 14px; min-height: 44px; width: 100%; text-align: left; cursor: pointer; }
+.tfaa-opt:hover { border-color: var(--red); }
+.tfaa-opt.is-picked { border-color: var(--red); background: #1F0A0E; }
+.tfaa-opt.is-waiting { border-style: dashed; border-color: #333; cursor: default; color: #8A8A8A; }
+.tfaa-opt-main { display: flex; flex-direction: column; gap: 2px; }
+.tfaa-posted { color: #4ADE80; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.tfaa-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; border-top: 1px solid var(--line); padding-top: 16px; }
