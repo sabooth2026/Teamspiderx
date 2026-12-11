@@ -9,7 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
-import { BE_API, eosGet, computeResults, publicRows, nameKey } from "./results-core.js?v=5";
+import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason } from "./results-core.js?v=6";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -298,7 +298,7 @@ async function loadTournaments() {
     <li class="tourn-item">
       <button class="tourn-open" data-open="${esc(t.id)}">
         <span class="tourn-name">${esc(t.name)}</span>
-        <span class="tourn-meta">${esc(t.startDate || "")} · ${esc(t.location || "")} · ${t.source === "be" ? "Between Ends" : t.source === "eosa" ? "Eyes on Score (archive)" : "Eyes on Score"}</span>
+        <span class="tourn-meta">${esc(t.startDate || "")} · ${esc(t.location || "")} · ${{ be: "Between Ends", eosa: "Eyes on Score (archive)", eos: "Eyes on Score", tfaa: "Texas Field Archery" }[t.source] || ""}</span>
       </button>
       <button class="link-btn danger" data-tdel="${esc(t.id)}">Remove</button>
     </li>`).join("") : `<li class="empty">No tournaments yet. Add one above.</li>`;
@@ -368,6 +368,99 @@ async function addEosFromInput(input) {
        <span class="muted-s">${esc(String(t.startDate || "").slice(0, 10))} · ${esc(t.venue || t.clubName || "")}</span> <span class="tag-src tag-${tag(t).toLowerCase().replace(/\s+/g, "-")}">${tag(t)}</span></li>`).join("");
   } catch (err) { flash(err.message, "err"); }
 }
+
+/* Texas Field Archery: Season -> Location -> Tournament menus (lists load live from texasfieldarchery.org). */
+const tfaa = { seasons: null, items: [], loc: "", pick: "" };
+const fmtDay = (iso) => { const d = new Date(iso + "T12:00:00"); return isNaN(d) ? "" : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); };
+const fmtRange = (a, b) => {
+  if (!a) return "";
+  if (!b || a === b) return fmtDay(a);
+  const [y1, m1] = a.split("-"), [y2, m2] = b.split("-");
+  const A = new Date(a + "T12:00:00"), B = new Date(b + "T12:00:00");
+  if (y1 === y2 && m1 === m2) return `${A.toLocaleDateString("en-US", { month: "short" })} ${A.getDate()}–${B.getDate()}, ${y1}`;
+  return `${A.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${fmtDay(b)}`;
+};
+function onSourceChange() {
+  const isT = $("#tourn-source").value === "tfaa";
+  $("#tourn-input").hidden = isT;
+  $("#tourn-input").required = !isT;
+  $("#tourn-submit").hidden = isT;
+  $("#tfaa-picker").hidden = !isT;
+  $("#tourn-pick-wrap").hidden = true;
+  if (isT) tfaaInit();
+}
+$("#tourn-source").addEventListener("change", onSourceChange);
+async function tfaaInit() {
+  if (tfaa.seasons) return;
+  try {
+    tfaa.seasons = await tfaaSeasons();
+    $("#tfaa-season").innerHTML = tfaa.seasons.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("");
+    await tfaaLoadSeason(tfaa.seasons[0] && tfaa.seasons[0].id);
+  } catch (err) {
+    tfaa.seasons = null;
+    $("#tfaa-summary").textContent = "Couldn't load the TFAA list: " + err.message;
+  }
+}
+$("#tfaa-season").addEventListener("change", (e) => tfaaLoadSeason(e.target.value));
+async function tfaaLoadSeason(id) {
+  if (!id) return;
+  $("#tfaa-loc").disabled = true;
+  $("#tfaa-shoots").innerHTML = `<p class="muted-s">Loading tournaments…</p>`;
+  try { tfaa.items = await tfaaSeason(id); } catch (err) { $("#tfaa-shoots").innerHTML = `<p class="empty">Couldn't load this season: ${esc(err.message)}</p>`; return; }
+  const locs = [...new Set(tfaa.items.map((i) => i.loc))].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  $("#tfaa-loc").innerHTML = locs.map((l) => {
+    const all = tfaa.items.filter((i) => i.loc === l), posted = all.filter((i) => i.id).length;
+    return `<option value="${esc(l)}">${esc(l)} (${posted} of ${all.length} posted)</option>`;
+  }).join("");
+  $("#tfaa-loc").disabled = !locs.length;
+  $("#tfaa-loc-note").textContent = locs.length ? `${locs.length} hosts this season, A–Z` : "No tournaments listed for this season.";
+  // Start on the host of the most recently posted shoot.
+  const latest = tfaa.items.filter((i) => i.id).sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
+  tfaaPickLoc(latest ? latest.loc : locs[0] || "");
+}
+$("#tfaa-loc").addEventListener("change", (e) => tfaaPickLoc(e.target.value));
+function tfaaPickLoc(loc) {
+  tfaa.loc = loc;
+  $("#tfaa-loc").value = loc;
+  const first = tfaa.items.filter((i) => i.loc === loc && i.id).sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
+  tfaa.pick = first ? first.id : "";
+  tfaaRender();
+}
+function tfaaRender() {
+  const shoots = tfaa.items.filter((i) => i.loc === tfaa.loc).sort((a, b) => a.startDate.localeCompare(b.startDate));
+  $("#tfaa-shoots").innerHTML = shoots.map((i) => i.id
+    ? `<button type="button" class="tfaa-opt${i.id === tfaa.pick ? " is-picked" : ""}" role="option" aria-selected="${i.id === tfaa.pick}" data-tfaa="${esc(i.id)}">
+        <span class="tfaa-opt-main"><strong>${esc(i.name)}</strong><span class="muted-s">${esc(fmtRange(i.startDate, i.endDate))}</span></span>
+        <span class="tfaa-posted">Results posted</span></button>`
+    : `<div class="tfaa-opt is-waiting" role="option" aria-disabled="true">
+        <span class="tfaa-opt-main"><strong>${esc(i.name)}</strong><span class="muted-s">${esc(fmtRange(i.startDate, i.endDate))}</span></span>
+        <span class="muted-s">Not posted yet</span></div>`).join("") || `<p class="muted-s">No tournaments for this location.</p>`;
+  const chosen = tfaa.items.find((i) => i.id && i.id === tfaa.pick);
+  const added = chosen && tournaments.some((t) => t.id === "tfaa-" + chosen.id);
+  $("#tfaa-add").disabled = !chosen || added;
+  $("#tfaa-summary").textContent = !chosen ? "No results posted for this location yet. Pick another location."
+    : added ? `${chosen.name} is already in your tournaments.`
+    : `Adds ${chosen.name} (${fmtRange(chosen.startDate, chosen.endDate)}) and pulls SPIDERx results from texasfieldarchery.org/results/${chosen.id}`;
+}
+$("#tfaa-shoots").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-tfaa]");
+  if (b) { tfaa.pick = b.dataset.tfaa; tfaaRender(); }
+});
+$("#tfaa-add").addEventListener("click", async () => {
+  const i = tfaa.items.find((x) => x.id && x.id === tfaa.pick);
+  if (!i) return;
+  $("#tfaa-add").disabled = true;
+  try {
+    await setDoc(doc(db, "tournaments", "tfaa-" + i.id), {
+      source: "tfaa", extId: String(i.id), name: i.name, location: i.loc, startDate: i.startDate, endDate: i.endDate,
+      addedBy: auth.currentUser.email, addedAt: serverTimestamp()
+    });
+    flash(`Added ${i.name}.`);
+    await loadTournaments();
+    tfaaRender();
+    showResults("tfaa-" + i.id);
+  } catch (err) { flash(err.message, "err"); tfaaRender(); }
+});
 
 async function addEosArchive(id) {
   try {

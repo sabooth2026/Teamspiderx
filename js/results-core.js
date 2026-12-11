@@ -189,9 +189,73 @@ export async function computeEosArchive(extId, isOurs) {
   };
 }
 
-// source: "be" = Between Ends, "eos" = Eyes on Score (live system), "eosa" = Eyes on Score archive.
+// Texas Field Archery Association (texasfieldarchery.org). Public HTML pages, read through our relay.
+//   /results                -> season menu (select#season, option value = season id)
+//   /results/season/:id     -> that season's tournaments (date range | name, linked to /results/:id once posted)
+//   /results/:id            -> one table: division rows (results-dgp), style rows (results-fi),
+//                              archer rows (results-score: place | "Last, First" | score | Xs | I/Os)
+async function tfaaGet(path) {
+  const html = await eosGet("/tfaa" + path);
+  return new DOMParser().parseFromString(html, "text/html");
+}
+const clean = (t) => String(t || "").replace(/\s+/g, " ").trim();
+function isoDate(mdY) {
+  const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(mdY || "");
+  return m ? `${m[3]}-${m[1]}-${m[2]}` : "";
+}
+export async function tfaaSeasons() {
+  const doc = await tfaaGet("/results");
+  return [...doc.querySelectorAll("select#season option")]
+    .map((o) => ({ id: o.value, name: clean(o.textContent) }))
+    .filter((o) => o.id && o.id !== "0" && !/test/i.test(o.name));
+}
+export async function tfaaSeason(id) {
+  const doc = await tfaaGet(`/results/season/${encodeURIComponent(id)}`);
+  return [...doc.querySelectorAll("table tr")].map((tr) => {
+    const td = tr.querySelectorAll("td");
+    if (td.length < 2) return null;
+    const dates = clean(td[0].textContent).split(" - ");
+    const name = clean(td[1].textContent);
+    const a = td[1].querySelector("a[href]");
+    const m = a && /\/results\/(\d+)/.exec(a.getAttribute("href"));
+    const loc = (/^(.*?)\s*-\s*\d+$/.exec(name) || [null, name])[1];
+    return { name, loc, id: m ? m[1] : "", startDate: isoDate(dates[0]), endDate: isoDate(dates[1] || dates[0]) };
+  }).filter(Boolean);
+}
+export async function computeTfaa(extId, isOurs) {
+  const doc = await tfaaGet(`/results/${encodeURIComponent(extId)}`);
+  const title = clean((doc.querySelector("title") || {}).textContent).replace(/^Results\s*-\s*/i, "");
+  const heading = [...doc.querySelectorAll("h1,h2,h3")].map((h) => clean(h.textContent)).find((t) => /\d{2}\/\d{2}\/\d{4}/.test(t)) || "";
+  const dates = heading.match(/\d{2}\/\d{2}\/\d{4}/g) || [];
+  let div = "", style = "";
+  const all = [];
+  for (const tr of doc.querySelectorAll("table.table-results tr")) {
+    const cls = tr.className || "";
+    if (cls.includes("results-dgp")) { div = clean(tr.textContent); continue; }
+    if (cls.includes("results-fi")) { style = clean((tr.cells[0] || tr).textContent); continue; }
+    if (!cls.includes("results-score")) continue;
+    const c = [...tr.cells].map((td) => clean(td.textContent));
+    const [last, first = ""] = c[1].split(",").map((x) => x.trim());
+    all.push({ group: style + "|" + div, cat: [style, div].filter(Boolean).join(" · "), first, last, place: parseInt(c[0], 10) || null, score: parseInt(c[2], 10) || 0, xs: parseInt(c[3], 10) || 0 });
+  }
+  const sizes = {};
+  all.forEach((r) => { sizes[r.group] = (sizes[r.group] || 0) + 1; });
+  const rows = [];
+  for (const r of all) {
+    const key = nameKey(r.first, r.last);
+    if (!isOurs(r.first, r.last, key)) continue;
+    rows.push({ name: `${r.first} ${r.last}`.trim(), cat: r.cat, target: "", total: r.score, inner: r.xs, tens: 0, arrows: r.score ? 1 : 0, rank: r.place, of: sizes[r.group], key });
+  }
+  return {
+    meta: { name: title, location: "", startDate: isoDate(dates[0]), endDate: isoDate(dates[1] || dates[0]) },
+    sections: [{ name: "Scores", rows, innerLabel: "Xs" }]
+  };
+}
+
+// source: "be" = Between Ends, "eos" = Eyes on Score (live system), "eosa" = Eyes on Score archive, "tfaa" = Texas Field Archery.
 export function computeResults(source, extId, isOurs) {
   if (source === "eosa") return computeEosArchive(extId, isOurs);
+  if (source === "tfaa") return computeTfaa(extId, isOurs);
   return source === "eos" ? computeEos(extId, isOurs) : computeBe(extId, isOurs);
 }
 
