@@ -407,16 +407,25 @@ async function tfaaLoadSeason(id) {
   $("#tfaa-loc").disabled = true;
   $("#tfaa-shoots").innerHTML = `<p class="muted-s">Loading tournaments…</p>`;
   try { tfaa.items = await tfaaSeason(id); } catch (err) { $("#tfaa-shoots").innerHTML = `<p class="empty">Couldn't load this season: ${esc(err.message)}</p>`; return; }
-  const locs = [...new Set(tfaa.items.map((i) => i.loc))].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
-  $("#tfaa-loc").innerHTML = locs.map((l) => {
-    const all = tfaa.items.filter((i) => i.loc === l), posted = all.filter((i) => i.id).length;
-    return `<option value="${esc(l)}">${esc(l)} (${posted} of ${all.length} posted)</option>`;
-  }).join("");
+  // Hosts ordered by their most recent posted tournament (newest first); hosts with nothing posted yet
+  // follow, ordered by their next scheduled shoot.
+  const info = {};
+  for (const i of tfaa.items) {
+    const x = info[i.loc] || (info[i.loc] = { loc: i.loc, total: 0, posted: 0, lastPosted: "", nextUp: "" });
+    x.total++;
+    if (i.id) { x.posted++; if (i.startDate > x.lastPosted) x.lastPosted = i.startDate; }
+    else if (!x.nextUp || i.startDate < x.nextUp) x.nextUp = i.startDate;
+  }
+  const hosts = Object.values(info).sort((a, b) =>
+    (b.lastPosted ? 1 : 0) - (a.lastPosted ? 1 : 0) ||
+    (a.lastPosted ? b.lastPosted.localeCompare(a.lastPosted) : a.nextUp.localeCompare(b.nextUp)) ||
+    a.loc.localeCompare(b.loc));
+  const short = (iso) => iso ? new Date(iso + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "";
+  $("#tfaa-loc").innerHTML = hosts.map((h) => `<option value="${esc(h.loc)}">${esc(h.loc)} · ${h.lastPosted ? "latest " + short(h.lastPosted) : "next " + short(h.nextUp)} (${h.posted} of ${h.total} posted)</option>`).join("");
+  const locs = hosts.map((h) => h.loc);
   $("#tfaa-loc").disabled = !locs.length;
-  $("#tfaa-loc-note").textContent = locs.length ? `${locs.length} hosts this season, A–Z` : "No tournaments listed for this season.";
-  // Start on the host of the most recently posted shoot.
-  const latest = tfaa.items.filter((i) => i.id).sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
-  tfaaPickLoc(latest ? latest.loc : locs[0] || "");
+  $("#tfaa-loc-note").textContent = locs.length ? `${locs.length} hosts, most recent results first` : "No tournaments listed for this season.";
+  tfaaPickLoc(locs[0] || "");
 }
 $("#tfaa-loc").addEventListener("change", (e) => tfaaPickLoc(e.target.value));
 function tfaaPickLoc(loc) {
