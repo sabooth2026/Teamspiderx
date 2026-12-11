@@ -469,3 +469,61 @@ h1, h2, h3 { font-family: var(--display); text-transform: uppercase; margin: 0; 
 #panel-roster .td-badge { min-width: 210px; }
 #panel-roster .badge-pick { display: flex; flex-wrap: nowrap; gap: 6px; }
 #panel-roster .switch-wrap { min-width: 104px; }
+/* Join (online sign-up) */
+.join-page { max-width: 980px; display: flex; flex-direction: column; gap: 24px; }
+.join-page .h2 { margin: 0; }
+.join-page .page-lede { margin: 12px 0 0; }
+.join-steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 12px; }
+.join-steps li { flex: 1; border-top: 4px solid #404040; padding-top: 10px; font: 700 17px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.join-steps li.is-current { border-top-color: var(--red-bg); color: var(--white); }
+.join-steps li.is-done { border-top-color: #737373; }
+.join-form { display: flex; flex-direction: column; gap: 20px; margin-top: 24px; }
+.join-panel { background: var(--panel); border: 1px solid var(--line); padding: 24px 28px; display: flex; flex-direction: column; gap: 16px; }
+.join-panel h2 { margin: 0; font: 800 28px var(--display); text-transform: uppercase; }
+.join-panel p { margin: 0; }
+.join-panel > .btn { align-self: flex-start; }
+.join-archer { border: 1px solid var(--line); padding: 16px 18px; margin: 0 0 14px; display: flex; flex-direction: column; gap: 10px; }
+.join-archer legend { font: 700 17px var(--display); letter-spacing: .08em; text-transform: uppercase; padding: 0 8px; }
+.join-remove { align-self: flex-start; }
+.join-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.join-grid-archer { grid-template-columns: 1fr 1fr 140px 1.2fr; }
+.jfield { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #D4D4D4; }
+.jfield input, .jfield select { background: var(--black); color: var(--white); border: 1px solid #525252; padding: 10px 12px; min-height: 44px; font: 16px var(--body); box-sizing: border-box; width: 100%; }
+.jfield input:focus, .jfield select:focus { outline: 2px solid var(--red); outline-offset: 0; border-color: transparent; }
+.join-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.join-plans { display: flex; gap: 14px; }
+.join-plan { flex: 1; display: flex; gap: 12px; align-items: flex-start; border: 1px solid #404040; background: var(--black); padding: 16px 18px; cursor: pointer; }
+.join-plan:has(input:checked) { border-color: var(--red); background: #1F0A0E; }
+.join-plan input { margin-top: 4px; width: 18px; height: 18px; accent-color: var(--red-bg); }
+.join-plan > span { display: flex; flex-direction: column; gap: 2px; }
+.join-plan strong { font-size: 17px; }
+.join-pick { background: var(--black); border-left: 4px solid var(--red-bg); padding: 14px 18px; display: flex; flex-direction: column; gap: 2px; }
+.join-pick strong { font-size: 20px; }
+.join-check { display: flex; gap: 12px; align-items: flex-start; font-size: 16px; cursor: pointer; }
+.join-check input { margin-top: 3px; width: 20px; height: 20px; flex: none; accent-color: var(--red-bg); }
+.join-error { background: #2A0B10; border-left: 4px solid #F87171; color: #FCA5A5; padding: 12px 16px; }
+.pay-pick { background: var(--panel); border: 1px solid var(--red); padding: 22px 26px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin-top: 8px; }
+.pay-pick > div { display: flex; flex-direction: column; gap: 4px; }
+.pay-label { color: var(--text-muted); font-size: 14px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
+.pay-pick strong { font: 800 34px/1.1 var(--display); text-transform: uppercase; }
+.pay-steps { list-style: none; counter-reset: pay; margin: 8px 0 0; padding: 6px 28px 10px; background: var(--panel); border: 1px solid var(--line); }
+.pay-steps li { counter-increment: pay; display: grid; grid-template-columns: 44px 1fr; column-gap: 18px; row-gap: 4px; border-top: 1px solid var(--line); padding: 18px 0; }
+.pay-steps li:first-child { border-top: 0; }
+.pay-steps li::before { content: counter(pay); grid-row: span 2; width: 44px; height: 44px; background: var(--red-bg); display: flex; align-items: center; justify-content: center; font: 800 24px var(--display); }
+.pay-steps strong { font-size: 19px; }
+.pay-steps span { color: #D4D4D4; }
+.pay-after { color: #D4D4D4; margin: 8px 0 0; }
+@media (max-width: 760px) { .join-grid, .join-grid-archer { grid-template-columns: 1fr; } .join-plans, .join-steps { flex-direction: column; } .join-panel { padding: 18px; } .pay-pick strong { font-size: 26px; } }
+@media print { .site-header, .site-footer, .join-steps, #pay-open, .pay-after { display: none !important; } body { background: #fff; color: #000; } .pay-pick, .pay-steps { background: #fff; border-color: #000; } .pay-steps span, .pay-label { color: #000; } }
+/* Coaches: sign-ups */
+.tab-badge { display: inline-block; background: var(--red-bg); color: #fff; border-radius: 10px; padding: 0 8px; font: 700 13px/20px var(--body); margin-left: 4px; vertical-align: 2px; }
+.signup-help { margin: 0 0 14px; }
+.signup-table td { white-space: normal; vertical-align: top; padding: 12px 14px; }
+.signup-archers div + div { margin-top: 4px; }
+.signup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.signup-actions .btn { white-space: nowrap; }
+.signup-late { color: #FF6B6B; font-weight: 600; }
+.spill { display: inline-block; font: 700 13px var(--display); letter-spacing: .1em; text-transform: uppercase; padding: 3px 10px; white-space: nowrap; }
+.spill-pending { background: #F5C542; color: #0A0A0A; }
+.spill-paid { background: #15803D; color: #fff; }
+.spill-sent { background: #404040; color: #fff; }
