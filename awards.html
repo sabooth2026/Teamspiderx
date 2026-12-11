@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=33">
+<link rel="stylesheet" href="css/style.css?v=34">
 </head>
 <body>
 
@@ -85,6 +85,19 @@
     <div class="chips aw-tabs" role="tablist" aria-label="Pin charts" id="aw-tabs"></div>
     <div class="aw-table-wrap" id="aw-table"></div>
     <p class="muted-s" id="aw-note"></p>
+  </section>
+
+  <section class="wrap aw-section" id="pinboard" hidden>
+    <p class="eyebrow">Pin board</p>
+    <h2 class="h2">Our archers' pins</h2>
+    <p class="page-lede" style="margin-bottom:18px">Pins earned by Team SPIDERx archers, indoor and outdoor. Highest pins first.</p>
+    <div class="pb-counts" id="pb-counts"></div>
+    <div class="team-tools">
+      <div class="chips" role="group" aria-label="Show" id="pb-filter"><button type="button" class="chip" data-pb="all" aria-pressed="true">All</button><button type="button" class="chip" data-pb="indoor" aria-pressed="false">Indoor</button><button type="button" class="chip" data-pb="outdoor" aria-pressed="false">Outdoor</button><button type="button" class="chip" data-pb="elite" aria-pressed="false">SPIDERx Elite</button></div>
+      <div class="team-fields"><label>Search<input id="pb-q" type="search" placeholder="Archer name"></label></div>
+    </div>
+    <p class="sr-only" id="pb-live" aria-live="polite"></p>
+    <ul class="pb-grid" id="pb-grid"></ul>
   </section>
 
   <section class="wrap aw-section">
@@ -164,6 +177,6 @@
     </div>
   </div>
 </footer>
-<script type="module" src="js/awards.js?v=2"></script>
+<script type="module" src="js/awards.js?v=3"></script>
 </body>
 </html>
