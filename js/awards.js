@@ -347,14 +347,16 @@ async function loadEP() {
   renderEP();
 }
 function bigCard(a) {
-  const usa = a.usa ? `★ Team USA${a.usa.y ? " " + esc(a.usa.y) : ""}${a.usa.d ? " · " + esc(a.usa.d) : ""}` : "";
+  const isUsa = a.tier === "usa";
+  const usaYear = a.usa && a.usa.y ? " " + esc(a.usa.y) : "";
+  const usaLine = isUsa ? `★ Team USA${usaYear}${a.usa && a.usa.d ? " · " + esc(a.usa.d) : ""}` : "";
   const sub = [a.division || a.bow, a.ageClass].filter(Boolean).join(" · ");
-  return `<article class="ep-card${a.usa ? " ep-card-usa" : ""}">
-    <div class="ep-photo-wrap">${a.photo ? `<img class="ep-photo" src="${esc(a.photo)}" alt="${esc(a.name)}" loading="lazy">` : `<div class="ep-photo ep-logo" aria-hidden="true"><img src="images/spider-logo.png" alt=""></div>`}${a.usa ? `<span class="ep-usa-tag">★ Team USA${a.usa.y ? " " + esc(a.usa.y) : ""}</span>` : ""}</div>
+  return `<article class="ep-card${isUsa ? " ep-card-usa" : ""}">
+    <div class="ep-photo-wrap">${a.photo ? `<img class="ep-photo" src="${esc(a.photo)}" alt="${esc(a.name)}" loading="lazy">` : `<div class="ep-photo ep-logo" aria-hidden="true"><img src="images/spider-logo.png" alt=""></div>`}${isUsa ? `<span class="ep-usa-tag">★ Team USA${usaYear}</span>` : ""}</div>
     <div class="ep-body">
       <div class="ep-who">${a.top >= 0 ? pinDot(a.top, "pin-md") : ""}<div><div class="ep-name">${esc(a.name)}</div>${sub ? `<div class="muted-s">${esc(sub)}</div>` : ""}</div></div>
-      ${epPins ? `<div class="pb-pins">${pinCell(a.pi >= 0 ? a.pi : null, "Indoor")}${pinCell(a.po >= 0 ? a.po : null, "Outdoor")}</div>` : ""}
-      <div class="pb-foot">${a.top >= 0 ? `<span>Jersey: <strong>${esc(jerseyFor(a.top))}</strong></span>` : ""}${a.usa ? `<span class="ep-usa-line">${usa}</span>` : a.tier === "elite" ? `<span class="pb-elite">★ ${a.badge && a.badge !== "Elite" ? esc(a.badge) + " · " : ""}SPIDERx Elite</span>` : ""}</div>
+      ${epPins && a.top >= 0 ? `<div class="pb-pins">${pinCell(a.pi >= 0 ? a.pi : null, "Indoor")}${pinCell(a.po >= 0 ? a.po : null, "Outdoor")}</div>` : ""}
+      <div class="pb-foot">${a.top >= 0 ? `<span>Jersey: <strong>${esc(jerseyFor(a.top))}</strong></span>` : ""}${isUsa ? `<span class="ep-usa-line">${usaLine}</span>` : `<span class="pb-elite">★ ${a.badge && a.badge !== "Elite" ? esc(a.badge) + " · " : ""}SPIDERx Elite</span>`}</div>
     </div></article>`;
 }
 function smallCard(a) {
