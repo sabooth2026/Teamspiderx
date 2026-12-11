@@ -1757,7 +1757,7 @@ function claimCard(c) {
   return `<div class="pin-claim">
     <div><div class="pin-claim-name">${esc(c.first)} ${esc(c.last)}</div><div class="muted-s">${when.getTime() ? ago(when) : ""}${c.contact ? " · " + esc(c.contact) : ""}</div></div>
     <div class="pin-claim-pins">${pinDot(c.toPin, 40)}<div><div class="pin-claim-pin">${PINS[c.toPin].name} · ${c.program}</div>${fast.length ? `<div class="pin-fast">+ Fast-tracked: ${fast.map((i) => PINS[i].name).join(", ")}</div>` : ""}</div></div>
-    <div><div class="pin-claim-score">${esc(c.score)}${c.x ? ` · ${esc(c.x)}X` : ""} <span class="muted-s">${esc(roundText(c))}</span></div><div class="muted-s">${esc(c.place || "")}${c.date ? " · " + esc(c.date) : ""}</div><div>${check}</div>${old}${already}${elite}</div>
+    <div><div class="pin-claim-score">${esc(c.score)}${c.x ? ` · ${esc(c.x)}X` : ""} <span class="muted-s">${esc(roundText(c))}</span></div><div class="muted-s">${esc(c.place || "")}${c.date ? " · " + esc(c.date) : ""}</div><div>${check}</div>${cardLine(c)}${old}${already}${elite}</div>
     <div class="pin-claim-actions">${actions}</div></div>`;
 }
 function pinEntries(program, from, to, extra) {
@@ -1777,7 +1777,38 @@ async function savePins(a, program, to, entries, batch) {
   batch.set(doc(db, "roster", a.id), fields, { merge: true });
   return () => { a[field] = to; a.pinLog = [...(a.pinLog || []), ...entries]; if (fields.badge) a.badge = fields.badge; return badgeNote; };
 }
+function cardLine(c) {
+  if (c.cardId) return `<button type="button" class="btn btn-outline btn-sm pin-card-btn" data-pin-card="${esc(c.cardId)}">📷 View score card</button>`;
+  return c.toPin >= 7 ? `<div class="pin-warn">No score card attached (sent before cards were required).</div>` : `<div class="muted-s">No score card (optional for this pin).</div>`;
+}
+async function showCard(id) {
+  let box = document.getElementById("pin-card-view");
+  if (!box) {
+    box = document.createElement("dialog");
+    box.id = "pin-card-view";
+    box.className = "cdialog pin-card-dlg";
+    box.innerHTML = `<div class="pin-card-top"><strong>Score card</strong><button type="button" class="link-btn" data-close>Close ✕</button></div><div class="pin-card-body"></div>`;
+    box.addEventListener("click", (e) => { if (e.target === box || e.target.closest("[data-close]")) box.close(); });
+    document.body.appendChild(box);
+  }
+  const body = box.querySelector(".pin-card-body");
+  body.innerHTML = `<p class="muted-s">Loading…</p>`;
+  box.showModal();
+  try {
+    const snap = await getDoc(doc(db, "pincards", id));
+    const img = snap.exists() ? snap.data().img : "";
+    if (!/^data:image\/jpeg;base64,/.test(img || "")) { body.innerHTML = `<p class="muted-s">The score card couldn't be found.</p>`; return; }
+    body.innerHTML = "";
+    const el = document.createElement("img");
+    el.src = img; el.alt = "Score card";
+    const a = document.createElement("a");
+    a.href = img; a.download = "score-card.jpg"; a.className = "link-btn"; a.textContent = "Download";
+    body.append(el, a);
+  } catch (err) { body.innerHTML = `<p class="muted-s">Couldn't load the score card: ${esc(err.message)}</p>`; }
+}
 $("#pin-body").addEventListener("click", async (e) => {
+  const card = e.target.closest("[data-pin-card]");
+  if (card) return showCard(card.dataset.pinCard);
   const ok = e.target.closest("[data-pin-ok]"), no = e.target.closest("[data-pin-no]"), del = e.target.closest("[data-pin-del]");
   const id = (ok || no || del || {}).dataset;
   if (!id) return;
@@ -1816,6 +1847,7 @@ $("#pin-body").addEventListener("click", async (e) => {
     if (del) {
       if (!confirm(`Remove this ${c.status} report for ${c.first} ${c.last}? Pins already recorded stay on the roster.`)) return;
       await deleteDoc(doc(db, "pinclaims", c.id));
+      if (c.cardId) await deleteDoc(doc(db, "pincards", c.cardId)).catch(() => {});
       pinClaims = pinClaims.filter((x) => x.id !== c.id);
       renderPins();
     }

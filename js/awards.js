@@ -137,6 +137,7 @@ function preview() {
   const box = $("#pr-preview"), send = $("#pr-send");
   claim = null;
   send.disabled = true;
+  syncCard();
   if (!found) return;
   const c = current();
   if (!c.sel || !Number.isFinite(c.score)) { box.innerHTML = ""; return; }
@@ -167,7 +168,69 @@ function preview() {
     ${best >= 7 && have < 7 ? `<p class="pr-elite">★ The Black pin makes ${esc(found.first)} part of the SPIDERx Elite team!</p>` : ""}`;
   claim = { program: c.program, bow: c.bow, round: c.round, distance: c.distance, col: c.sel.key + ":" + c.sel.col, score: c.score, x: c.x, fromPin: have, toPin: best };
   send.disabled = false;
+  syncCard();
 }
+
+/* ---------------- Score card photo ----------------
+   Optional for most pins; required when the report reaches Black, Bronze, Silver or Gold (pins 7 to 10).
+   The photo is shrunk in the browser and saved to the coach-only "pincards" collection. */
+const CARD_REQUIRED_FROM = 7;
+let cardData = null;
+const cardNeeded = () => !!claim && claim.toPin >= CARD_REQUIRED_FROM;
+function syncCard() {
+  const need = cardNeeded();
+  $("#pr-card-need").textContent = need ? `(required for ${PINS[claim.toPin].name})` : "(optional)";
+  $("#pr-card-need").className = need ? "pr-card-req" : "";
+  $("#pr-card-f").classList.toggle("pr-card-must", need && !cardData);
+}
+async function shrinkImage(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
+    let max = 1600, q = 0.82, out = "";
+    for (let tries = 0; tries < 8; tries++) {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const cv = document.createElement("canvas");
+      cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+      const g = cv.getContext("2d");
+      g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);
+      g.drawImage(img, 0, 0, cv.width, cv.height);
+      out = cv.toDataURL("image/jpeg", q);
+      if (out.length < 850000) return out;
+      if (q > 0.6) q -= 0.1; else max = Math.round(max * 0.8);
+    }
+    throw new Error("too big");
+  } finally { URL.revokeObjectURL(url); }
+}
+$("#pr-card").addEventListener("change", async (e) => {
+  const file = e.target.files[0], err = $("#pr-score-error");
+  if (!file) return;
+  err.hidden = true;
+  $("#pr-card-empty").innerHTML = "Getting the photo ready…";
+  try {
+    cardData = await shrinkImage(file);
+    $("#pr-card-img").src = cardData;
+    $("#pr-card-img").hidden = false;
+    $("#pr-card-empty").hidden = true;
+    $("#pr-card-clear").hidden = false;
+  } catch {
+    cardData = null;
+    err.textContent = "That photo couldn't be used. Please try a different picture (JPG or PNG).";
+    err.hidden = false;
+    clearCard();
+  }
+  syncCard();
+});
+function clearCard() {
+  cardData = null;
+  $("#pr-card").value = "";
+  $("#pr-card-img").hidden = true;
+  $("#pr-card-img").removeAttribute("src");
+  $("#pr-card-empty").hidden = false;
+  $("#pr-card-empty").innerHTML = "📷 <strong>Add a photo of the score card</strong><br><small>Take a picture or choose one. Make sure the archer's name, score and date can be read.</small>";
+  $("#pr-card-clear").hidden = true;
+}
+$("#pr-card-clear").addEventListener("click", () => { clearCard(); syncCard(); });
 $("#pr-score").addEventListener("input", (e) => { if (["program", "bow", "round"].includes(e.target.name)) syncForm(); else preview(); });
 $("#pr-score").addEventListener("change", (e) => { if (["program", "bow", "round", "distance"].includes(e.target.name)) syncForm(); });
 $("#pr-score").addEventListener("submit", async (e) => {
@@ -179,6 +242,7 @@ $("#pr-score").addEventListener("submit", async (e) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { err.textContent = "Please enter the date it was shot."; err.hidden = false; return f.date.focus(); }
   if (!place) { err.textContent = "Please say where it was shot (tournament name or club pin shoot)."; err.hidden = false; return f.place.focus(); }
   if (date > new Date().toISOString().slice(0, 10)) { err.textContent = "The date can't be in the future."; err.hidden = false; return f.date.focus(); }
+  if (cardNeeded() && !cardData) { err.textContent = `A score card photo is required for the ${PINS[claim.toPin].name} pin. Please add one above.`; err.hidden = false; $("#pr-card-f").scrollIntoView({ block: "center" }); return; }
   const data = {
     key: found.key, first: found.first, last: found.last, contact: found.contact,
     program: claim.program, bow: claim.bow, col: claim.col, score: claim.score,
@@ -189,6 +253,10 @@ $("#pr-score").addEventListener("submit", async (e) => {
   if (claim.x) data.x = claim.x;
   $("#pr-send").disabled = true;
   try {
+    if (cardData) {
+      const card = await addDoc(collection(db, "pincards"), { img: cardData, createdAt: serverTimestamp() });
+      data.cardId = card.id;
+    }
     await addDoc(collection(db, "pinclaims"), data);
   } catch (ex) {
     $("#pr-send").disabled = false;
