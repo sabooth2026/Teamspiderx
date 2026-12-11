@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=27">
+<link rel="stylesheet" href="css/style.css?v=28">
 </head>
 <body>
 
@@ -134,13 +134,10 @@
   </section>
 
   <section class="wrap section" id="events">
-    <p class="eyebrow">2027 season</p>
+    <p class="eyebrow">On the calendar</p>
     <h2 class="h2" style="margin-bottom:32px">Upcoming events</h2>
-    <ul class="events">
-      <li class="event"><div class="event-date">[Mar ##]</div><div class="event-info"><div class="event-name">[USA Archery qualifier]</div><div class="event-place">[Venue, City, TX]</div></div><span class="tag">USA Archery</span><a class="more" href="#">Register →</a></li>
-      <li class="event"><div class="event-date">[Apr ##]</div><div class="event-info"><div class="event-name">[State championship]</div><div class="event-place">[Venue, City, TX]</div></div><span class="tag">NFAA</span><a class="more" href="#">Register →</a></li>
-      <li class="event"><div class="event-date">[May ##]</div><div class="event-info"><div class="event-name">[ASA event]</div><div class="event-place">[Venue, City, ST]</div></div><span class="tag">ASA</span><a class="more" href="#">Register →</a></li>
-      <li class="event"><div class="event-date">[Jun ##]</div><div class="event-info"><div class="event-name">[4-H Roundup]</div><div class="event-place">[Venue, City, TX]</div></div><span class="tag">4-H</span><a class="more" href="#">Register →</a></li>
+    <ul class="events" id="events-list" aria-live="polite">
+      <li class="events-empty">Loading events…</li>
     </ul>
   </section>
 
@@ -187,6 +184,7 @@
   </div>
 </footer>
 <script src="js/photos.js?v=2" defer></script>
+<script src="js/events.js?v=1" defer></script>
 <script type="module" src="js/results-public.js?v=10"></script>
 </body>
 </html>

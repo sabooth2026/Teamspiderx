@@ -20,7 +20,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=27">
+<link rel="stylesheet" href="css/style.css?v=28">
 </head>
 <body>
 
@@ -87,6 +87,7 @@
     <div class="ctabs" role="tablist">
       <button class="ctab" role="tab" data-tab="roster">Roster</button>
       <button class="ctab" role="tab" data-tab="signups">Sign-ups <span id="signup-badge" class="tab-badge" hidden></span></button>
+      <button class="ctab" role="tab" data-tab="events">Events</button>
       <button class="ctab" role="tab" data-tab="tournaments">Tournaments</button>
       <button class="ctab" role="tab" data-tab="photos">Photos</button>
       <button class="ctab admin-only" role="tab" data-tab="coaches" hidden>Manage coaches</button>
@@ -210,6 +211,20 @@
       </section>
     </div>
 
+    <!-- Events (shown on the homepage under "Upcoming events") -->
+    <div id="panel-events" class="cpanel" hidden>
+      <div class="toolbar">
+        <p class="muted-s" style="margin:0">Events switched on show on the homepage under <strong>Upcoming events</strong>, soonest first. They drop off the homepage on their own after the last day.</p>
+        <span class="toolbar-spacer"></span>
+        <button type="button" id="event-add" class="btn btn-red btn-sm">+ Add event</button>
+      </div>
+      <div class="table-wrap"><table class="ctable">
+        <thead><tr><th>Date</th><th>Event</th><th>Location</th><th>Group</th><th>On website</th><th></th></tr></thead>
+        <tbody id="event-body"></tbody>
+      </table></div>
+      <p><button type="button" id="event-past" class="linkbtn" hidden></button></p>
+    </div>
+
     <!-- Photos -->
     <div id="panel-photos" class="cpanel" hidden>
       <p class="muted-s">Click any photo to replace it. Photos are resized automatically and go live on the public site right away.</p>
@@ -269,6 +284,28 @@
     </div>
     <p id="invite-note" class="muted-s" role="status"></p>
     <div class="dialog-actions"><button type="button" id="invite-cancel" class="btn btn-outline">Cancel</button><button type="button" id="invite-done" class="btn btn-red">Mark as sent</button></div>
+  </dialog>
+
+  <!-- Add / edit an event -->
+  <dialog id="event-dialog" class="cdialog">
+    <form id="event-form">
+      <h3 id="event-title">Add event</h3>
+      <label class="field"><span>Event name</span><input id="ev-name" required maxlength="120" placeholder="TFAA Indoor State Championship"></label>
+      <div class="field-row">
+        <label class="field"><span>Start date</span><input id="ev-start" type="date" required></label>
+        <label class="field"><span>End date (optional)</span><input id="ev-end" type="date"></label>
+      </div>
+      <label class="field"><span>Location</span><input id="ev-place" maxlength="120" placeholder="Venue, City, TX"></label>
+      <div class="field-row">
+        <label class="field"><span>Group</span><select id="ev-org"><option>USA Archery</option><option>TFAA</option><option>NFAA</option><option>ASA</option><option>4-H</option><option>Team SPIDERx</option><option value="">Other / none</option></select></label>
+        <label class="field"><span>Other group (optional)</span><input id="ev-org-other" maxlength="40" placeholder="e.g. S3DA"></label>
+      </div>
+      <label class="field"><span>Registration link (optional)</span><input id="ev-link" type="url" placeholder="https://…"></label>
+      <label class="field"><span>Details (optional)</span><input id="ev-notes" maxlength="160" placeholder="Registration closes Feb 20 · Indoor 18m"></label>
+      <label class="check-line"><input type="checkbox" id="ev-show" checked> <span>Show on the website</span></label>
+      <p id="ev-error" class="paid-hint" style="color:#ff6b6b" role="alert"></p>
+      <div class="dialog-actions"><button type="button" id="ev-cancel" class="btn btn-outline">Cancel</button><button class="btn btn-red" type="submit">Save event</button></div>
+    </form>
   </dialog>
 
   <!-- Family: link siblings on one family plan -->
@@ -345,6 +382,6 @@
 </footer>
 <script>window.ELITE_ROSTER=["Andrew Xie", "Caelan Shanklin", "Cole Ware", "Connor Goehring", "Ellie Booth", "Hasan El-Abid", "Jacob Goff", "Jewel Blakey", "Joel Bonner", "Joshua Judice", "Josiah Herrington", "Khadijah El-Abid", "Kinley Harris", "Landry Blakey", "Micah Xie", "Milla Shanklin", "Miriam Randall", "Omar El-Abid", "Riley Berger", "Ryleigh Telischak", "Sofia Daily", "Teal Mazzola", "Trustin Nelson", "Vivian Wong"];window.DEFAULT_PHOTOS={"hero": "images/hero.jpg", "program-elite": "images/elite.jpg", "program-youth": "images/program.jpg", "usa-caelan-shanklin": "images/usa-caelan.webp", "usa-micah-xie": "images/usa-micah.webp", "usa-connor-goehring": "images/usa-connor.webp", "usa-jewel-blakey": "images/usa-jewel.webp", "usa-vivian-wong": "images/usa-vivian.webp", "usa-hasan-el-abid": "images/usa-hasan.webp", "elite-andrew-xie": "images/elite/andrew-xie.webp", "elite-caelan-shanklin": "images/elite/caelan-shanklin.webp", "elite-cole-ware": "images/elite/cole-ware.webp", "elite-connor-goehring": "images/elite/connor-goehring.webp", "elite-ellie-booth": "images/elite/ellie-booth.webp", "elite-hasan-el-abid": "images/elite/hasan-el-abid.webp", "elite-jacob-goff": "images/elite/jacob-goff.webp", "elite-jewel-blakey": "images/elite/jewel-blakey.webp", "elite-joel-bonner": "images/elite/joel-bonner.webp", "elite-joshua-judice": "images/elite/joshua-judice.webp", "elite-josiah-herrington": "images/elite/josiah-herrington.webp", "elite-khadijah-el-abid": "images/elite/khadijah-el-abid.webp", "elite-kinley-harris": "images/elite/kinley-harris.webp", "elite-landry-blakey": "images/elite/landry-blakey.webp", "elite-micah-xie": "images/elite/micah-xie.webp", "elite-milla-shanklin": "images/elite/milla-shanklin.webp", "elite-miriam-randall": "images/elite/miriam-randall.webp", "elite-omar-el-abid": "images/elite/omar-el-abid.webp", "elite-riley-berger": "images/elite/riley-berger.webp", "elite-ryleigh-telischak": "images/elite/ryleigh-telischak.webp", "elite-sofia-daily": "images/elite/sofia-daily.webp", "elite-teal-mazzola": "images/elite/teal-mazzola.webp", "elite-trustin-nelson": "images/elite/trustin-nelson.webp", "elite-vivian-wong": "images/elite/vivian-wong.webp"};</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script type="module" src="js/coaches.js?v=25"></script>
+<script type="module" src="js/coaches.js?v=26"></script>
 </body>
 </html>
