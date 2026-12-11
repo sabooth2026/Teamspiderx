@@ -9,7 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
-import { BE_API, eosGet, computeResults, publicRows, nameKey } from "./results-core.js?v=3";
+import { BE_API, eosGet, computeResults, publicRows, nameKey } from "./results-core.js?v=4";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -298,7 +298,7 @@ async function loadTournaments() {
     <li class="tourn-item">
       <button class="tourn-open" data-open="${esc(t.id)}">
         <span class="tourn-name">${esc(t.name)}</span>
-        <span class="tourn-meta">${esc(t.startDate || "")} · ${esc(t.location || "")} · ${t.source === "be" ? "Between Ends" : "Eyes on Score"}</span>
+        <span class="tourn-meta">${esc(t.startDate || "")} · ${esc(t.location || "")} · ${t.source === "be" ? "Between Ends" : t.source === "eosa" ? "Eyes on Score (archive)" : "Eyes on Score"}</span>
       </button>
       <button class="link-btn danger" data-tdel="${esc(t.id)}">Remove</button>
     </li>`).join("") : `<li class="empty">No tournaments yet. Add one above.</li>`;
@@ -330,21 +330,58 @@ $("#tourn-form").addEventListener("submit", async (e) => {
 });
 $("#tourn-pick").addEventListener("click", (e) => {
   if (e.target.dataset.pick) { $("#tourn-pick-wrap").hidden = true; addBeTournament(e.target.dataset.pick); }
-  if (e.target.dataset.pickEos) { $("#tourn-pick-wrap").hidden = true; addEosTournament(e.target.dataset.pickEos); }
+  if (e.target.dataset.pickEos) {
+    $("#tourn-pick-wrap").hidden = true;
+    if (e.target.dataset.eosSrc === "archive") addEosArchive(e.target.dataset.pickEos);
+    else addEosTournament(e.target.dataset.pickEos);
+  }
 });
 
+// Eyes on Score search: live, upcoming and completed tournaments, archived events included.
+// Everything that matches is listed, newest first, so a coach can pick the right one.
+async function eosSearchAll(term) {
+  const q = encodeURIComponent(term);
+  const seen = new Set(), hits = [];
+  const add = (t) => { const k = (t.source || "live") + ":" + t.id; if (!seen.has(k)) { seen.add(k); hits.push(t); } };
+  for (const status of ["live", "upcoming", "completed"]) {
+    for (let page = 1; page <= 5; page++) {
+      const d = await eosGet(`/tournaments/public?status=${status}&search=${q}&page=${page}&limit=20`).catch(() => null);
+      if (!d) break;
+      (d.items || []).forEach(add);
+      if (!d.items || d.items.length < 20 || page * 20 >= (d.total || 0)) break;
+    }
+  }
+  return hits.sort((a, b) => String(b.startDate || "").localeCompare(String(a.startDate || "")));
+}
 async function addEosFromInput(input) {
   try {
     const m = input.match(/(?:register|tournaments?|scoreboard|live)\/(\d+)/i) || input.match(/^(\d+)$/);
     if (m) return addEosTournament(m[1]);
-    const data = await eosGet(`/tournaments/public?status=completed&search=${encodeURIComponent(input)}&limit=20`);
-    const live = await eosGet(`/tournaments/public?status=live&search=${encodeURIComponent(input)}&limit=20`).catch(() => ({ items: [] }));
-    const hits = [...(live.items || []), ...(data.items || [])].filter((t) => t.source !== "archive");
-    if (!hits.length) return flash("No public Eyes on Score tournament matches that name.", "err");
-    if (hits.length === 1) return addEosTournament(hits[0].id);
-    $("#tourn-pick").innerHTML = hits.map((t) =>
-      `<li><button class="link-btn" data-pick-eos="${t.id}">${esc(t.tournamentName)}</button> <span class="muted-s">${esc((t.startDate || "").slice(0, 10))} · ${esc(t.phase || "")}</span></li>`).join("");
+    if (input.length < 2) return flash("Type at least 2 letters of the tournament name.", "err");
+    $("#tourn-pick").innerHTML = `<li class="muted-s">Searching Eyes on Score…</li>`;
     $("#tourn-pick-wrap").hidden = false;
+    const hits = await eosSearchAll(input);
+    if (!hits.length) { $("#tourn-pick-wrap").hidden = true; return flash("No Eyes on Score tournament matches that name.", "err"); }
+    const tag = (t) => t.source === "archive" ? "Archive" : t.phase === "live" ? "Live now" : t.phase === "upcoming" ? "Upcoming" : "Completed";
+    $("#tourn-pick").innerHTML = `<li class="muted-s">${hits.length} match${hits.length === 1 ? "" : "es"} for “${esc(input)}”, newest first.</li>` + hits.map((t) =>
+      `<li><button class="link-btn" data-pick-eos="${t.id}" data-eos-src="${t.source === "archive" ? "archive" : "live"}">${esc(t.tournamentName)}</button>
+       <span class="muted-s">${esc(String(t.startDate || "").slice(0, 10))} · ${esc(t.venue || t.clubName || "")}</span> <span class="tag-src tag-${tag(t).toLowerCase().replace(/\s+/g, "-")}">${tag(t)}</span></li>`).join("");
+  } catch (err) { flash(err.message, "err"); }
+}
+
+async function addEosArchive(id) {
+  try {
+    const d = await eosGet(`/archive/events/${id}/results`);
+    const ev = d.event || {};
+    await setDoc(doc(db, "tournaments", "eosa-" + id), {
+      source: "eosa", extId: String(id), name: ev.name || "Archived tournament", location: ev.venue || "",
+      startDate: ((ev.days || [])[0] || {}).date || "", endDate: ((ev.days || []).slice(-1)[0] || {}).date || "",
+      addedBy: auth.currentUser.email, addedAt: serverTimestamp()
+    });
+    $("#tourn-input").value = "";
+    flash(`Added ${ev.name || "tournament"}.`);
+    await loadTournaments();
+    showResults("eosa-" + id);
   } catch (err) { flash(err.message, "err"); }
 }
 

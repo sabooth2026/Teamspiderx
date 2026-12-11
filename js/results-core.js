@@ -147,7 +147,50 @@ export async function computeEos(extId, isOurs) {
   };
 }
 
+// Eyes on Score archive (pre-2026 eyesonscore.com events, plus archive copies of newer shoots).
+// Each group has entries with qualifying place/score and, when the event had eliminations,
+// a final place, the round reached and any medal.
+const ARCH_ROUND = { R128: "1/64 round", R64: "1/32 round", R32: "1/16 round", R16: "1/8 round", QF: "Quarterfinal", SF: "Semifinal", F: "Final" };
+const MEDAL_NAME = { gold: "Gold", silver: "Silver", bronze: "Bronze" };
+const niceName = (n) => (/[a-z]/.test(n) ? n : n.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase()));
+export async function computeEosArchive(extId, isOurs) {
+  const d = await eosGet(`/archive/events/${extId}/results`);
+  const ev = d.event || {};
+  const qual = [], finals = [];
+  for (const g of d.groups || []) {
+    const of = g.archerCount || (g.entries || []).length;
+    for (const e of g.entries || []) {
+      const name = niceName(String(e.name || "").trim());
+      const parts = name.split(" ");
+      const first = parts.shift() || "", last = parts.join(" ");
+      const key = nameKey(first, last);
+      if (!isOurs(first, last, key)) continue;
+      const tc = e.tieCounts || [];
+      const base = { name, cat: g.label || "", target: ((e.bales || [])[0] || {}).bale || "", total: e.total || 0, inner: tc[0] || 0, tens: tc[1] || 0, arrows: e.total ? 1 : 0, key };
+      qual.push({ ...base, rank: e.place || null, of });
+      const el = e.elimination;
+      if (ev.hasEliminations && el && (e.finalPlace || el.roundReached)) {
+        const fp = e.finalPlace || null;
+        let finish;
+        if (el.medal && MEDAL_NAME[el.medal]) finish = MEDAL_NAME[el.medal];
+        else if (fp === 2) finish = "Silver";
+        else if (fp === 4) finish = "4th";
+        else finish = `${fp ? "T-" + ordinal(fp) + " · " : ""}${ARCH_ROUND[el.roundReached] || "Eliminations"}`;
+        finals.push({ ...base, rank: fp || (el.medal === "gold" ? 1 : el.medal === "bronze" ? 3 : null), of, finish });
+      }
+    }
+  }
+  const sections = [{ name: "Qualifying round", rows: qual, innerLabel: "Xs" }];
+  if (ev.hasEliminations) sections.push({ name: "Final placings (eliminations)", rows: finals, innerLabel: "Xs", bracket: true });
+  return {
+    meta: { name: ev.name || "", location: ev.venue || "", startDate: ((ev.days || [])[0] || {}).date || "", endDate: ((ev.days || []).slice(-1)[0] || {}).date || "" },
+    sections
+  };
+}
+
+// source: "be" = Between Ends, "eos" = Eyes on Score (live system), "eosa" = Eyes on Score archive.
 export function computeResults(source, extId, isOurs) {
+  if (source === "eosa") return computeEosArchive(extId, isOurs);
   return source === "eos" ? computeEos(extId, isOurs) : computeBe(extId, isOurs);
 }
 

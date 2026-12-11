@@ -1,6 +1,6 @@
 // Team SPIDERx: public results, on the homepage (#latest-root) and the Results page (#results-page-root).
 // Reads the public copies coaches publish from the Coaches page, and refreshes live tournaments every 15 seconds.
-import { computeResults, publicRows } from "./results-core.js?v=3";
+import { computeResults, publicRows } from "./results-core.js?v=4";
 
 const LIST_URL = "https://firestore.googleapis.com/v1/projects/teamspiderx-e6648/databases/(default)/documents/results?pageSize=300";
 const LIVE_EVERY = 15000;
@@ -8,7 +8,7 @@ const TABLE_LIMIT = 10;
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const SOURCE = { be: "Between Ends", eos: "Eyes on Score" };
+const SOURCE = { be: "Between Ends", eos: "Eyes on Score", eosa: "Eyes on Score" };
 
 function ordinal(n) {
   const s = ["th", "st", "nd", "rd"], v = n % 100;
