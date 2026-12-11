@@ -178,8 +178,7 @@ $("#pr-score").addEventListener("submit", async (e) => {
   const place = f.place.value.trim(), date = f.date.value;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { err.textContent = "Please enter the date it was shot."; err.hidden = false; return f.date.focus(); }
   if (!place) { err.textContent = "Please say where it was shot (tournament name or club pin shoot)."; err.hidden = false; return f.place.focus(); }
-  const yearAgo = new Date(); yearAgo.setFullYear(yearAgo.getFullYear() - 1);
-  if (new Date(date + "T12:00") < yearAgo) { err.textContent = "Scores need to be reported within a year of being shot."; err.hidden = false; return f.date.focus(); }
+  if (date > new Date().toISOString().slice(0, 10)) { err.textContent = "The date can't be in the future."; err.hidden = false; return f.date.focus(); }
   const data = {
     key: found.key, first: found.first, last: found.last, contact: found.contact,
     program: claim.program, bow: claim.bow, col: claim.col, score: claim.score,

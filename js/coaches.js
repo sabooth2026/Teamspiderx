@@ -1732,6 +1732,8 @@ function claimCard(c) {
     ? `<span class="pin-ok">✓ Meets ${PINS[c.toPin].name} (${esc(needText(pinChart, sel, c.toPin, c.distance || ""))})</span>`
     : `<span class="pin-warn">⚠ Short: ${PINS[c.toPin].name} needs ${esc(needText(pinChart, sel, c.toPin, c.distance || ""))}</span>`;
   const when = claimTime(c);
+  const yearAgo = new Date(); yearAgo.setFullYear(yearAgo.getFullYear() - 1);
+  const old = c.date && new Date(c.date + "T12:00") < yearAgo ? `<div class="pin-warn">Shot more than a year ago (${esc(c.date)}). OK while everyone catches up.</div>` : "";
   const already = a && cur >= c.toPin && c.status === "pending" ? `<div class="muted-s">Already recorded: ${esc(a.firstName)} has the ${pinName(cur)} ${c.program} pin.</div>` : "";
   const elite = c.status === "pending" && c.toPin >= 7 && cur < 7 && a && Math.max(cur, lvl(a[c.program === "indoor" ? "pinOutdoor" : "pinIndoor"])) < 7
     ? `<div class="pin-elite">★ Black pin: approving makes ${esc(a.firstName)} SPIDERx Elite. The Elite badge switches on and the Black jersey unlocks. Remember the website photo.</div>` : "";
@@ -1748,7 +1750,7 @@ function claimCard(c) {
   return `<div class="pin-claim">
     <div><div class="pin-claim-name">${esc(c.first)} ${esc(c.last)}</div><div class="muted-s">${when.getTime() ? ago(when) : ""}${c.contact ? " · " + esc(c.contact) : ""}</div></div>
     <div class="pin-claim-pins">${pinDot(c.toPin, 40)}<div><div class="pin-claim-pin">${PINS[c.toPin].name} · ${c.program}</div>${fast.length ? `<div class="pin-fast">+ Fast-tracked: ${fast.map((i) => PINS[i].name).join(", ")}</div>` : ""}</div></div>
-    <div><div class="pin-claim-score">${esc(c.score)}${c.x ? ` · ${esc(c.x)}X` : ""} <span class="muted-s">${esc(roundText(c))}</span></div><div class="muted-s">${esc(c.place || "")}${c.date ? " · " + esc(c.date) : ""}</div><div>${check}</div>${already}${elite}</div>
+    <div><div class="pin-claim-score">${esc(c.score)}${c.x ? ` · ${esc(c.x)}X` : ""} <span class="muted-s">${esc(roundText(c))}</span></div><div class="muted-s">${esc(c.place || "")}${c.date ? " · " + esc(c.date) : ""}</div><div>${check}</div>${old}${already}${elite}</div>
     <div class="pin-claim-actions">${actions}</div></div>`;
 }
 function pinEntries(program, from, to, extra) {
