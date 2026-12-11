@@ -157,8 +157,8 @@ function renderSignups() {
     const next = s.status === "pending"
       ? `<button type="button" class="btn btn-red btn-sm" data-paid="${esc(s.id)}">Paid → add to roster</button><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`
       : s.status === "paid"
-        ? `<button type="button" class="btn btn-red btn-sm" data-invite="${esc(s.id)}">Send WhatsApp invite</button>`
-        : `<span class="muted-s">Sent${s.invitedBy ? " by " + esc(s.invitedBy.split("@")[0]) : ""}${s.invitedAt && s.invitedAt.toDate ? " · " + s.invitedAt.toDate().toLocaleDateString("en-US", { month: "short", day: "numeric" }) : ""}</span>`;
+        ? `<button type="button" class="btn btn-red btn-sm" data-invite="${esc(s.id)}">Send WhatsApp invite</button><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`
+        : `<span class="muted-s">Sent${s.invitedBy ? " by " + esc(s.invitedBy.split("@")[0]) : ""}${s.invitedAt && s.invitedAt.toDate ? " · " + s.invitedAt.toDate().toLocaleDateString("en-US", { month: "short", day: "numeric" }) : ""}</span><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`;
     return `<tr>
       <td class="signup-archers">${archers}</td>
       <td><div>${esc(s.parentFirst)} ${esc(s.parentLast)}</div><div class="muted-s"><a href="mailto:${esc(s.email)}">${esc(s.email)}</a> · <a href="tel:${esc(s.phone)}">${esc(s.phone)}</a></div><div class="muted-s">${flags}</div></td>
@@ -269,7 +269,8 @@ $("#signup-body").addEventListener("click", async (e) => {
     if (paid) await markPaid(s);
     if (inv) await sendInvite(s);
     if (del) {
-      if (!confirm(`Remove the sign-up for ${s.parentFirst} ${s.parentLast}? Use this for duplicates or families who never paid.`)) return;
+      const onRoster = s.status !== "pending" ? " Archers already added to the roster stay there; remove them on the Roster tab if needed." : "";
+      if (!confirm(`Remove the sign-up for ${s.parentFirst} ${s.parentLast}? Use this for duplicates or families who never paid.${onRoster}`)) return;
       await deleteDoc(doc(db, "signups", s.id));
       flash("Sign-up removed.");
       await loadSignups();
