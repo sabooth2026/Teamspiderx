@@ -740,3 +740,46 @@ tr.ev-past td{opacity:.55}
 .pin-card-top { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 12px; }
 .pin-card-body { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .pin-card-body img { max-width: 100%; max-height: 75vh; border-radius: 8px; background: #fff; }
+
+/* Elite & Pins page (Team USA, SPIDERx Elite and Rising archers) */
+.ep-title span { color: var(--red); }
+.ep-tiers .ep-tier-rise { background: #2A2A2A; color: #D4D4D4; }
+.ep-tiers .ep-tier-elite { background: #3A2F12; color: #D4B062; border: 1px solid #D4B062; }
+.ep-tools { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-top: 8px; margin-bottom: 40px; }
+.ep-tools .team-fields { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.ep-sec { margin-bottom: 64px; }
+.ep-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; margin-bottom: 22px; }
+.ep-head .h2 { font-size: clamp(38px, 5vw, 52px); margin-bottom: 6px; }
+.ep-head .muted { margin: 0; }
+.ep-count { font-family: var(--display); font-weight: 700; font-size: 20px; letter-spacing: .08em; text-transform: uppercase; color: #A3A3A3; }
+.ep-count-usa { color: #7FB2FF; } .ep-count-elite { color: #D4B062; }
+.ep-grid { display: grid; gap: 16px; }
+.ep-grid-3 { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.ep-grid-4 { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.ep-card { background: #141414; border: 1px solid var(--line); display: flex; flex-direction: column; overflow: hidden; }
+.ep-card[hidden] { display: none; }
+.ep-card-usa { border-color: #3B5BA5; }
+.ep-photo-wrap { position: relative; }
+.ep-photo { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; background: #1C1C1C; }
+.ep-card-usa .ep-photo { aspect-ratio: 4 / 5; }
+.ep-logo { display: flex; align-items: center; justify-content: center; }
+.ep-logo img { width: 42%; opacity: .8; }
+.ep-usa-tag { position: absolute; top: 10px; left: 10px; background: #0A2A6B; color: #FFF; border: 1px solid #FFF; padding: 4px 8px; font-family: var(--display); font-weight: 800; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; }
+.ep-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; flex: 1; }
+.ep-card-static .ep-body { padding: 12px 16px; }
+.ep-who { display: flex; align-items: center; gap: 12px; }
+.ep-name { font-family: var(--display); font-weight: 800; font-size: 24px; line-height: 1; text-transform: uppercase; }
+.ep-card .pb-foot { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: auto; }
+.ep-usa-line { color: #7FB2FF; }
+.ep-card-small .ep-name { font-size: 20px; }
+.ep-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 72px; }
+.ep-link { display: block; background: #141414; border: 1px solid var(--line); padding: 20px; color: var(--white); }
+.ep-link:hover { border-color: var(--red); color: var(--white); }
+.ep-link h3 { font-size: 24px; font-weight: 800; text-transform: uppercase; margin: 0 0 6px; }
+.ep-link p { margin: 0 0 10px; color: #A3A3A3; font-size: 14px; }
+.ep-link span { font-family: var(--display); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--red); }
+/* Coaches: Team USA on the archer record */
+.usa-fs { border: 1px solid var(--line); padding: 14px 16px; margin: 18px 0 0; }
+.usa-fs legend { font-family: var(--display); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 0 6px; }
+.usa-check { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-weight: 600; }
+.usa-check input { width: 18px; height: 18px; accent-color: var(--red-bg); }
