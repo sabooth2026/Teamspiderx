@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=30">
+<link rel="stylesheet" href="css/style.css?v=31">
 </head>
 <body>
 
@@ -29,10 +29,10 @@
     <nav class="nav" aria-label="Main">
       <a href="index.html#results">Results</a>
       <a href="team.html">Our Team</a>
-      <a href="index.html#team-usa">Team USA</a>
+      <a href="elite.html#team-usa">Team USA</a>
       <a href="elite.html">Elite Team</a>
       <a href="index.html#programs">Youth Program</a>
-      <a href="index.html#events">Events</a>
+      <a href="events.html">Events</a>
       <a href="archemon.html">Archémon Cards</a>
       <a href="index.html#about">About</a>
       <a href="coaches.html" class="nav-coaches">Coaches</a>
@@ -56,56 +56,16 @@
     </div>
   </section>
 
+  <section class="wrap section section-events" id="events" hidden>
+    <div class="section-head">
+      <div><p class="eyebrow">On the calendar</p><h2 class="h2">Upcoming events</h2></div>
+      <a class="more" href="events.html" id="events-all" hidden>See all events →</a>
+    </div>
+    <ul class="events" id="events-list" data-max="3" data-hide-empty aria-live="polite"></ul>
+  </section>
+
   <section class="latest" id="results" aria-labelledby="latest-title" hidden>
     <div class="wrap" id="latest-root"></div>
-  </section>
-
-  <section class="wrap section" id="team-usa">
-    <p class="eyebrow">Wall of honor</p>
-    <h2 class="h2" style="margin-bottom:40px">2026 USA Archery Team</h2>
-    <div class="grid grid-athletes">
-      <article class="card">
-        <div class="photo photo-athlete" role="img" aria-label="Caelan Shanklin" data-photo="usa-caelan-shanklin" data-nk="caelanshanklin" style="background-image:url('images/usa-caelan.webp')"></div>
-        <div class="card-body"><div class="card-name">Caelan Shanklin</div><div class="card-meta">[Division] · [Bow style]</div></div>
-      </article>
-      <article class="card">
-        <div class="photo photo-athlete" role="img" aria-label="Micah Xie" data-photo="usa-micah-xie" data-nk="micahxie" style="background-image:url('images/usa-micah.webp')"></div>
-        <div class="card-body"><div class="card-name">Micah Xie</div><div class="card-meta">[Division] · [Bow style]</div></div>
-      </article>
-      <article class="card">
-        <div class="photo photo-athlete" role="img" aria-label="Connor Goehring" data-photo="usa-connor-goehring" data-nk="connorgoehring" style="background-image:url('images/usa-connor.webp')"></div>
-        <div class="card-body"><div class="card-name">Connor Goehring</div><div class="card-meta">[Division] · [Bow style]</div></div>
-      </article>
-      <article class="card">
-        <div class="photo photo-athlete" role="img" aria-label="Jewel Blakey" data-photo="usa-jewel-blakey" data-nk="jewelblakey" style="background-image:url('images/usa-jewel.webp')"></div>
-        <div class="card-body"><div class="card-name">Jewel Blakey</div><div class="card-meta">[Division] · [Bow style]</div></div>
-      </article>
-      <article class="card">
-        <div class="photo photo-athlete" role="img" aria-label="Vivian Wong" data-photo="usa-vivian-wong" data-nk="vivianwong" style="background-image:url('images/usa-vivian.webp')"></div>
-        <div class="card-body"><div class="card-name">Vivian Wong</div><div class="card-meta">[Division] · [Bow style]</div></div>
-      </article>
-      <article class="card">
-        <div class="photo photo-athlete" role="img" aria-label="Hasan El-Abid" data-photo="usa-hasan-el-abid" data-nk="hasanelabid" style="background-image:url('images/usa-hasan.webp')"></div>
-        <div class="card-body"><div class="card-name">Hasan El-Abid</div><div class="card-meta">[Division] · [Bow style]</div></div>
-      </article>
-    </div>
-  </section>
-
-  <section class="wrap section" id="elite-preview">
-    <div class="section-head">
-      <div><p class="eyebrow">24 athletes</p><h2 class="h2">Team SPIDERx Elite</h2></div>
-      <a class="more" href="elite.html">See all 24 →</a>
-    </div>
-    <div class="grid grid-elite grid-elite-preview">
-      <figure class="elite-item"><img class="elite-card" src="images/elite/andrew-xie.webp" data-photo="elite-andrew-xie" data-nk="andrewxie" alt="Andrew Xie, Team SPIDERx" loading="lazy" width="640" height="640"><figcaption>Andrew Xie</figcaption></figure>
-      <figure class="elite-item"><img class="elite-card" src="images/elite/caelan-shanklin.webp" data-photo="elite-caelan-shanklin" data-nk="caelanshanklin" alt="Caelan Shanklin, Team SPIDERx" loading="lazy" width="640" height="640"><figcaption>Caelan Shanklin</figcaption></figure>
-      <figure class="elite-item"><img class="elite-card" src="images/elite/cole-ware.webp" data-photo="elite-cole-ware" data-nk="coleware" alt="Cole Ware, Team SPIDERx" loading="lazy" width="640" height="640"><figcaption>Cole Ware</figcaption></figure>
-      <figure class="elite-item"><img class="elite-card" src="images/elite/connor-goehring.webp" data-photo="elite-connor-goehring" data-nk="connorgoehring" alt="Connor Goehring, Team SPIDERx" loading="lazy" width="640" height="640"><figcaption>Connor Goehring</figcaption></figure>
-      <figure class="elite-item"><img class="elite-card" src="images/elite/ellie-booth.webp" data-photo="elite-ellie-booth" data-nk="elliebooth" alt="Ellie Booth, Team SPIDERx" loading="lazy" width="640" height="640"><figcaption>Ellie Booth</figcaption></figure>
-      <figure class="elite-item"><img class="elite-card" src="images/elite/hasan-el-abid.webp" data-photo="elite-hasan-el-abid" data-nk="hasanelabid" alt="Hasan El-Abid, Team SPIDERx" loading="lazy" width="640" height="640"><figcaption>Hasan El-Abid</figcaption></figure>
-      <figure class="elite-item"><img class="elite-card" src="images/elite/jacob-goff.webp" data-photo="elite-jacob-goff" data-nk="jacobgoff" alt="Jacob Goff, Team SPIDERx" loading="lazy" width="640" height="640"><figcaption>Jacob Goff</figcaption></figure>
-      <figure class="elite-item"><img class="elite-card" src="images/elite/jewel-blakey.webp" data-photo="elite-jewel-blakey" data-nk="jewelblakey" alt="Jewel Blakey, Team SPIDERx" loading="lazy" width="640" height="640"><figcaption>Jewel Blakey</figcaption></figure>
-    </div>
   </section>
 
   <section class="wrap section" id="programs">
@@ -133,12 +93,12 @@
     </div>
   </section>
 
-  <section class="wrap section" id="events">
-    <p class="eyebrow">On the calendar</p>
-    <h2 class="h2" style="margin-bottom:32px">Upcoming events</h2>
-    <ul class="events" id="events-list" aria-live="polite">
-      <li class="events-empty">Loading events…</li>
-    </ul>
+  <section class="wrap section section-usa">
+    <a class="usa-strip" href="elite.html#team-usa">
+      <span class="usa-faces" aria-hidden="true"><span class="usa-face" data-photo="usa-caelan-shanklin" data-nk="caelanshanklin" style="background-image:url('images/usa-caelan.webp')"></span><span class="usa-face" data-photo="usa-micah-xie" data-nk="micahxie" style="background-image:url('images/usa-micah.webp')"></span><span class="usa-face" data-photo="usa-connor-goehring" data-nk="connorgoehring" style="background-image:url('images/usa-connor.webp')"></span><span class="usa-face" data-photo="usa-jewel-blakey" data-nk="jewelblakey" style="background-image:url('images/usa-jewel.webp')"></span><span class="usa-face" data-photo="usa-vivian-wong" data-nk="vivianwong" style="background-image:url('images/usa-vivian.webp')"></span><span class="usa-face" data-photo="usa-hasan-el-abid" data-nk="hasanelabid" style="background-image:url('images/usa-hasan.webp')"></span></span>
+      <span class="usa-text"><span class="eyebrow">Wall of honor</span><span class="usa-line">6 Team SPIDERx archers made the 2026 USA Archery Team</span></span>
+      <span class="more">Meet them →</span>
+    </a>
   </section>
 
   <section class="wrap section">
@@ -184,7 +144,7 @@
   </div>
 </footer>
 <script src="js/photos.js?v=2" defer></script>
-<script src="js/events.js?v=1" defer></script>
+<script src="js/events.js?v=2" defer></script>
 <script type="module" src="js/results-public.js?v=10"></script>
 </body>
 </html>
