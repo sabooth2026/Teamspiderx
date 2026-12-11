@@ -20,7 +20,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=26">
+<link rel="stylesheet" href="css/style.css?v=27">
 </head>
 <body>
 
@@ -116,6 +116,8 @@
           <button type="button" class="chip" data-rf="member" aria-pressed="false">Membership confirmed</button>
           <button type="button" class="chip" data-rf="nomember" aria-pressed="false">Not confirmed</button>
           <button type="button" class="chip" data-rf="expiring" aria-pressed="false" title="Expired, or ending in the next 30 days">Expiring / expired</button>
+          <button type="button" class="chip" data-rf="family" aria-pressed="false">Families</button>
+          <button type="button" class="chip" data-rf="siblings" aria-pressed="false" title="Archers who share a parent email, phone or name but aren't linked yet">Sibling suggestions</button>
           <button type="button" class="chip" data-rf="Elite" aria-pressed="false">Elite</button>
           <button type="button" class="chip" data-rf="Gold" aria-pressed="false">Gold</button>
           <button type="button" class="chip" data-rf="Platinum" aria-pressed="false">Platinum</button>
@@ -269,6 +271,15 @@
     <div class="dialog-actions"><button type="button" id="invite-cancel" class="btn btn-outline">Cancel</button><button type="button" id="invite-done" class="btn btn-red">Mark as sent</button></div>
   </dialog>
 
+  <!-- Family: link siblings on one family plan -->
+  <dialog id="family-dialog" class="cdialog">
+    <h3 id="family-title">Family</h3>
+    <p class="muted-s">Check this archer's brothers and sisters on the same family plan. Anyone without a confirmed membership picks up the family's membership and dates.</p>
+    <label class="field"><span>Find an archer</span><input id="family-search" type="search" placeholder="Type a name…" autocomplete="off"></label>
+    <div id="family-list" class="fam-list"></div>
+    <div class="dialog-actions"><button type="button" id="family-cancel" class="btn btn-outline">Cancel</button><button type="button" id="family-save" class="btn btn-red">Save family</button></div>
+  </dialog>
+
   <!-- Date paid: shown when a coach marks a sign-up Paid/Verified, and from the roster's Membership column -->
   <dialog id="paid-dialog" class="cdialog">
     <form id="paid-form">
@@ -276,6 +287,7 @@
       <p id="paid-summary" class="paid-summary"></p>
       <label class="field"><span>Date they paid (first payment in OrgMyRange)</span><input id="paid-date" type="date" required></label>
       <p id="paid-hint" class="paid-hint"></p>
+      <label id="paid-family-wrap" class="check-line" hidden><input type="checkbox" id="paid-family" checked> <span>Use the same dates for the family: <strong id="paid-family-names"></strong></span></label>
       <label class="field"><span>Membership ends</span><input id="paid-expires" type="date" required></label>
       <p class="paid-exp-hint"><span id="paid-exp-hint"></span> <button type="button" id="paid-exp-reset" class="linkbtn linkbtn-inline" hidden>Use a year from the date paid</button></p>
       <div class="dialog-actions"><button type="button" id="paid-cancel" class="btn btn-outline">Cancel</button><button class="btn btn-red" type="submit" id="paid-ok">Save</button></div>
@@ -333,6 +345,6 @@
 </footer>
 <script>window.ELITE_ROSTER=["Andrew Xie", "Caelan Shanklin", "Cole Ware", "Connor Goehring", "Ellie Booth", "Hasan El-Abid", "Jacob Goff", "Jewel Blakey", "Joel Bonner", "Joshua Judice", "Josiah Herrington", "Khadijah El-Abid", "Kinley Harris", "Landry Blakey", "Micah Xie", "Milla Shanklin", "Miriam Randall", "Omar El-Abid", "Riley Berger", "Ryleigh Telischak", "Sofia Daily", "Teal Mazzola", "Trustin Nelson", "Vivian Wong"];window.DEFAULT_PHOTOS={"hero": "images/hero.jpg", "program-elite": "images/elite.jpg", "program-youth": "images/program.jpg", "usa-caelan-shanklin": "images/usa-caelan.webp", "usa-micah-xie": "images/usa-micah.webp", "usa-connor-goehring": "images/usa-connor.webp", "usa-jewel-blakey": "images/usa-jewel.webp", "usa-vivian-wong": "images/usa-vivian.webp", "usa-hasan-el-abid": "images/usa-hasan.webp", "elite-andrew-xie": "images/elite/andrew-xie.webp", "elite-caelan-shanklin": "images/elite/caelan-shanklin.webp", "elite-cole-ware": "images/elite/cole-ware.webp", "elite-connor-goehring": "images/elite/connor-goehring.webp", "elite-ellie-booth": "images/elite/ellie-booth.webp", "elite-hasan-el-abid": "images/elite/hasan-el-abid.webp", "elite-jacob-goff": "images/elite/jacob-goff.webp", "elite-jewel-blakey": "images/elite/jewel-blakey.webp", "elite-joel-bonner": "images/elite/joel-bonner.webp", "elite-joshua-judice": "images/elite/joshua-judice.webp", "elite-josiah-herrington": "images/elite/josiah-herrington.webp", "elite-khadijah-el-abid": "images/elite/khadijah-el-abid.webp", "elite-kinley-harris": "images/elite/kinley-harris.webp", "elite-landry-blakey": "images/elite/landry-blakey.webp", "elite-micah-xie": "images/elite/micah-xie.webp", "elite-milla-shanklin": "images/elite/milla-shanklin.webp", "elite-miriam-randall": "images/elite/miriam-randall.webp", "elite-omar-el-abid": "images/elite/omar-el-abid.webp", "elite-riley-berger": "images/elite/riley-berger.webp", "elite-ryleigh-telischak": "images/elite/ryleigh-telischak.webp", "elite-sofia-daily": "images/elite/sofia-daily.webp", "elite-teal-mazzola": "images/elite/teal-mazzola.webp", "elite-trustin-nelson": "images/elite/trustin-nelson.webp", "elite-vivian-wong": "images/elite/vivian-wong.webp"};</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script type="module" src="js/coaches.js?v=24"></script>
+<script type="module" src="js/coaches.js?v=25"></script>
 </body>
 </html>
