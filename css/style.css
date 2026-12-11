@@ -324,3 +324,15 @@ h1, h2, h3 { font-family: var(--display); text-transform: uppercase; margin: 0; 
 .finish.medal-1 { color: #F5C542; }
 .finish.medal-2 { color: #D4D4D8; }
 .finish.medal-3 { color: #E0A46B; }
+/* Coaches: import duplicates */
+.import-dups { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 16px; }
+.dups-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.dups-head h4 { margin: 0; font-family: var(--display); font-size: 20px; letter-spacing: .04em; text-transform: uppercase; }
+.dups-bulk { display: flex; gap: 8px; }
+.btn-sm { min-height: 36px; padding: 6px 14px; font-size: 15px; }
+.dup-list { list-style: none; margin: 12px 0 0; padding: 0; max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.dup-item { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; background: var(--slot); border: 1px solid var(--line); padding: 10px 14px; }
+.dup-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dup-choice { display: flex; gap: 16px; }
+.dup-choice label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; min-height: 32px; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
