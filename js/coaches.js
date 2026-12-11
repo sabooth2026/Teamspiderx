@@ -202,7 +202,12 @@ async function markPaid(s) {
   const add = plan.filter((x) => !x.match).map((x) => `${x.a.first} ${x.a.last}`);
   const verb = s.kind === "existing" ? "Have you found" : "Have you seen";
   const what = [upd.length ? `Update on the roster: ${upd.join(", ")}` : "", add.length ? `Add to the roster: ${add.join(", ")}` : ""].filter(Boolean).join("\n");
-  if (!confirm(`${verb} "${s.membership}" paid in OrgMyRange for ${s.parentFirst} ${s.parentLast}?\n\n${what}\nPhoto release: ${s.photoOk ? "yes" : "NO (their pictures won't be posted)"}`)) return;
+  const paidDate = await askPaidDate({
+    title: s.kind === "existing" ? "Verify payment" : "Confirm payment",
+    summary: `${verb} "${s.membership}" paid in OrgMyRange for ${s.parentFirst} ${s.parentLast}?\n\n${what}\nPhoto release: ${s.photoOk ? "yes" : "NO (their pictures won't be posted)"}`,
+    plan: s.plan, ok: s.kind === "existing" ? "Verified" : "Paid · add to roster"
+  });
+  if (!paidDate) return;
   const used = new Set(roster.map((r) => r.id));
   const batch = writeBatch(db);
   const ids = [];
@@ -212,7 +217,7 @@ async function markPaid(s) {
       const fields = {
         parent: `${s.parentFirst} ${s.parentLast}`, phone: s.phone, email: s.email,
         photoRelease: !!s.photoOk, signupId: s.id, updatedAt: serverTimestamp(),
-        membership: s.membership, plan: s.plan, memberStatus: s.kind === "existing" ? "verified" : "paid",
+        membership: s.membership, plan: s.plan, memberStatus: s.kind === "existing" ? "verified" : "paid", paidDate,
         memberCheckedBy: auth.currentUser.email, memberCheckedAt: serverTimestamp(),
         notes: [match.notes, `${s.kind === "existing" ? "Verified" : "Renewed"} online ${when}: ${s.membership}.`].filter(Boolean).join(" ")
       };
@@ -226,7 +231,7 @@ async function markPaid(s) {
       parent: `${s.parentFirst} ${s.parentLast}`, phone: s.phone, email: s.email,
       notes: `${a.birthYear ? `Born ${a.birthYear}. ` : ""}Signed up online ${when}: ${s.membership}.`,
       photoRelease: !!s.photoOk, publicShow: false, badge: "", signupId: s.id, updatedAt: serverTimestamp(),
-      membership: s.membership, plan: s.plan, memberStatus: s.kind === "existing" ? "verified" : "paid",
+      membership: s.membership, plan: s.plan, memberStatus: s.kind === "existing" ? "verified" : "paid", paidDate,
       memberCheckedBy: auth.currentUser.email, memberCheckedAt: serverTimestamp(),
     };
     const base = rosterId(data);
@@ -236,7 +241,7 @@ async function markPaid(s) {
     ids.push(id);
     batch.set(doc(db, "roster", id), data);
   }
-  batch.set(doc(db, "signups", s.id), { status: "paid", paidBy: auth.currentUser.email, paidAt: serverTimestamp(), rosterIds: ids }, { merge: true });
+  batch.set(doc(db, "signups", s.id), { status: "paid", paidBy: auth.currentUser.email, paidAt: serverTimestamp(), paidDate, rosterIds: ids }, { merge: true });
   await batch.commit();
   flash(`Done: ${[...upd, ...add].join(", ")} ${s.kind === "existing" ? "verified" : "on the roster"}. Next: send the WhatsApp invite.`);
   await loadRoster(true); // refreshes the public team page, member fingerprints and photo release list
@@ -406,7 +411,8 @@ async function backfillMembership() {
       if (!r || r.memberStatus) continue;
       batch.set(doc(db, "roster", id), {
         membership: s.membership || "", plan: s.plan || "", memberStatus: s.kind === "existing" ? "verified" : "paid",
-        memberCheckedBy: s.paidBy || auth.currentUser.email, memberCheckedAt: s.paidAt || serverTimestamp()
+        memberCheckedBy: s.paidBy || auth.currentUser.email, memberCheckedAt: s.paidAt || serverTimestamp(),
+        ...(s.paidDate ? { paidDate: s.paidDate } : {})
       }, { merge: true });
       n++;
     }
@@ -455,12 +461,65 @@ async function publishPublicKeys() {
 const BADGES = ["Elite", "Gold", "Platinum"]; // order shown to coaches
 // Membership confirmed through the Sign-ups tab (Paid or Verified), with plan and date.
 const isMember = (a) => a.memberStatus === "verified" || a.memberStatus === "paid";
+/* ---------- Date paid ----------
+   Stored as "YYYY-MM-DD" (paidDate) on the roster and the sign-up. Monthly plans charge on that day each month
+   for 12 months; yearly plans renew a year later. */
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const parseYmd = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
+const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+const fmtDate = (d, year = true) => d.toLocaleDateString("en-US", year ? { month: "short", day: "numeric", year: "numeric" } : { month: "short", day: "numeric" });
+function addMonths(d, n) { const day = d.getDate(); const r = new Date(d.getFullYear(), d.getMonth() + n, 1); r.setDate(Math.min(day, new Date(r.getFullYear(), r.getMonth() + 1, 0).getDate())); return r; }
+function nextCharge(d) { const today = new Date(); today.setHours(0, 0, 0, 0); for (let i = 0; i < 12; i++) { const c = addMonths(d, i); if (c >= today) return c; } return null; }
+function scheduleText(plan, v) {
+  const d = parseYmd(v);
+  if (!d) return "";
+  if (plan === "yearly") return `Renews ${fmtDate(addMonths(d, 12))}.`;
+  if (plan === "monthly") {
+    const last = addMonths(d, 11), nxt = nextCharge(d);
+    return `Charges on the ${ordinal(d.getDate())} of each month${d.getDate() > 28 ? " (or the last day of shorter months)" : ""}: 12 payments, the last one ${fmtDate(last)}.${nxt ? ` Next: ${fmtDate(nxt)}.` : " All 12 payments are done."}`;
+  }
+  return "";
+}
+let paidResolve = null;
+function askPaidDate({ title, summary = "", plan = "", initial = "", ok = "Save" }) {
+  $("#paid-title").textContent = title;
+  $("#paid-summary").textContent = summary;
+  $("#paid-summary").hidden = !summary;
+  const today = ymd(new Date());
+  $("#paid-date").value = initial || today;
+  $("#paid-date").max = today;
+  $("#paid-ok").textContent = ok;
+  const hint = () => { $("#paid-hint").textContent = scheduleText(plan, $("#paid-date").value) || (plan ? "" : "No plan on file (monthly or yearly), so there's no schedule to show."); };
+  $("#paid-date").oninput = hint;
+  hint();
+  $("#paid-dialog").showModal();
+  return new Promise((res) => { paidResolve = res; });
+}
+function closePaid(v) { $("#paid-dialog").close(); const r = paidResolve; paidResolve = null; if (r) r(v); }
+$("#paid-cancel").addEventListener("click", () => closePaid(null));
+$("#paid-dialog").addEventListener("cancel", () => closePaid(null));
+$("#paid-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const v = $("#paid-date").value;
+  if (!parseYmd(v)) { $("#paid-date").focus(); return; }
+  closePaid(v);
+});
+
 function memberCell(a) {
   if (!isMember(a)) return `<span class="muted-s">Not confirmed</span>`;
-  const when = a.memberCheckedAt && a.memberCheckedAt.toDate ? a.memberCheckedAt.toDate().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
   const plan = a.plan === "yearly" ? "Yearly" : a.plan === "monthly" ? "Monthly" : "";
   const by = a.memberCheckedBy ? " by " + a.memberCheckedBy.split("@")[0] : "";
-  return `<span class="member-ok" title="${esc((a.membership || "") + (by ? " · confirmed" + by : ""))}">✓ ${a.memberStatus === "verified" ? "Verified" : "Paid"}</span><div class="muted-s">${[plan, when].filter(Boolean).join(" · ")}</div>`;
+  const d = parseYmd(a.paidDate);
+  let line, btn;
+  if (d) {
+    const extra = a.plan === "monthly" ? `bills the ${ordinal(d.getDate())}` : a.plan === "yearly" ? `renews ${fmtDate(addMonths(d, 12))}` : "";
+    line = [plan, `paid ${fmtDate(d)}`, extra].filter(Boolean).join(" · ");
+    btn = `<button type="button" class="linkbtn" data-paydate="${esc(a.id)}" title="${esc(scheduleText(a.plan, a.paidDate))}">Change date</button>`;
+  } else {
+    line = [plan, "date paid not set"].filter(Boolean).join(" · ");
+    btn = `<button type="button" class="linkbtn linkbtn-warn" data-paydate="${esc(a.id)}">+ Add date paid</button>`;
+  }
+  return `<span class="member-ok" title="${esc((a.membership || "") + (by ? " · confirmed" + by : ""))}">✓ ${a.memberStatus === "verified" ? "Verified" : "Paid"}</span><div class="muted-s">${esc(line)}</div>${btn}`;
 }
 let rosterFilter = "all";
 function renderRoster() {
@@ -609,6 +668,14 @@ for (const [sel, key] of [["#team-name-mode", "nameMode"], ["#team-detail", "det
 }
 
 $("#roster-body").addEventListener("click", async (e) => {
+  const pd = e.target.closest("[data-paydate]");
+  if (pd) {
+    const a = roster.find((x) => x.id === pd.dataset.paydate);
+    if (!a) return;
+    const v = await askPaidDate({ title: `Date paid: ${a.firstName} ${a.lastName}`, summary: a.membership || "", plan: a.plan, initial: a.paidDate || "" });
+    if (v) await updateArchers([a.id], { paidDate: v }, `Saved: ${a.firstName} paid ${fmtDate(parseYmd(v))}.`);
+    return;
+  }
   const edit = e.target.dataset.edit, del = e.target.dataset.del;
   if (edit) openArcher(roster.find((a) => a.id === edit));
   if (del) {
