@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=34">
+<link rel="stylesheet" href="css/style.css?v=35">
 </head>
 <body>
 
@@ -141,6 +141,11 @@
         <label class="field" id="pr-x-f"><span>X count <small>(for 300s)</small></span><input name="x" inputmode="numeric" maxlength="3"></label>
         <label class="field"><span>Date shot</span><input name="date" type="date" required></label>
         <label class="field pr-full"><span>Where</span><input name="place" maxlength="120" placeholder="Tournament or club pin shoot" required></label>
+        <div class="field pr-full pr-card" id="pr-card-f"><span>Score card photo <small id="pr-card-need">(optional)</small></span>
+          <label class="pr-card-drop" id="pr-card-drop"><input type="file" id="pr-card" accept="image/*" hidden>
+            <span id="pr-card-empty">📷 <strong>Add a photo of the score card</strong><br><small>Take a picture or choose one. Make sure the archer's name, score and date can be read.</small></span>
+            <img id="pr-card-img" alt="Score card preview" hidden></label>
+          <button type="button" class="link-btn" id="pr-card-clear" hidden>Remove photo</button></div>
       </div>
       <div id="pr-preview" class="pr-preview" aria-live="polite"></div>
       <p id="pr-score-error" class="join-error" role="alert" hidden></p>
@@ -177,6 +182,6 @@
     </div>
   </div>
 </footer>
-<script type="module" src="js/awards.js?v=3"></script>
+<script type="module" src="js/awards.js?v=4"></script>
 </body>
 </html>
