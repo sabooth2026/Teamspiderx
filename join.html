@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=21">
+<link rel="stylesheet" href="css/style.css?v=22">
 </head>
 <body>
 
@@ -49,10 +49,28 @@
       <li>3 · Coach confirms &amp; welcomes you</li>
     </ol>
 
-    <div id="join-step1">
+    <div id="join-find">
+      <p class="eyebrow">Join or renew</p>
+      <h1 class="h2">Is your archer already on Team SPIDERx?</h1>
+      <p class="page-lede">Current families: look up your archer so we can match you to your membership. New to the team? <button type="button" class="link-btn" id="find-skip">Skip this and sign up as a new family →</button></p>
+      <form id="find-form" class="join-panel join-find-panel" novalidate>
+        <h2>Find my archer</h2>
+        <div class="join-grid">
+          <label class="jfield"><span>Archer's first name</span><input name="first" autocomplete="off" maxlength="60" required></label>
+          <label class="jfield"><span>Archer's last name</span><input name="last" autocomplete="off" maxlength="60" required></label>
+        </div>
+        <label class="jfield"><span>Your email or mobile phone (the one you gave the team)</span><input name="contact" autocomplete="email" maxlength="120" required></label>
+        <p id="find-error" class="join-error" role="alert" hidden></p>
+        <button class="btn btn-red btn-lg" type="submit" id="find-submit">Find my archer</button>
+        <p class="muted-s">We only check for a match. We never show other archers or anything from our team list.</p>
+      </form>
+      <div id="find-result" aria-live="polite"></div>
+    </div>
+
+    <div id="join-step1" hidden>
       <p class="eyebrow">Join the team</p>
-      <h1 class="h2">Sign up for Team SPIDERx</h1>
-      <p class="page-lede">Two steps: tell us about your archer here, then pay for the membership in Texas Archery's range system. We'll walk you through the payment on the next screen.</p>
+      <h1 class="h2" id="form-title">Sign up for Team SPIDERx</h1>
+      <p class="page-lede" id="form-lede">Two steps: tell us about your archer here, then pay for the membership in Texas Archery's range system. We'll walk you through the payment on the next screen.</p>
 
       <form id="join-form" class="join-form" novalidate>
         <section class="join-panel" aria-labelledby="jh-archers">
@@ -75,24 +93,32 @@
 
         <section class="join-panel" aria-labelledby="jh-plan">
           <h2 id="jh-plan">Membership</h2>
+          <p id="plan-existing-note" class="muted-s" hidden>Which plan are you paying for now? A coach will look for it in OrgMyRange.</p>
           <div class="join-plans" role="radiogroup" aria-labelledby="jh-plan">
             <label class="join-plan"><input type="radio" name="plan" value="monthly" checked><span><strong>Monthly</strong><span id="price-monthly" class="muted-s"></span></span></label>
             <label class="join-plan"><input type="radio" name="plan" value="yearly"><span><strong>Yearly</strong><span id="price-yearly" class="muted-s"></span></span></label>
           </div>
-          <div class="join-pick"><span class="muted-s">In OrgMyRange you'll choose</span><strong id="join-membership"></strong></div>
+          <div class="join-pick"><span class="muted-s" id="pick-label">In OrgMyRange you'll choose</span><strong id="join-membership"></strong></div>
+          <label class="jfield" id="account-field" hidden><span>Name on the OrgMyRange account <span class="muted-s">(optional, if it's not the parent name below)</span></span><input name="accountName" maxlength="80" autocomplete="off"></label>
           <p class="muted-s">Membership runs 12 months from your first payment. Includes pins and ribbons and range membership at Texas Archery (20 yard, 50 yard and 3D). Tournament entries and organization memberships are not included.</p>
         </section>
 
         <section class="join-panel">
           <p>Please read the <a href="docs/Team-SPIDERx-Registration-2026-2027.pdf" target="_blank" rel="noopener">2026–2027 registration packet (PDF)</a>: team policies, the waiver and release of liability, the photo release, and the code of conduct.</p>
           <label class="join-check"><input type="checkbox" name="waiver" required><span>I'm the parent or legal guardian of the archers above. I've read the registration packet and agree to the team policies, the waiver and release of liability, and the code of conduct.</span></label>
-          <label class="join-check"><input type="checkbox" name="photoOk"><span>OK to use photos of my archers to promote Team SPIDERx (photo release).</span></label>
+          <label class="join-check"><input type="checkbox" name="photoOk"><span>OK to post photos of my archers on the team website and social media (photo release). <span class="muted-s">If you leave this unchecked, we won't post pictures of your archers. Their names can still appear in tournament results.</span></span></label>
           <label class="join-check"><input type="checkbox" name="textOk" checked><span>OK to contact me by text about practices and tournaments.</span></label>
           <p id="join-error" class="join-error" role="alert" hidden></p>
           <button id="join-submit" class="btn btn-red btn-lg" type="submit">Continue to payment →</button>
           <p class="muted-s">We only use this to set up your archers with the team. It's private to coaches and never shown on the website.</p>
         </section>
       </form>
+    </div>
+
+    <div id="join-thanks" hidden>
+      <p class="eyebrow">All set</p>
+      <h1 class="h2" id="thanks-title" tabindex="-1">Thanks. You're all set for now</h1>
+      <p class="page-lede" id="thanks-lede"></p>
     </div>
 
     <div id="join-step2" hidden>
@@ -134,6 +160,6 @@
     </div>
   </div>
 </footer>
-<script type="module" src="js/join.js?v=1"></script>
+<script type="module" src="js/join.js?v=2"></script>
 </body>
 </html>
