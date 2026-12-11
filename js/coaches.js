@@ -212,6 +212,8 @@ async function markPaid(s) {
       const fields = {
         parent: `${s.parentFirst} ${s.parentLast}`, phone: s.phone, email: s.email,
         photoRelease: !!s.photoOk, signupId: s.id, updatedAt: serverTimestamp(),
+        membership: s.membership, plan: s.plan, memberStatus: s.kind === "existing" ? "verified" : "paid",
+        memberCheckedBy: auth.currentUser.email, memberCheckedAt: serverTimestamp(),
         notes: [match.notes, `${s.kind === "existing" ? "Verified" : "Renewed"} online ${when}: ${s.membership}.`].filter(Boolean).join(" ")
       };
       if (a.bow && !match.division) fields.division = bowToDivision(a.bow);
@@ -223,7 +225,9 @@ async function markPaid(s) {
       firstName: a.first, lastName: a.last, division: bowToDivision(a.bow || ""),
       parent: `${s.parentFirst} ${s.parentLast}`, phone: s.phone, email: s.email,
       notes: `${a.birthYear ? `Born ${a.birthYear}. ` : ""}Signed up online ${when}: ${s.membership}.`,
-      photoRelease: !!s.photoOk, publicShow: false, badge: "", signupId: s.id, updatedAt: serverTimestamp()
+      photoRelease: !!s.photoOk, publicShow: false, badge: "", signupId: s.id, updatedAt: serverTimestamp(),
+      membership: s.membership, plan: s.plan, memberStatus: s.kind === "existing" ? "verified" : "paid",
+      memberCheckedBy: auth.currentUser.email, memberCheckedAt: serverTimestamp(),
     };
     const base = rosterId(data);
     let id = base, n = 2;
@@ -381,20 +385,33 @@ async function publishPublicKeys() {
 }
 
 const BADGES = ["Elite", "Gold", "Platinum"]; // order shown to coaches
+// Membership confirmed through the Sign-ups tab (Paid or Verified), with plan and date.
+const isMember = (a) => a.memberStatus === "verified" || a.memberStatus === "paid";
+function memberCell(a) {
+  if (!isMember(a)) return `<span class="muted-s">Not confirmed</span>`;
+  const when = a.memberCheckedAt && a.memberCheckedAt.toDate ? a.memberCheckedAt.toDate().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
+  const plan = a.plan === "yearly" ? "Yearly" : a.plan === "monthly" ? "Monthly" : "";
+  const by = a.memberCheckedBy ? " by " + a.memberCheckedBy.split("@")[0] : "";
+  return `<span class="member-ok" title="${esc((a.membership || "") + (by ? " · confirmed" + by : ""))}">✓ ${a.memberStatus === "verified" ? "Verified" : "Paid"}</span><div class="muted-s">${[plan, when].filter(Boolean).join(" · ")}</div>`;
+}
 let rosterFilter = "all";
 function renderRoster() {
   const q = norm($("#roster-search").value);
-  const pass = (a) => rosterFilter === "all" || (rosterFilter === "shown" ? a.publicShow === true : rosterFilter === "hidden" ? a.publicShow !== true : a.badge === rosterFilter);
+  const pass = (a) => rosterFilter === "all" || (rosterFilter === "shown" ? a.publicShow === true : rosterFilter === "hidden" ? a.publicShow !== true
+    : rosterFilter === "member" ? isMember(a) : rosterFilter === "nomember" ? !isMember(a) : a.badge === rosterFilter);
   const rows = roster.filter((a) => pass(a) && (!q || norm([a.firstName, a.lastName, a.division, a.ageClass, a.group, a.club, a.badge].join(" ")).includes(q)));
   const shown = roster.filter((a) => a.publicShow === true).length;
   $("#team-pub-count").textContent = `${shown} of ${roster.length} archer${roster.length === 1 ? "" : "s"} shown`;
   const counts = { all: roster.length, shown, hidden: roster.length - shown };
   for (const b of BADGES) counts[b] = roster.filter((a) => a.badge === b).length;
+  counts.member = roster.filter(isMember).length;
+  counts.nomember = roster.length - counts.member;
   $$("#roster-filter [data-rf]").forEach((c) => { c.setAttribute("aria-pressed", c.dataset.rf === rosterFilter); c.dataset.n = counts[c.dataset.rf]; });
   $("#roster-count").textContent = `${roster.length} archer${roster.length === 1 ? "" : "s"}`;
   $("#roster-body").innerHTML = rows.length ? rows.map((a) => `
     <tr>
       <td><strong>${esc(a.firstName)} ${esc(a.lastName)}</strong>${a.photoRelease === false ? ` <span class="nophoto-tag">No photo release</span>` : ""}</td>
+      <td>${memberCell(a)}</td>
       <td><span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${a.publicShow === true}" data-show="${esc(a.id)}" aria-label="Show ${esc(a.firstName)} ${esc(a.lastName)} on the public team page"><span></span></button>${a.publicShow === true ? "Shown" : "Hidden"}</span></td>
       <td class="td-photo"><span class="photo-cell"><img class="roster-thumb" src="${esc(archerPhoto(a))}" alt=""><label class="link-btn photo-up">${a.photoUrl ? "Replace" : "Upload"}<input type="file" accept="image/*" data-photo-aid="${esc(a.id)}" hidden aria-label="Upload a photo of ${esc(a.firstName)} ${esc(a.lastName)}"></label></span></td>
       <td><select class="pr-select pr-${a.photoRelease === true ? "yes" : a.photoRelease === false ? "no" : "unknown"}" data-pr="${esc(a.id)}" aria-label="Photo release for ${esc(a.firstName)} ${esc(a.lastName)}"><option value="" ${a.photoRelease == null ? "selected" : ""}>Not on file</option><option value="yes" ${a.photoRelease === true ? "selected" : ""}>Photo OK</option><option value="no" ${a.photoRelease === false ? "selected" : ""}>No photo release</option></select></td>
@@ -403,7 +420,7 @@ function renderRoster() {
       <td>${esc(a.parent)}</td>
       <td>${a.phone ? `<a href="tel:${esc(a.phone)}">${esc(a.phone)}</a>` : ""}</td>
       <td class="row-actions"><button class="link-btn" data-edit="${esc(a.id)}">Edit</button><button class="link-btn danger" data-del="${esc(a.id)}">Remove</button></td>
-    </tr>`).join("") : `<tr><td colspan="10" class="empty">${roster.length ? "No archers match." : "No archers yet. Import a file or add one."}</td></tr>`;
+    </tr>`).join("") : `<tr><td colspan="11" class="empty">${roster.length ? "No archers match." : "No archers yet. Import a file or add one."}</td></tr>`;
 }
 $("#roster-search").addEventListener("input", renderRoster);
 
