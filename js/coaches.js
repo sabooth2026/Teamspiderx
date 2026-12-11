@@ -131,27 +131,122 @@ const HEADER_MAP = {
 };
 const rosterId = (a) => slug(`${a.firstName} ${a.lastName} ${a.division}`) || "archer-" + Date.now();
 
-async function loadRoster() {
+async function loadRoster(republish) {
+  if (!loadRoster.settingsDone) { loadRoster.settingsDone = true; await loadTeamSettings(); }
   const snap = await getDocs(collection(db, "roster"));
   roster = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => norm(a.lastName + a.firstName).localeCompare(norm(b.lastName + b.firstName)));
   renderRoster();
+  // After an edit or removal, refresh the public copy so a changed name or a removed archer doesn't linger.
+  if (republish) publishTeam().catch(() => flash("The public team page didn't update. Try again.", "err"));
 }
 
+const BADGES = ["Elite", "Platinum", "Gold"];
+let rosterFilter = "all";
 function renderRoster() {
   const q = norm($("#roster-search").value);
-  const rows = roster.filter((a) => !q || norm(Object.values(a).join(" ")).includes(q));
+  const pass = (a) => rosterFilter === "all" || (rosterFilter === "shown" ? a.publicShow === true : rosterFilter === "hidden" ? a.publicShow !== true : a.badge === rosterFilter);
+  const rows = roster.filter((a) => pass(a) && (!q || norm([a.firstName, a.lastName, a.division, a.ageClass, a.group, a.club, a.badge].join(" ")).includes(q)));
+  const shown = roster.filter((a) => a.publicShow === true).length;
+  $("#team-pub-count").textContent = `${shown} of ${roster.length} archer${roster.length === 1 ? "" : "s"} shown`;
+  const counts = { all: roster.length, shown, hidden: roster.length - shown };
+  for (const b of BADGES) counts[b] = roster.filter((a) => a.badge === b).length;
+  $$("#roster-filter [data-rf]").forEach((c) => { c.setAttribute("aria-pressed", c.dataset.rf === rosterFilter); c.dataset.n = counts[c.dataset.rf]; });
   $("#roster-count").textContent = `${roster.length} archer${roster.length === 1 ? "" : "s"}`;
   $("#roster-body").innerHTML = rows.length ? rows.map((a) => `
     <tr>
       <td><strong>${esc(a.firstName)} ${esc(a.lastName)}</strong></td>
+      <td><span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${a.publicShow === true}" data-show="${esc(a.id)}" aria-label="Show ${esc(a.firstName)} ${esc(a.lastName)} on the public team page"><span></span></button>${a.publicShow === true ? "Shown" : "Hidden"}</span></td>
+      <td><span class="badge-pick" role="radiogroup" aria-label="Badge for ${esc(a.firstName)} ${esc(a.lastName)}">${BADGES.map((b) => `<button type="button" role="radio" class="badge-btn badge-${b.toLowerCase()}" aria-checked="${a.badge === b}" data-badge="${b}" data-aid="${esc(a.id)}">${b}</button>`).join("")}</span></td>
       <td>${esc(a.division)}</td><td>${esc(a.ageClass)}</td><td>${esc(a.group)}</td>
       <td>${esc(a.usaNumber)}</td><td>${esc(a.parent)}</td>
       <td>${a.phone ? `<a href="tel:${esc(a.phone)}">${esc(a.phone)}</a>` : ""}</td>
       <td class="row-actions"><button class="link-btn" data-edit="${esc(a.id)}">Edit</button><button class="link-btn danger" data-del="${esc(a.id)}">Remove</button></td>
-    </tr>`).join("") : `<tr><td colspan="8" class="empty">${roster.length ? "No archers match your search." : "No archers yet. Import a file or add one."}</td></tr>`;
+    </tr>`).join("") : `<tr><td colspan="10" class="empty">${roster.length ? "No archers match." : "No archers yet. Import a file or add one."}</td></tr>`;
 }
 $("#roster-search").addEventListener("input", renderRoster);
+
+/* ---------- Public team page ----------
+   Coaches pick who appears (off by default) and give each archer at most one badge.
+   Only the names, division, age class and badge of archers switched on are copied to the public
+   "site/team" document; the rest of the roster never leaves the coach-only collection. */
+let teamSettings = { nameMode: "full", detail: "full" };
+async function loadTeamSettings() {
+  try {
+    const snap = await getDoc(doc(db, "site", "team"));
+    if (snap.exists()) teamSettings = { ...teamSettings, ...(snap.data().settings || {}) };
+  } catch (e) { /* first use */ }
+  $("#team-name-mode").value = teamSettings.nameMode;
+  $("#team-detail").value = teamSettings.detail;
+}
+function publicName(a) {
+  const first = String(a.firstName || "").trim(), last = String(a.lastName || "").trim();
+  return teamSettings.nameMode === "initial" ? `${first} ${last ? last[0].toUpperCase() + "." : ""}`.trim() : `${first} ${last}`.trim();
+}
+async function publishTeam() {
+  const archers = roster.filter((a) => a.publicShow === true).map((a) => {
+    const o = { name: publicName(a), badge: BADGES.includes(a.badge) ? a.badge : "", photoKey: "elite-" + slug(`${a.firstName} ${a.lastName}`) };
+    if (teamSettings.detail === "full") { o.division = a.division || ""; o.ageClass = a.ageClass || ""; }
+    return o;
+  }).sort((x, y) => x.name.localeCompare(y.name));
+  await setDoc(doc(db, "site", "team"), {
+    settings: teamSettings,
+    data: JSON.stringify({ v: 1, settings: teamSettings, archers, updated: new Date().toISOString() }),
+    updatedAt: serverTimestamp()
+  });
+}
+async function updateArchers(ids, fields, msg) {
+  const batch = writeBatch(db);
+  for (const id of ids) batch.set(doc(db, "roster", id), fields, { merge: true });
+  await batch.commit();
+  for (const a of roster) if (ids.includes(a.id)) Object.assign(a, fields);
+  renderRoster();
+  try { await publishTeam(); if (msg) flash(msg); }
+  catch (err) { flash("Saved, but the public team page didn't update: " + err.message, "err"); }
+}
+$("#roster-body").addEventListener("click", (e) => {
+  const sw = e.target.closest("[data-show]");
+  if (sw) {
+    const a = roster.find((x) => x.id === sw.dataset.show);
+    const on = a.publicShow !== true;
+    return updateArchers([a.id], { publicShow: on }, `${a.firstName} ${a.lastName} ${on ? "is now shown" : "is now hidden"} on the team page.`);
+  }
+  const bb = e.target.closest("[data-badge]");
+  if (bb) {
+    const a = roster.find((x) => x.id === bb.dataset.aid);
+    const badge = a.badge === bb.dataset.badge ? "" : bb.dataset.badge; // click the current badge again to clear it
+    return updateArchers([a.id], { badge }, badge ? `${a.firstName} ${a.lastName}: ${badge} badge.` : `${a.firstName} ${a.lastName}: badge removed.`);
+  }
+});
+$("#roster-body").addEventListener("keydown", (e) => {
+  const bb = e.target.closest("[data-badge]");
+  if (!bb || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+  const sibs = [...bb.parentElement.children], i = sibs.indexOf(bb);
+  sibs[(i + (e.key === "ArrowRight" ? 1 : sibs.length - 1)) % sibs.length].focus();
+  e.preventDefault();
+});
+$("#roster-filter").addEventListener("click", (e) => {
+  const c = e.target.closest("[data-rf]");
+  if (c) { rosterFilter = c.dataset.rf; renderRoster(); }
+});
+$("#team-show-all").addEventListener("click", () => {
+  const ids = roster.filter((a) => a.publicShow !== true).map((a) => a.id);
+  if (!ids.length) return flash("Everyone is already shown.");
+  if (!confirm(`Show all ${roster.length} archers on the public team page?`)) return;
+  updateArchers(ids, { publicShow: true }, `All ${roster.length} archers are now shown.`);
+});
+$("#team-hide-all").addEventListener("click", () => {
+  const ids = roster.filter((a) => a.publicShow === true).map((a) => a.id);
+  if (!ids.length) return flash("Nobody is shown right now.");
+  if (!confirm(`Hide all ${ids.length} archers from the public team page?`)) return;
+  updateArchers(ids, { publicShow: false }, "Everyone is now hidden from the team page.");
+});
+for (const [sel, key] of [["#team-name-mode", "nameMode"], ["#team-detail", "detail"]]) {
+  $(sel).addEventListener("change", async (e) => {
+    teamSettings[key] = e.target.value;
+    try { await publishTeam(); flash("Team page updated."); } catch (err) { flash(err.message, "err"); }
+  });
+}
 
 $("#roster-body").addEventListener("click", async (e) => {
   const edit = e.target.dataset.edit, del = e.target.dataset.del;
@@ -161,7 +256,7 @@ $("#roster-body").addEventListener("click", async (e) => {
     if (!confirm(`Remove ${a.firstName} ${a.lastName} from the roster?`)) return;
     await deleteDoc(doc(db, "roster", del));
     flash(`${a.firstName} ${a.lastName} removed.`);
-    loadRoster();
+    loadRoster(true);
   }
 });
 
@@ -184,7 +279,7 @@ $("#archer-form").addEventListener("submit", async (e) => {
   await setDoc(doc(db, "roster", id), { ...data, updatedAt: serverTimestamp() }, { merge: true });
   $("#archer-dialog").close();
   flash(`${data.firstName} ${data.lastName} saved.`);
-  loadRoster();
+  loadRoster(true);
 });
 
 // Import CSV / Excel
