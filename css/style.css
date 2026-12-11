@@ -844,3 +844,9 @@ tr.ev-past td{opacity:.55}
   .ph-examples, .ph-panel, .psub { grid-template-columns: 1fr; }
   .ph-donts { grid-template-columns: repeat(2, 1fr); }
 }
+.ph-required { border: 2px solid #F5B942; background: #2A1F06; color: #F5E3B8; padding: 12px 16px; margin: 16px 0 0; max-width: 760px; }
+.ph-required strong { color: #F5B942; }
+.ph-required-sm { margin: 0 0 12px; font-size: 14px; padding: 10px 12px; }
+.ph-rule-req strong { color: #F5B942; }
+.ph-donts { grid-template-columns: repeat(6, 1fr); }
+@media (max-width: 900px) { .ph-donts { grid-template-columns: repeat(2, 1fr); } }
