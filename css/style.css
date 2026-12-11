@@ -456,3 +456,9 @@ h1, h2, h3 { font-family: var(--display); text-transform: uppercase; margin: 0; 
 .badge-btn[aria-checked="true"].badge-platinum { background: #D4D4D8; border: 1px solid #D4D4D8; color: #0A0A0A; }
 .badge-btn[aria-checked="true"].badge-gold { background: #F5C542; border: 1px solid #F5C542; color: #0A0A0A; }
 @media (max-width: 720px) { .tstats { gap: 20px; } .tstat span { font-size: 36px; } .team-fields input { width: 100%; } }
+.tcard-logo { display: flex; align-items: center; justify-content: center; background: linear-gradient(160deg, #1F1F1F, #0F0F0F); }
+.tcard-logo img { width: 52%; height: auto; opacity: .5; }
+.photo-cell { display: inline-flex; align-items: center; gap: 10px; }
+.roster-thumb { width: 40px; height: 40px; object-fit: cover; background: #1F1F1F; display: block; }
+.photo-up { cursor: pointer; }
+.photo-up:focus-within { outline: 2px solid var(--red); outline-offset: 2px; }
