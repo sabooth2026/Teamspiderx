@@ -202,12 +202,13 @@ async function markPaid(s) {
   const add = plan.filter((x) => !x.match).map((x) => `${x.a.first} ${x.a.last}`);
   const verb = s.kind === "existing" ? "Have you found" : "Have you seen";
   const what = [upd.length ? `Update on the roster: ${upd.join(", ")}` : "", add.length ? `Add to the roster: ${add.join(", ")}` : ""].filter(Boolean).join("\n");
-  const paidDate = await askPaidDate({
+  const dates = await askPaidDate({
     title: s.kind === "existing" ? "Verify payment" : "Confirm payment",
     summary: `${verb} "${s.membership}" paid in OrgMyRange for ${s.parentFirst} ${s.parentLast}?\n\n${what}\nPhoto release: ${s.photoOk ? "yes" : "NO (their pictures won't be posted)"}`,
     plan: s.plan, ok: s.kind === "existing" ? "Verified" : "Paid · add to roster"
   });
-  if (!paidDate) return;
+  if (!dates) return;
+  const { paidDate, expiresDate } = dates;
   const used = new Set(roster.map((r) => r.id));
   const batch = writeBatch(db);
   const ids = [];
@@ -217,7 +218,7 @@ async function markPaid(s) {
       const fields = {
         parent: `${s.parentFirst} ${s.parentLast}`, phone: s.phone, email: s.email,
         photoRelease: !!s.photoOk, signupId: s.id, updatedAt: serverTimestamp(),
-        membership: s.membership, plan: s.plan, memberStatus: s.kind === "existing" ? "verified" : "paid", paidDate,
+        membership: s.membership, plan: s.plan, memberStatus: s.kind === "existing" ? "verified" : "paid", paidDate, expiresDate,
         memberCheckedBy: auth.currentUser.email, memberCheckedAt: serverTimestamp(),
         notes: [match.notes, `${s.kind === "existing" ? "Verified" : "Renewed"} online ${when}: ${s.membership}.`].filter(Boolean).join(" ")
       };
@@ -231,7 +232,7 @@ async function markPaid(s) {
       parent: `${s.parentFirst} ${s.parentLast}`, phone: s.phone, email: s.email,
       notes: `${a.birthYear ? `Born ${a.birthYear}. ` : ""}Signed up online ${when}: ${s.membership}.`,
       photoRelease: !!s.photoOk, publicShow: false, badge: "", signupId: s.id, updatedAt: serverTimestamp(),
-      membership: s.membership, plan: s.plan, memberStatus: s.kind === "existing" ? "verified" : "paid", paidDate,
+      membership: s.membership, plan: s.plan, memberStatus: s.kind === "existing" ? "verified" : "paid", paidDate, expiresDate,
       memberCheckedBy: auth.currentUser.email, memberCheckedAt: serverTimestamp(),
     };
     const base = rosterId(data);
@@ -241,7 +242,7 @@ async function markPaid(s) {
     ids.push(id);
     batch.set(doc(db, "roster", id), data);
   }
-  batch.set(doc(db, "signups", s.id), { status: "paid", paidBy: auth.currentUser.email, paidAt: serverTimestamp(), paidDate, rosterIds: ids }, { merge: true });
+  batch.set(doc(db, "signups", s.id), { status: "paid", paidBy: auth.currentUser.email, paidAt: serverTimestamp(), paidDate, expiresDate, rosterIds: ids }, { merge: true });
   await batch.commit();
   flash(`Done: ${[...upd, ...add].join(", ")} ${s.kind === "existing" ? "verified" : "on the roster"}. Next: send the WhatsApp invite.`);
   await loadRoster(true); // refreshes the public team page, member fingerprints and photo release list
@@ -460,7 +461,7 @@ async function backfillMembership() {
       batch.set(doc(db, "roster", id), {
         membership: s.membership || "", plan: s.plan || "", memberStatus: s.kind === "existing" ? "verified" : "paid",
         memberCheckedBy: s.paidBy || auth.currentUser.email, memberCheckedAt: s.paidAt || serverTimestamp(),
-        ...(s.paidDate ? { paidDate: s.paidDate } : {})
+        ...(s.paidDate ? { paidDate: s.paidDate } : {}), ...(s.expiresDate ? { expiresDate: s.expiresDate } : {})
       }, { merge: true });
       n++;
     }
@@ -529,16 +530,38 @@ function scheduleText(plan, v) {
   return "";
 }
 let paidResolve = null;
-function askPaidDate({ title, summary = "", plan = "", initial = "", ok = "Save" }) {
+// Membership end: a year from the date paid unless a coach sets another date.
+const defaultExpiry = (paid) => { const d = parseYmd(paid); return d ? ymd(addMonths(d, 12)) : ""; };
+const expiryOf = (a) => a.expiresDate || defaultExpiry(a.paidDate);
+const EXPIRING_DAYS = 30;
+function expiryState(v) {
+  const d = parseYmd(v);
+  if (!d) return "";
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const days = Math.round((d - today) / 864e5);
+  return days < 0 ? "expired" : days <= EXPIRING_DAYS ? "soon" : "ok";
+}
+// Resolves to { paidDate, expiresDate } or null when cancelled.
+function askPaidDate({ title, summary = "", plan = "", initial = "", expires = "", ok = "Save" }) {
   $("#paid-title").textContent = title;
   $("#paid-summary").textContent = summary;
   $("#paid-summary").hidden = !summary;
   const today = ymd(new Date());
   $("#paid-date").value = initial || today;
   $("#paid-date").max = today;
+  // The end date follows the paid date until the coach changes it by hand.
+  let custom = !!expires && expires !== defaultExpiry(initial || today);
+  $("#paid-expires").value = expires || defaultExpiry($("#paid-date").value);
   $("#paid-ok").textContent = ok;
-  const hint = () => { $("#paid-hint").textContent = scheduleText(plan, $("#paid-date").value) || (plan ? "" : "No plan on file (monthly or yearly), so there's no schedule to show."); };
-  $("#paid-date").oninput = hint;
+  const hint = () => {
+    $("#paid-hint").textContent = scheduleText(plan, $("#paid-date").value) || (plan ? "" : "No plan on file (monthly or yearly), so there's no schedule to show.");
+    const st = expiryState($("#paid-expires").value);
+    $("#paid-exp-hint").textContent = custom ? "Custom end date." + (st === "expired" ? " This date has already passed." : "") : "A year from the date paid. Change it if their membership ends on a different day.";
+    $("#paid-exp-reset").hidden = !custom;
+  };
+  $("#paid-date").oninput = () => { if (!custom) $("#paid-expires").value = defaultExpiry($("#paid-date").value); hint(); };
+  $("#paid-expires").oninput = () => { custom = $("#paid-expires").value !== defaultExpiry($("#paid-date").value); hint(); };
+  $("#paid-exp-reset").onclick = () => { custom = false; $("#paid-expires").value = defaultExpiry($("#paid-date").value); hint(); };
   hint();
   $("#paid-dialog").showModal();
   return new Promise((res) => { paidResolve = res; });
@@ -548,9 +571,10 @@ $("#paid-cancel").addEventListener("click", () => closePaid(null));
 $("#paid-dialog").addEventListener("cancel", () => closePaid(null));
 $("#paid-form").addEventListener("submit", (e) => {
   e.preventDefault();
-  const v = $("#paid-date").value;
+  const v = $("#paid-date").value, x = $("#paid-expires").value;
   if (!parseYmd(v)) { $("#paid-date").focus(); return; }
-  closePaid(v);
+  if (!parseYmd(x) || x <= v) { $("#paid-exp-hint").textContent = "The end date has to be after the date paid."; $("#paid-expires").focus(); return; }
+  closePaid({ paidDate: v, expiresDate: x });
 });
 
 function memberCell(a) {
@@ -558,22 +582,26 @@ function memberCell(a) {
   const plan = a.plan === "yearly" ? "Yearly" : a.plan === "monthly" ? "Monthly" : "";
   const by = a.memberCheckedBy ? " by " + a.memberCheckedBy.split("@")[0] : "";
   const d = parseYmd(a.paidDate);
-  let line, btn;
+  const exp = expiryOf(a), st = expiryState(exp);
+  let line, btn, expLine = "";
   if (d) {
-    const extra = a.plan === "monthly" ? `bills the ${ordinal(d.getDate())}` : a.plan === "yearly" ? `renews ${fmtDate(addMonths(d, 12))}` : "";
+    const extra = a.plan === "monthly" ? `bills the ${ordinal(d.getDate())}` : "";
     line = [plan, `paid ${fmtDate(d)}`, extra].filter(Boolean).join(" · ");
-    btn = `<button type="button" class="linkbtn" data-paydate="${esc(a.id)}" title="${esc(scheduleText(a.plan, a.paidDate))}">Change date</button>`;
+    btn = `<button type="button" class="linkbtn" data-paydate="${esc(a.id)}" title="${esc(scheduleText(a.plan, a.paidDate))}">Change dates</button>`;
   } else {
     line = [plan, "date paid not set"].filter(Boolean).join(" · ");
-    btn = `<button type="button" class="linkbtn linkbtn-warn" data-paydate="${esc(a.id)}">+ Add date paid</button>`;
+    btn = `<button type="button" class="linkbtn linkbtn-warn" data-paydate="${esc(a.id)}">+ Add dates</button>`;
   }
-  return `<span class="member-ok" title="${esc((a.membership || "") + (by ? " · confirmed" + by : ""))}">✓ ${a.memberStatus === "verified" ? "Verified" : "Paid"}</span><div class="muted-s">${esc(line)}</div>${btn}`;
+  if (exp) expLine = `<div class="exp exp-${st}">${st === "expired" ? "Expired" : "Expires"} ${fmtDate(parseYmd(exp))}${st === "soon" ? " · soon" : ""}</div>`;
+  const head = st === "expired" ? `<span class="member-exp">⚠ Expired</span>` : `<span class="member-ok" title="${esc((a.membership || "") + (by ? " · confirmed" + by : ""))}">✓ ${a.memberStatus === "verified" ? "Verified" : "Paid"}</span>`;
+  return `${head}<div class="muted-s">${esc(line)}</div>${expLine}${btn}`;
 }
 let rosterFilter = "all";
 function renderRoster() {
   const q = norm($("#roster-search").value);
   const pass = (a) => rosterFilter === "all" || (rosterFilter === "shown" ? a.publicShow === true : rosterFilter === "hidden" ? a.publicShow !== true
-    : rosterFilter === "member" ? isMember(a) : rosterFilter === "nomember" ? !isMember(a) : a.badge === rosterFilter);
+    : rosterFilter === "member" ? isMember(a) : rosterFilter === "nomember" ? !isMember(a)
+    : rosterFilter === "expiring" ? isMember(a) && ["soon", "expired"].includes(expiryState(expiryOf(a))) : a.badge === rosterFilter);
   const rows = roster.filter((a) => pass(a) && (!q || norm([a.firstName, a.lastName, a.division, a.ageClass, a.group, a.club, a.badge].join(" ")).includes(q)));
   const shown = roster.filter((a) => a.publicShow === true).length;
   $("#team-pub-count").textContent = `${shown} of ${roster.length} archer${roster.length === 1 ? "" : "s"} shown`;
@@ -581,6 +609,7 @@ function renderRoster() {
   for (const b of BADGES) counts[b] = roster.filter((a) => a.badge === b).length;
   counts.member = roster.filter(isMember).length;
   counts.nomember = roster.length - counts.member;
+  counts.expiring = roster.filter((a) => isMember(a) && ["soon", "expired"].includes(expiryState(expiryOf(a)))).length;
   $$("#roster-filter [data-rf]").forEach((c) => { c.setAttribute("aria-pressed", c.dataset.rf === rosterFilter); c.dataset.n = counts[c.dataset.rf]; });
   $("#roster-count").textContent = `${roster.length} archer${roster.length === 1 ? "" : "s"}`;
   $("#roster-body").innerHTML = rows.length ? rows.map((a) => `
@@ -720,8 +749,8 @@ $("#roster-body").addEventListener("click", async (e) => {
   if (pd) {
     const a = roster.find((x) => x.id === pd.dataset.paydate);
     if (!a) return;
-    const v = await askPaidDate({ title: `Date paid: ${a.firstName} ${a.lastName}`, summary: a.membership || "", plan: a.plan, initial: a.paidDate || "" });
-    if (v) await updateArchers([a.id], { paidDate: v }, `Saved: ${a.firstName} paid ${fmtDate(parseYmd(v))}.`);
+    const v = await askPaidDate({ title: `Membership dates: ${a.firstName} ${a.lastName}`, summary: a.membership || "", plan: a.plan, initial: a.paidDate || "", expires: a.expiresDate || "" });
+    if (v) await updateArchers([a.id], v, `Saved: ${a.firstName} paid ${fmtDate(parseYmd(v.paidDate))}, membership ends ${fmtDate(parseYmd(v.expiresDate))}.`);
     return;
   }
   const edit = e.target.dataset.edit, del = e.target.dataset.del;
