@@ -359,3 +359,7 @@ h1, h2, h3 { font-family: var(--display); text-transform: uppercase; margin: 0; 
 .latest-top { flex-basis: 400px; }
 .rtable-final th, .rtable-final td { padding: 14px 14px; }
 .rtable-final thead th, .rtable-final tbody th, .rtable-final td:nth-child(3), .rtable-final .num { white-space: nowrap; }
+/* Coaches: Eyes on Score search tags */
+.tag-src { display: inline-block; margin-left: 6px; padding: 1px 8px; border: 1px solid #525252; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-soft); }
+.tag-live-now { border-color: var(--red-bg); background: var(--red-bg); color: var(--white); }
+.tag-archive { color: var(--text-muted); }
