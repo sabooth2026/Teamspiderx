@@ -1,6 +1,6 @@
 // Team SPIDERx: public results, on the homepage (#latest-root) and the Results page (#results-page-root).
 // Reads the public copies coaches publish from the Coaches page, and refreshes live tournaments every 15 seconds.
-import { computeResults, publicRows } from "./results-core.js?v=2";
+import { computeResults, publicRows } from "./results-core.js?v=3";
 
 const LIST_URL = "https://firestore.googleapis.com/v1/projects/teamspiderx-e6648/databases/(default)/documents/results?pageSize=300";
 const LIVE_EVERY = 15000;
@@ -72,20 +72,20 @@ function topCards(p) {
   const rows = sortedRows(mainSection(p).rows).filter((r) => r.rank).slice(0, 3);
   return rows.map((r) => `
     <article class="top-card">
-      <div class="top-place"><span class="top-num">${r.rank}<span>${ordinal(r.rank).slice(-2)}</span></span><span class="top-of">of ${r.of}</span></div>
+      <div class="top-place"><span class="top-num">${r.rank}<span>${ordinal(r.rank).slice(-2)}</span></span><span class="top-of">${r.finish ? esc(r.finish.split(" · ")[0].replace(/^T-.*/, "Tied")) : `of ${r.of}`}</span></div>
       <div class="top-who"><div class="top-name">${esc(r.name)}</div><div class="top-cat">${esc(r.cat)}</div></div>
       <div class="top-score"><div>${r.total}</div><span>Score</span></div>
     </article>`).join("");
 }
-function table(rows, limit) {
+function table(rows, limit, bracket) {
   const all = sortedRows(rows);
   const shown = limit ? all.slice(0, limit) : all;
   const body = shown.map((r) => `
         <tr><th scope="row">${esc(r.name)}</th><td>${esc(r.cat)}</td>
-        <td class="num">${r.rank ? `${r.rank} / ${r.of}` : "—"}</td><td class="num strong">${r.arrows ? r.total : "—"}</td></tr>`).join("");
+        <td class="num">${r.finish ? `<span class="finish${r.rank <= 3 && !/^In /.test(r.finish) ? " medal-" + r.rank : ""}">${esc(r.finish)}</span>` : r.rank ? `${r.rank} / ${r.of}` : "—"}</td><td class="num strong">${r.arrows ? r.total : "—"}</td></tr>`).join("");
   return `
     <div class="rtable-wrap"><table class="rtable">
-      <thead><tr><th scope="col">Archer</th><th scope="col">Division</th><th scope="col" class="num">Place</th><th scope="col" class="num">Score</th></tr></thead>
+      <thead><tr><th scope="col">Archer</th><th scope="col">Division</th><th scope="col" class="num">${bracket ? "Finish" : "Place"}</th><th scope="col" class="num">${bracket ? "Qual. score" : "Score"}</th></tr></thead>
       <tbody>${body}</tbody>
     </table></div>
     ${limit && all.length > limit ? `<button class="btn btn-outline show-all" type="button" data-show-all>Show all ${all.length} archers</button>` : ""}`;
@@ -110,7 +110,7 @@ function startLive(p, redraw) {
       const { sections } = await computeResults(p.source, p.extId, (f, l, key) => keys.has(key));
       const withRows = sections.filter((s) => s.rows.length);
       if (!withRows.length) return;
-      p.sections = withRows.map((s) => ({ name: s.name, innerLabel: s.innerLabel, rows: publicRows(s.rows) }));
+      p.sections = withRows.map((s) => ({ name: s.name, innerLabel: s.innerLabel, bracket: !!s.bracket, rows: publicRows(s.rows) }));
       redraw();
     } catch { /* keep showing the last scores we had */ }
   }, LIVE_EVERY);
@@ -139,7 +139,7 @@ async function homepage(root) {
       <div class="latest-body">
         <div class="latest-top"><p class="latest-label">Top finishes</p>${topCards(p)}</div>
         <div class="latest-table"><p class="latest-label">Every SPIDERx archer</p>
-          ${table(sec.rows, expanded ? 0 : TABLE_LIMIT)}
+          ${table(sec.rows, expanded ? 0 : TABLE_LIMIT, sec.bracket)}
           <p class="muted-s">${esc(sec.name)}. Source: ${SOURCE[p.source] || ""}.</p>
         </div>
       </div>
@@ -173,7 +173,7 @@ async function resultsPage(root) {
       <div class="latest-tags"><p class="eyebrow">${SOURCE[p.source] || "Results"}</p>${pill(p)}</div>
       <h1 class="h2">${esc(p.name)}</h1>
       <p class="latest-meta">${metaLine(p)}${p.state === "live" ? " · Scores update every 15 seconds" : ""}</p>
-      ${p.sections.map((s) => `<h2 class="results-section-name">${esc(s.name)}</h2>${table(s.rows, 0)}`).join("")}`;
+      ${p.sections.map((s) => `<h2 class="results-section-name">${esc(s.name)}</h2>${table(s.rows, 0, s.bracket)}`).join("")}`;
   };
   document.title = `${p.name} | Team SPIDERx results`;
   draw();

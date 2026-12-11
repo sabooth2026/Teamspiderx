@@ -37,6 +37,56 @@ export function scoreString(str) {
   return { total, inner, tens, arrows: n };
 }
 
+export function ordinal(n) {
+  const s = ["th", "st", "nd", "rd"], v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
+// Between Ends elimination brackets. Each bracket ("mgs" group) is a list of match slots laid out
+// from the final outward: slots 0-1 = gold final, 2-3 = bronze match, 4-7 = semifinals, 8-15 = quarterfinals,
+// 16-31, 32-63 and 64-127 = earlier rounds. Slots 2i and 2i+1 meet; sts = 1 marks the winner, fsc the set/match score.
+const ROUND = { 2: "Semifinal", 3: "Quarterfinal", 4: "1/8 round", 5: "1/16 round", 6: "1/32 round", 7: "1/64 round" };
+function bracketRows(evId, e, isOurs) {
+  const rows = [];
+  for (const g of e.mgs || []) {
+    const slots = g.mrs || [];
+    if (slots.length < 4) continue;
+    const at = (i) => slots[i] || {};
+    const firstRound = 2 ** Math.floor(Math.log2(slots.length / 2));
+    const entrants = new Set();
+    for (let i = firstRound; i < slots.length; i++) if (at(i).aid) entrants.add(at(i).aid);
+    const qual = new Map((g.qrnk || []).map((x) => [String(x.name || "").toLowerCase(), x]));
+    const best = new Map(); // archer -> furthest slot reached (lowest index)
+    slots.forEach((m, i) => { if (m.aid && (!best.has(m.aid) || i < best.get(m.aid))) best.set(m.aid, i); });
+    for (const [aid, i] of best) {
+      const m = at(i), opp = at(i ^ 1);
+      const key = `${evId}:${aid}`;
+      if (!isOurs(m.fnm, m.lnm, key)) continue;
+      let place, finish;
+      if (i < 2) {
+        if (m.sts === 1) { place = 1; finish = "Gold"; }
+        else if (opp.sts === 1) { place = 2; finish = "Silver"; }
+        else { place = 1; finish = "In gold final"; }
+      } else if (i < 4) {
+        if (m.sts === 1) { place = 3; finish = "Bronze"; }
+        else if (opp.sts === 1) { place = 4; finish = "4th"; }
+        else { place = 3; finish = "In bronze match"; }
+      } else {
+        const k = Math.floor(Math.log2(i));
+        place = 2 ** (k - 1) + 1;
+        const lost = opp.sts === 1 && m.sts !== 1;
+        finish = lost ? `T-${ordinal(place)} · ${ROUND[k] || "Eliminations"}` : `Advancing · ${ROUND[k] || "Eliminations"}`;
+      }
+      const q = qual.get(`${m.fnm} ${m.lnm}`.toLowerCase());
+      rows.push({
+        name: `${m.fnm} ${m.lnm}`, cat: g.nm, target: m.tgt || "", rank: place, of: entrants.size, finish,
+        total: q ? q.qscr : 0, inner: q ? q.qtb1 || 0 : 0, tens: 0, arrows: q ? 1 : 0, key
+      });
+    }
+  }
+  return rows;
+}
+
 // Between Ends: one section per event. Each row's key is "<eventId>:<archerId>".
 export async function computeBe(extId, isOurs) {
   const tour = await fetch(`${BE_API}/tournaments/${extId}`).then((r) => r.json());
@@ -46,8 +96,14 @@ export async function computeBe(extId, isOurs) {
       fetch(`${BE_API}/events/${ev.id}`).then((r) => r.json()),
       fetch(`${BE_API}/events/${ev.id}/scores`).then((r) => r.json()).catch(() => ({}))
     ]);
-    // Head-to-head match rounds (eliminations) and team events don't carry per-archer arrow scores.
-    if (e.etp === "MatchEvent" || !(e.cgs || []).length) continue;
+    // Head-to-head elimination brackets: final placings (gold, silver, bronze, round reached).
+    if (e.etp === "MatchEvent") {
+      const rows = bracketRows(ev.id, e, isOurs);
+      sections.push({ name: "Final placings (elimination brackets)", rows, innerLabel: "Xs", bracket: true });
+      continue;
+    }
+    // Team events and anything else without per-archer arrow scores.
+    if (!(e.cgs || []).length) continue;
     const scores = (sc && sc.ars) || {};
     const all = Object.values(scores).join("");
     const innerLabel = all.includes("a") && !all.includes("X") ? "11s" : "Xs";
@@ -97,5 +153,5 @@ export function computeResults(source, extId, isOurs) {
 
 // What the public sees: names, categories, places and scores only (no targets, no roster details).
 export function publicRows(rows) {
-  return rows.map((r) => ({ name: r.name, cat: r.cat, total: r.total, inner: r.inner, tens: r.tens, arrows: r.arrows, rank: r.rank, of: r.of }));
+  return rows.map((r) => ({ name: r.name, cat: r.cat, total: r.total, inner: r.inner, tens: r.tens, arrows: r.arrows, rank: r.rank, of: r.of, ...(r.finish ? { finish: r.finish } : {}) }));
 }

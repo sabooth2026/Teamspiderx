@@ -9,7 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
-import { BE_API, eosGet, computeResults, publicRows, nameKey } from "./results-core.js?v=2";
+import { BE_API, eosGet, computeResults, publicRows, nameKey } from "./results-core.js?v=3";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -375,8 +375,8 @@ function renderSections(sections) {
           <thead><tr><th>Archer</th><th>Category</th><th>Rank</th><th>Score</th><th>${s.innerLabel}</th><th>10s</th><th>Arrows</th><th>Target</th></tr></thead>
           <tbody>${s.rows.sort((a, b) => (a.rank || 999) - (b.rank || 999)).map((r) => `
             <tr><td><strong>${esc(r.name)}</strong></td><td>${esc(r.cat)}</td>
-            <td>${r.rank ? `<span class="rank${r.rank <= 3 ? " rank-" + r.rank : ""}">${r.rank}</span> <span class="muted-s">of ${r.of}</span>` : "—"}</td>
-            <td><strong>${r.arrows ? r.total : "—"}</strong></td><td>${r.inner}</td><td>${r.tens}</td><td>${r.arrows}</td><td>${esc(r.target)}</td></tr>`).join("")}
+            <td>${r.finish ? `<strong>${esc(r.finish)}</strong> <span class="muted-s">of ${r.of}</span>` : r.rank ? `<span class="rank${r.rank <= 3 ? " rank-" + r.rank : ""}">${r.rank}</span> <span class="muted-s">of ${r.of}</span>` : "—"}</td>
+            <td><strong>${r.arrows ? r.total : "—"}</strong></td><td>${r.inner}</td><td>${r.finish ? "—" : r.tens}</td><td>${r.finish ? "—" : r.arrows}</td><td>${esc(r.target)}</td></tr>`).join("")}
           </tbody></table></div>`).join("");
     $("#results-updated").textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
 }
@@ -402,7 +402,7 @@ async function publishResults(t, sections) {
     v: 1, id: t.id, source: t.source, extId: t.extId, name: t.name, location: t.location || "",
     startDate: t.startDate || "", endDate: t.endDate || "",
     onHome: prev ? prev.onHome !== false : true, status: (prev && prev.status) || "auto",
-    sections: withRows.map((s) => ({ name: s.name, innerLabel: s.innerLabel, rows: publicRows(s.rows) })),
+    sections: withRows.map((s) => ({ name: s.name, innerLabel: s.innerLabel, bracket: !!s.bracket, rows: publicRows(s.rows) })),
     keys: [...new Set(withRows.flatMap((s) => s.rows.map((r) => r.key)))],
     updated: new Date().toISOString()
   };
