@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coaches | Team SPIDERx</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Team SPIDERx coaches area.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=5">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="logo" href="index.html"><span class="logo-text">Team SPIDER<span>x</span></span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="index.html#team-usa">Team USA</a>
+      <a href="elite.html">Elite Team</a>
+      <a href="index.html#programs">Youth Program</a>
+      <a href="index.html#events">Events</a>
+      <a href="archemon.html">Archémon Cards</a>
+      <a href="index.html#about">About</a>
+      <a href="coaches.html" class="nav-coaches">Coaches</a>
+    </nav>
+    <a class="btn btn-red" href="index.html#join">Join the team</a>
+  </div>
+</header>
+
+<main>
+  <div id="flash" class="flash" role="status" hidden></div>
+
+  <!-- Sign in / create account -->
+  <section id="login-view" class="view wrap coach-auth">
+    <form id="login-form" class="auth-card" data-mode="signin">
+      <p class="eyebrow">Coaches</p>
+      <h1 id="login-title" class="auth-title">Coach sign in</h1>
+      <label class="field"><span>Email</span><input id="login-email" type="email" autocomplete="email" required></label>
+      <label class="field"><span>Password</span><input id="login-password" type="password" autocomplete="current-password" minlength="6" required></label>
+      <button id="login-submit" class="btn btn-red" type="submit">Sign in</button>
+      <div class="auth-links">
+        <button type="button" id="toggle-mode" class="link-btn">First time? Create your coach account</button>
+        <button type="button" id="forgot" class="link-btn">Forgot password</button>
+      </div>
+      <p class="muted-s">Coach accounts must be added by the head admin first.</p>
+    </form>
+  </section>
+
+  <section id="verify-view" class="view wrap coach-auth" hidden>
+    <div class="auth-card">
+      <h1 class="auth-title">Check your email</h1>
+      <p>We sent a verification link to <strong id="verify-email"></strong>. Click it, then come back and sign in.</p>
+      <div class="auth-links"><button type="button" id="resend" class="link-btn">Resend email</button><button type="button" class="link-btn" onclick="location.reload()">I've verified, continue</button></div>
+    </div>
+  </section>
+
+  <section id="denied-view" class="view wrap coach-auth" hidden>
+    <div class="auth-card">
+      <h1 class="auth-title">Not on the coach list</h1>
+      <p><strong id="denied-email"></strong> hasn't been added as a coach yet. Ask the head admin to add this email.</p>
+      <button type="button" id="denied-signout" class="btn btn-outline">Sign out</button>
+    </div>
+  </section>
+
+  <!-- Coaches dashboard -->
+  <section id="app-view" class="view wrap coach-app" hidden>
+    <div class="coach-head">
+      <div><p class="eyebrow">Coaches</p><h1 class="h2">Team dashboard</h1></div>
+      <div class="coach-user"><span id="who" class="muted-s"></span><button id="signout" class="btn btn-outline">Sign out</button></div>
+    </div>
+
+    <div class="ctabs" role="tablist">
+      <button class="ctab" role="tab" data-tab="roster">Roster</button>
+      <button class="ctab" role="tab" data-tab="tournaments">Tournaments</button>
+      <button class="ctab" role="tab" data-tab="photos">Photos</button>
+      <button class="ctab admin-only" role="tab" data-tab="coaches" hidden>Manage coaches</button>
+    </div>
+
+    <!-- Roster -->
+    <div id="panel-roster" class="cpanel">
+      <div class="toolbar">
+        <input id="roster-search" type="search" placeholder="Search name, division, club…" aria-label="Search roster">
+        <span id="roster-count" class="muted-s"></span>
+        <span class="toolbar-spacer"></span>
+        <label class="btn btn-outline">Import Excel / CSV<input id="import-file" type="file" accept=".xlsx,.xls,.csv" hidden></label>
+        <button id="export-roster" class="btn btn-outline" type="button">Export</button>
+        <button id="add-archer" class="btn btn-red" type="button">+ Add archer</button>
+      </div>
+      <div class="table-wrap"><table class="ctable">
+        <thead><tr><th>Archer</th><th>Division</th><th>Age class</th><th>Team group</th><th>USA Archery #</th><th>Parent</th><th>Phone</th><th></th></tr></thead>
+        <tbody id="roster-body"></tbody>
+      </table></div>
+    </div>
+
+    <!-- Tournaments -->
+    <div id="panel-tournaments" class="cpanel" hidden>
+      <form id="tourn-form" class="toolbar">
+        <select id="tourn-source" aria-label="Results source">
+          <option value="be">Between Ends</option>
+          <option value="eos">Eyes on Score</option>
+        </select>
+        <input id="tourn-input" type="text" placeholder="Paste a Between Ends link, or type the tournament name" required aria-label="Tournament link or name">
+        <button class="btn btn-red" type="submit">Add tournament</button>
+      </form>
+      <div id="tourn-pick-wrap" class="pick" hidden><p class="muted-s">Several tournaments match. Pick one:</p><ul id="tourn-pick"></ul></div>
+      <ul id="tourn-list" class="tourn-list"></ul>
+      <section id="results" class="results" hidden>
+        <div class="results-head">
+          <div><h3 id="results-title"></h3><p id="results-meta" class="muted-s"></p></div>
+          <div><span id="results-updated" class="muted-s"></span> <button id="results-refresh" class="btn btn-outline" type="button">Refresh scores</button></div>
+        </div>
+        <div id="results-body"></div>
+      </section>
+    </div>
+
+    <!-- Photos -->
+    <div id="panel-photos" class="cpanel" hidden>
+      <p class="muted-s">Click any photo to replace it. Photos are resized automatically and go live on the public site right away.</p>
+      <div id="photo-groups"></div>
+    </div>
+
+    <!-- Manage coaches -->
+    <div id="panel-coaches" class="cpanel admin-only" hidden>
+      <form id="coach-form" class="toolbar">
+        <input id="coach-name" type="text" placeholder="Coach name" aria-label="Coach name">
+        <input id="coach-email" type="email" placeholder="Coach email" required aria-label="Coach email">
+        <button class="btn btn-red" type="submit">Add coach</button>
+      </form>
+      <p class="muted-s">After you add a coach, they open this page, choose "Create your coach account" with the same email, and verify it. Removing a coach takes away their access immediately.</p>
+      <ul id="coach-list" class="coach-list"></ul>
+    </div>
+  </section>
+
+  <!-- Add / edit archer -->
+  <dialog id="archer-dialog" class="cdialog">
+    <form id="archer-form" method="dialog">
+      <h3 id="archer-title">Add archer</h3>
+      <div class="form-grid">
+        <label class="field"><span>First name *</span><input name="firstName" required></label>
+        <label class="field"><span>Last name *</span><input name="lastName" required></label>
+        <label class="field"><span>Gender</span><input name="gender"></label>
+        <label class="field"><span>Division</span><input name="division" list="divisions"></label>
+        <label class="field"><span>Age class</span><input name="ageClass" placeholder="e.g. 15-17"></label>
+        <label class="field"><span>Team group</span><input name="group" placeholder="e.g. SPIDERx Texas Archery"></label>
+        <label class="field"><span>Local range / club</span><input name="club"></label>
+        <label class="field"><span>USA Archery #</span><input name="usaNumber"></label>
+        <label class="field"><span>Parent / guardian</span><input name="parent"></label>
+        <label class="field"><span>Phone</span><input name="phone" type="tel"></label>
+        <label class="field"><span>Email</span><input name="email" type="email"></label>
+        <label class="field"><span>City</span><input name="city"></label>
+        <label class="field"><span>State</span><input name="state"></label>
+        <label class="field field-wide"><span>Notes</span><textarea name="notes" rows="2"></textarea></label>
+      </div>
+      <datalist id="divisions"><option value="Compound"><option value="Recurve"><option value="Barebow"><option value="Bowhunter"></datalist>
+      <div class="dialog-actions"><button type="button" id="archer-cancel" class="btn btn-outline">Cancel</button><button class="btn btn-red" type="submit">Save</button></div>
+    </form>
+  </dialog>
+
+  <!-- Import preview -->
+  <dialog id="import-dialog" class="cdialog">
+    <h3>Import roster</h3>
+    <p id="import-summary"></p>
+    <ul id="import-preview" class="import-preview"></ul>
+    <div class="dialog-actions"><button type="button" id="import-cancel" class="btn btn-outline">Cancel</button><button type="button" id="import-confirm" class="btn btn-red">Import</button></div>
+  </dialog>
+
+</main>
+
+<footer class="site-footer" id="about">
+  <div class="wrap">
+    <div>
+      <div class="logo-text">Team SPIDER<span>x</span></div>
+      <p class="muted">A community of youth archers · Texas</p>
+    </div>
+    <div>
+      <div class="footer-label">Contact</div>
+      <a href="mailto:IamTeamSPIDERx@gmail.com">IamTeamSPIDERx@gmail.com</a>
+    </div>
+    <div>
+      <div class="footer-label">Follow</div>
+      <div class="socials">
+        <a href="#">Facebook</a>
+        <a href="#">YouTube</a>
+        <a href="#">Eyes on Score</a>
+      </div>
+    </div>
+  </div>
+</footer>
+<script>window.ELITE_ROSTER=["Andrew Xie", "Caelan Shanklin", "Cole Ware", "Connor Goehring", "Ellie Booth", "Hasan El-Abid", "Jacob Goff", "Jewel Blakey", "Joel Bonner", "Joshua Judice", "Josiah Herrington", "Khadijah El-Abid", "Kinley Harris", "Landry Blakey", "Micah Xie", "Milla Shanklin", "Miriam Randall", "Omar El-Abid", "Riley Berger", "Ryleigh Telischak", "Sofia Daily", "Teal Mazzola", "Trustin Nelson", "Vivian Wong"];window.DEFAULT_PHOTOS={"hero": "images/hero.jpg", "program-elite": "images/elite.jpg", "program-youth": "images/program.jpg", "usa-caelan-shanklin": "images/usa-caelan.webp", "usa-micah-xie": "images/usa-micah.webp", "usa-connor-goehring": "images/usa-connor.webp", "usa-jewel-blakey": "images/usa-jewel.webp", "usa-vivian-wong": "images/usa-vivian.webp", "usa-hasan-el-abid": "images/usa-hasan.webp", "elite-andrew-xie": "images/elite/andrew-xie.webp", "elite-caelan-shanklin": "images/elite/caelan-shanklin.webp", "elite-cole-ware": "images/elite/cole-ware.webp", "elite-connor-goehring": "images/elite/connor-goehring.webp", "elite-ellie-booth": "images/elite/ellie-booth.webp", "elite-hasan-el-abid": "images/elite/hasan-el-abid.webp", "elite-jacob-goff": "images/elite/jacob-goff.webp", "elite-jewel-blakey": "images/elite/jewel-blakey.webp", "elite-joel-bonner": "images/elite/joel-bonner.webp", "elite-joshua-judice": "images/elite/joshua-judice.webp", "elite-josiah-herrington": "images/elite/josiah-herrington.webp", "elite-khadijah-el-abid": "images/elite/khadijah-el-abid.webp", "elite-kinley-harris": "images/elite/kinley-harris.webp", "elite-landry-blakey": "images/elite/landry-blakey.webp", "elite-micah-xie": "images/elite/micah-xie.webp", "elite-milla-shanklin": "images/elite/milla-shanklin.webp", "elite-miriam-randall": "images/elite/miriam-randall.webp", "elite-omar-el-abid": "images/elite/omar-el-abid.webp", "elite-riley-berger": "images/elite/riley-berger.webp", "elite-ryleigh-telischak": "images/elite/ryleigh-telischak.webp", "elite-sofia-daily": "images/elite/sofia-daily.webp", "elite-teal-mazzola": "images/elite/teal-mazzola.webp", "elite-trustin-nelson": "images/elite/trustin-nelson.webp", "elite-vivian-wong": "images/elite/vivian-wong.webp"};</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script type="module" src="js/coaches.js?v=1"></script>
+</body>
+</html>
