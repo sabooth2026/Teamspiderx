@@ -9,7 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
-import { BE_API, eosGet, computeResults, publicRows } from "./results-core.js?v=1";
+import { BE_API, eosGet, computeResults, publicRows, nameKey } from "./results-core.js?v=2";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -338,8 +338,8 @@ $("#tourn-list").addEventListener("click", async (e) => {
 });
 
 function matchRoster(fnm, lnm) {
-  const key = norm(fnm + " " + lnm);
-  return roster.find((a) => norm(a.firstName + " " + a.lastName) === key);
+  const key = nameKey(fnm, lnm);
+  return roster.find((a) => nameKey(a.firstName, a.lastName) === key);
 }
 
 let currentResults = null;

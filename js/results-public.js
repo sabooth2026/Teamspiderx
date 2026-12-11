@@ -1,6 +1,6 @@
 // Team SPIDERx: public results, on the homepage (#latest-root) and the Results page (#results-page-root).
 // Reads the public copies coaches publish from the Coaches page, and refreshes live tournaments every 15 seconds.
-import { computeResults, publicRows } from "./results-core.js?v=1";
+import { computeResults, publicRows } from "./results-core.js?v=2";
 
 const LIST_URL = "https://firestore.googleapis.com/v1/projects/teamspiderx-e6648/databases/(default)/documents/results?pageSize=300";
 const LIVE_EVERY = 15000;

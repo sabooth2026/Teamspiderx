@@ -19,11 +19,17 @@ export async function eosGet(path) {
   return j.data;
 }
 
-// Arrow codes from Between Ends: a = inner ring (X, or 11 on 11-point rounds), T = 10, M = miss, digits = value.
-export function scoreString(str, elevenPoint) {
+// Names match even when punctuation or spacing differs ("El-Abid" = "El Abid" = "ElAbid").
+export const nameKey = (first, last) => String(`${first ?? ""}${last ?? ""}`).toLowerCase().normalize("NFD").replace(/[^a-z]/g, "");
+
+// Arrow codes from Between Ends:
+//   X = inner 10 (World Archery rounds), a = inner 11 (11-point rounds), T = 10, 1-9 = value, M = miss.
+//   Anything else (E = arrow not shot) is not counted as an arrow.
+export function scoreString(str) {
   let total = 0, inner = 0, tens = 0, n = 0;
-  for (const c of str || "") {
-    if (c === "a") { total += elevenPoint ? 11 : 10; inner++; n++; }
+  for (const c of String(str || "")) {
+    if (c === "X") { total += 10; inner++; n++; }
+    else if (c === "a") { total += 11; inner++; n++; }
     else if (c === "T") { total += 10; tens++; n++; }
     else if (c === "M") { n++; }
     else if (/[1-9]/.test(c)) { total += +c; n++; }
@@ -40,12 +46,14 @@ export async function computeBe(extId, isOurs) {
       fetch(`${BE_API}/events/${ev.id}`).then((r) => r.json()),
       fetch(`${BE_API}/events/${ev.id}/scores`).then((r) => r.json()).catch(() => ({}))
     ]);
+    // Head-to-head match rounds (eliminations) and team events don't carry per-archer arrow scores.
+    if (e.etp === "MatchEvent" || !(e.cgs || []).length) continue;
     const scores = (sc && sc.ars) || {};
-    // Between Ends flags World Archery (X = 10) rounds with "fita"; other rounds score the inner ring as 11.
-    const elevenPoint = !e.fita;
+    const all = Object.values(scores).join("");
+    const innerLabel = all.includes("a") && !all.includes("X") ? "11s" : "Xs";
     const rows = [];
     for (const cg of e.cgs || []) {
-      const field = cg.ars.map((a) => ({ aid: a.aid, r: e.rps[a.aid], s: scoreString(scores[a.aid], elevenPoint) })).filter((x) => x.r);
+      const field = cg.ars.map((a) => ({ aid: a.aid, r: e.rps[a.aid], s: scoreString(scores[a.aid]) })).filter((x) => x.r);
       const ranked = [...field].sort((a, b) => b.s.total - a.s.total || b.s.inner - a.s.inner || b.s.tens - a.s.tens);
       for (const x of field) {
         const key = `${ev.id}:${x.aid}`;
@@ -54,7 +62,7 @@ export async function computeBe(extId, isOurs) {
         rows.push({ name: `${x.r.fnm} ${x.r.lnm}`, cat: cg.nm, target: (x.r.tgt || []).join(", "), ...x.s, rank, of: field.length, key });
       }
     }
-    sections.push({ name: e.enm || ev.event_name, rows, innerLabel: elevenPoint ? "11s" : "Xs" });
+    sections.push({ name: e.enm || ev.event_name, rows, innerLabel });
   }
   return {
     meta: { name: tour.tournament_name, location: tour.location || "", startDate: tour.start_date || "", endDate: tour.end_date || "" },
@@ -71,7 +79,7 @@ export async function computeEos(extId, isOurs) {
   for (const g of sb.standings || []) {
     const cat = [g.division && g.division.name, g.bowClass && g.bowClass.name, g.gender].filter(Boolean).join(" · ");
     (g.archers || []).forEach((a, i) => {
-      const key = norm(`${a.firstName} ${a.lastName}`);
+      const key = nameKey(a.firstName, a.lastName);
       if (!isOurs(a.firstName, a.lastName, key)) return;
       const arrows = (a.ends || []).reduce((n, e) => n + (e.arrows || []).length, 0);
       rows.push({ name: `${a.firstName} ${a.lastName}`, cat, target: a.bale || "", total: a.totalScore || 0, inner: a.xCount || 0, tens: a.tenCount || 0, arrows, rank: arrows ? i + 1 : null, of: g.archers.length, key });
