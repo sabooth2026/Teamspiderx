@@ -606,3 +606,5 @@ tr.ev-past td{opacity:.55}
 .usa-strip .more{white-space:nowrap}
 @media (max-width:760px){.usa-strip{flex-direction:column;align-items:flex-start;gap:14px;padding:20px}.usa-line{font-size:26px}}
 .section-usa-full{padding-bottom:72px}
+#team-usa,#events,#results{scroll-margin-top:96px}
+.usa-strip .more{color:var(--red)}
