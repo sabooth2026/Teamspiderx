@@ -237,6 +237,15 @@ $("#export-roster").addEventListener("click", () => {
 
 /* ---------------- Tournaments ---------------- */
 const BE_API = "https://resultsapi.herokuapp.com";
+const EOS_API = "https://api-production-e9a9.up.railway.app";
+const eosGet = async (path) => {
+  let r;
+  try { r = await fetch(EOS_API + path); }
+  catch { throw new Error("Eyes on Score is blocking requests from this website. Ask EOS to add this site to their allowed list."); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.success === false) throw new Error(j.error || `Eyes on Score answered ${r.status}`);
+  return j.data;
+};
 let tournaments = [];
 
 async function loadTournaments() {
@@ -257,7 +266,7 @@ $("#tourn-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const src = $("#tourn-source").value;
   const input = $("#tourn-input").value.trim();
-  if (src === "eos") return flash("Eyes on Score needs its API address before it can be connected. Between Ends works now.", "err");
+  if (src === "eos") return addEosFromInput(input);
   const m = input.match(/tournament\/(\d+)/) || input.match(/^(\d+)$/);
   let tid = m && m[1];
   try {
@@ -277,7 +286,55 @@ $("#tourn-form").addEventListener("submit", async (e) => {
     await addBeTournament(tid);
   } catch (err) { flash("Couldn't reach Between Ends: " + err.message, "err"); }
 });
-$("#tourn-pick").addEventListener("click", (e) => { if (e.target.dataset.pick) { $("#tourn-pick-wrap").hidden = true; addBeTournament(e.target.dataset.pick); } });
+$("#tourn-pick").addEventListener("click", (e) => {
+  if (e.target.dataset.pick) { $("#tourn-pick-wrap").hidden = true; addBeTournament(e.target.dataset.pick); }
+  if (e.target.dataset.pickEos) { $("#tourn-pick-wrap").hidden = true; addEosTournament(e.target.dataset.pickEos); }
+});
+
+async function addEosFromInput(input) {
+  try {
+    const m = input.match(/(?:register|tournaments?|scoreboard|live)\/(\d+)/i) || input.match(/^(\d+)$/);
+    if (m) return addEosTournament(m[1]);
+    const data = await eosGet(`/tournaments/public?status=completed&search=${encodeURIComponent(input)}&limit=20`);
+    const live = await eosGet(`/tournaments/public?status=live&search=${encodeURIComponent(input)}&limit=20`).catch(() => ({ items: [] }));
+    const hits = [...(live.items || []), ...(data.items || [])].filter((t) => t.source !== "archive");
+    if (!hits.length) return flash("No public Eyes on Score tournament matches that name.", "err");
+    if (hits.length === 1) return addEosTournament(hits[0].id);
+    $("#tourn-pick").innerHTML = hits.map((t) =>
+      `<li><button class="link-btn" data-pick-eos="${t.id}">${esc(t.tournamentName)}</button> <span class="muted-s">${esc((t.startDate || "").slice(0, 10))} · ${esc(t.phase || "")}</span></li>`).join("");
+    $("#tourn-pick-wrap").hidden = false;
+  } catch (err) { flash(err.message, "err"); }
+}
+
+async function addEosTournament(id) {
+  try {
+    const sb = await eosGet(`/tournaments/${id}/scoreboard`);
+    const t = sb.tournament;
+    await setDoc(doc(db, "tournaments", "eos-" + t.id), {
+      source: "eos", extId: String(t.id), name: t.tournamentName, location: t.venue || "",
+      startDate: (t.startDate || "").slice(0, 10), endDate: "", addedBy: auth.currentUser.email, addedAt: serverTimestamp()
+    });
+    $("#tourn-input").value = "";
+    flash(`Added ${t.tournamentName}.`);
+    await loadTournaments();
+    showResults("eos-" + t.id);
+  } catch (err) { flash(err.message, "err"); }
+}
+
+async function eosSections(t) {
+  const sb = await eosGet(`/tournaments/${t.extId}/scoreboard`);
+  const xLabel = (sb.tournament.scoring && sb.tournament.scoring.keys || []).includes("X") ? "Xs" : "Top";
+  const rows = [];
+  for (const g of sb.standings || []) {
+    const cat = [g.division && g.division.name, g.bowClass && g.bowClass.name, g.gender].filter(Boolean).join(" · ");
+    (g.archers || []).forEach((a, i) => {
+      if (!matchRoster(a.firstName, a.lastName)) return;
+      const arrows = (a.ends || []).reduce((n, e) => n + (e.arrows || []).length, 0);
+      rows.push({ name: `${a.firstName} ${a.lastName}`, cat, target: a.bale || "", total: a.totalScore || 0, inner: a.xCount || 0, tens: a.tenCount || 0, arrows, rank: arrows ? i + 1 : null, of: g.archers.length });
+    });
+  }
+  return [{ name: sb.tournament.tournamentName, rows, innerLabel: xLabel }];
+}
 
 async function addBeTournament(tid) {
   const t = await fetch(`${BE_API}/tournaments/${tid}`).then((r) => r.json());
@@ -321,7 +378,7 @@ function matchRoster(fnm, lnm) {
 }
 
 let currentResults = null;
-async function showResults(id) {
+async function showResults(id, quiet) {
   const t = tournaments.find((x) => x.id === id);
   if (!t) return;
   currentResults = id;
@@ -329,9 +386,19 @@ async function showResults(id) {
   box.hidden = false;
   $("#results-title").textContent = t.name;
   $("#results-meta").textContent = `${t.startDate}${t.location ? " · " + t.location : ""}`;
-  $("#results-body").innerHTML = `<p class="muted-s">Loading results…</p>`;
-  box.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (!quiet) {
+    $("#results-body").innerHTML = `<p class="muted-s">Loading results…</p>`;
+    box.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
   try {
+    const sections = t.source === "eos" ? await eosSections(t) : await beSections(t);
+    renderSections(sections);
+  } catch (err) {
+    $("#results-body").innerHTML = `<p class="empty">Couldn't load results: ${esc(err.message)}</p>`;
+  }
+}
+
+async function beSections(t) {
     const tour = await fetch(`${BE_API}/tournaments/${t.extId}`).then((r) => r.json());
     const sections = [];
     for (const ev of tour.events || []) {
@@ -353,25 +420,33 @@ async function showResults(id) {
           rows.push({ name: `${x.r.fnm} ${x.r.lnm}`, cat: cg.nm, target: (x.r.tgt || []).join(", "), ...x.s, rank, of: field.length });
         }
       }
-      sections.push({ name: e.enm || ev.event_name, rows, elevenPoint });
+      sections.push({ name: e.enm || ev.event_name, rows, innerLabel: elevenPoint ? "11s" : "Xs" });
     }
+    return sections;
+}
+
+function renderSections(sections) {
     const any = sections.some((s) => s.rows.length);
     $("#results-body").innerHTML = !any
       ? `<p class="empty">No SPIDERx archers found in this tournament. Names are matched against your roster.</p>`
       : sections.filter((s) => s.rows.length).map((s) => `
         <h4 class="results-event">${esc(s.name)}</h4>
         <div class="table-wrap"><table class="ctable">
-          <thead><tr><th>Archer</th><th>Category</th><th>Rank</th><th>Score</th><th>${s.elevenPoint ? "11s" : "Xs"}</th><th>10s</th><th>Arrows</th><th>Target</th></tr></thead>
+          <thead><tr><th>Archer</th><th>Category</th><th>Rank</th><th>Score</th><th>${s.innerLabel}</th><th>10s</th><th>Arrows</th><th>Target</th></tr></thead>
           <tbody>${s.rows.sort((a, b) => (a.rank || 999) - (b.rank || 999)).map((r) => `
             <tr><td><strong>${esc(r.name)}</strong></td><td>${esc(r.cat)}</td>
             <td>${r.rank ? `<span class="rank${r.rank <= 3 ? " rank-" + r.rank : ""}">${r.rank}</span> <span class="muted-s">of ${r.of}</span>` : "—"}</td>
             <td><strong>${r.arrows ? r.total : "—"}</strong></td><td>${r.inner}</td><td>${r.tens}</td><td>${r.arrows}</td><td>${esc(r.target)}</td></tr>`).join("")}
           </tbody></table></div>`).join("");
-    $("#results-updated").textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  } catch (err) {
-    $("#results-body").innerHTML = `<p class="empty">Couldn't load results: ${esc(err.message)}</p>`;
-  }
+    $("#results-updated").textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
 }
+
+// Auto-refresh between ends (every 15 seconds while switched on)
+let autoTimer = null;
+$("#results-auto").addEventListener("change", (e) => {
+  clearInterval(autoTimer);
+  if (e.target.checked) autoTimer = setInterval(() => currentResults && !document.hidden && showResults(currentResults, true), 15000);
+});
 $("#results-refresh").addEventListener("click", () => currentResults && showResults(currentResults));
 
 /* ---------------- Photos ---------------- */
