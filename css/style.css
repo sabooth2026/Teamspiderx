@@ -581,3 +581,9 @@ div.ph-logo { background-size: 45% auto !important; background-repeat: no-repeat
 .fam-tag{font-size:11px;color:#f5b942;border:1px solid #6b5420;border-radius:10px;padding:1px 7px;margin-left:4px}
 .check-line{display:flex;gap:8px;align-items:flex-start;font-size:14px;margin:12px 0 0;color:#cfd5dd}
 .check-line[hidden]{display:none}
+.field-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:560px){.field-row{grid-template-columns:1fr}}
+tr.ev-past td{opacity:.55}
+.event-year{display:block;font-size:14px;color:var(--text-muted);margin-top:4px;letter-spacing:.04em}
+.event-notes{color:var(--text-muted);font-size:13px;margin-top:2px}
+.events-empty{color:var(--text-muted);padding:22px 0;border-bottom:1px solid var(--line)}
