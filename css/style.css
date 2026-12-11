@@ -552,3 +552,4 @@ div.ph-logo { background-size: 45% auto !important; background-repeat: no-repeat
 .pr-select { background: var(--black); color: var(--white); border: 1px solid #525252; padding: 6px 8px; min-height: 36px; font: 14px var(--body); }
 .pr-select.pr-yes { border-color: #15803D; }
 .pr-select.pr-no { border-color: #F87171; color: #FECACA; }
+.member-ok { color: #4ADE80; font-weight: 700; white-space: nowrap; }
