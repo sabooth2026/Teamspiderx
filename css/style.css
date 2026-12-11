@@ -356,3 +356,6 @@ h1, h2, h3 { font-family: var(--display); text-transform: uppercase; margin: 0; 
 .top-qual-v span { color: var(--text-muted); font-size: 16px; }
 .top-qual-s { color: var(--text-muted); font-size: 13px; }
 .latest-top { flex-basis: 440px; }
+.latest-top { flex-basis: 400px; }
+.rtable-final th, .rtable-final td { padding: 14px 14px; }
+.rtable-final thead th, .rtable-final tbody th, .rtable-final td:nth-child(3), .rtable-final .num { white-space: nowrap; }
