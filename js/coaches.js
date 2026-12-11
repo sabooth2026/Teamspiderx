@@ -237,11 +237,14 @@ $("#export-roster").addEventListener("click", () => {
 
 /* ---------------- Tournaments ---------------- */
 const BE_API = "https://resultsapi.herokuapp.com";
-const EOS_API = "https://api-production-e9a9.up.railway.app";
+// Eyes on Score only accepts browser requests from its own app, so we go through our own relay
+// (Cloud Run "eos-proxy" in the teamspiderx project), which fetches the same public data server-side.
+const EOS_RELAY = "https://eos-proxy-435362402938.us-central1.run.app/";
 const eosGet = async (path) => {
+  const [p, q = ""] = path.split("?");
+  const url = EOS_RELAY + "?path=" + encodeURIComponent(p) + (q ? "&" + q : "");
   let r;
-  try { r = await fetch(EOS_API + path); }
-  catch { throw new Error("Eyes on Score is blocking requests from this website. Ask EOS to add this site to their allowed list."); }
+  try { r = await fetch(url); } catch { throw new Error("Couldn't reach Eyes on Score right now. Try again in a minute."); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.success === false) throw new Error(j.error || `Eyes on Score answered ${r.status}`);
   return j.data;
