@@ -49,6 +49,7 @@ async function main() {
   const stat = (n, label, cls = "") => `<div class="tstat"><span class="${cls}">${n}</span><small>${label}</small></div>`;
   const chip = (k, label, n, on) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${on}">${label} <span class="chip-n">${n}</span></button>`;
   let filter = { "#usa": "usa", "#team-usa": "usa", "#elite": "elite" }[location.hash] || "all";
+  if ((filter === "usa" && !nUsa) || (filter === "elite" && !nElite)) filter = "all"; // nobody marked yet: show everyone
 
   root.innerHTML = `
     <div class="team-head">
