@@ -208,6 +208,49 @@ $("#pr-score").addEventListener("submit", async (e) => {
   $("#pr-again").addEventListener("click", () => location.reload());
 });
 
+/* ---------------- Pin board (coaches turn it on) ----------------
+   Reads the public team list (site/team). Pins are only in it when coaches switch "Show archers' pins on the
+   website" on, and only for archers shown on the Our Team page. */
+let board = [], boardFilter = "all";
+async function loadBoard() {
+  let data = null;
+  try { const s = await getDoc(doc(db, "site", "team")); if (s.exists() && s.data().data) data = JSON.parse(s.data().data); } catch { /* not published */ }
+  const st = (data && data.settings) || {};
+  if (!st.pinsShow || st.pinsBoard === false) return;
+  board = (data.archers || []).filter((x) => Number.isInteger(x.pi) || Number.isInteger(x.po))
+    .map((x) => ({ ...x, top: Math.max(Number.isInteger(x.pi) ? x.pi : -1, Number.isInteger(x.po) ? x.po : -1) }))
+    .sort((x, y) => y.top - x.top || x.name.localeCompare(y.name));
+  if (!board.length) return;
+  $("#pinboard").hidden = false;
+  const counts = [];
+  for (let i = 10; i >= 0; i--) { const n = board.filter((x) => x.top === i).length; if (n) counts.push(`<span class="pb-count">${pinDot(i)}${PINS[i].name} <strong>${n}</strong></span>`); }
+  $("#pb-counts").innerHTML = counts.join("");
+  renderBoard();
+}
+function pinCell(i, label) {
+  return Number.isInteger(i)
+    ? `<span class="tpin">${pinDot(i)}<span><small>${label}</small>${PINS[i].name}</span></span>`
+    : `<span class="tpin tpin-none"><span class="pin-empty" aria-hidden="true"></span><span><small>${label}</small>None yet</span></span>`;
+}
+function renderBoard() {
+  const q = String($("#pb-q").value || "").toLowerCase().trim();
+  $$("#pb-filter [data-pb]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.pb === boardFilter));
+  const list = board.filter((x) => (boardFilter === "all" || (boardFilter === "indoor" && Number.isInteger(x.pi)) || (boardFilter === "outdoor" && Number.isInteger(x.po)) || (boardFilter === "elite" && x.top >= 7))
+    && (!q || x.name.toLowerCase().includes(q)));
+  const sorted = boardFilter === "indoor" ? [...list].sort((x, y) => (y.pi ?? -1) - (x.pi ?? -1) || x.name.localeCompare(y.name))
+    : boardFilter === "outdoor" ? [...list].sort((x, y) => (y.po ?? -1) - (x.po ?? -1) || x.name.localeCompare(y.name)) : list;
+  $("#pb-grid").innerHTML = sorted.length ? sorted.map((x) => `<li class="pb-card">
+    <div class="pb-head">${pinDot(x.top, "pin-md")}<div><div class="pb-name">${esc(x.name)}</div>${x.division || x.bow ? `<div class="muted-s">${esc([x.division || x.bow, x.ageClass].filter(Boolean).join(" · "))}</div>` : ""}</div></div>
+    <div class="pb-pins">${pinCell(x.pi, "Indoor")}${pinCell(x.po, "Outdoor")}</div>
+    <div class="pb-foot">Jersey: <strong>${esc(jerseyFor(x.top))}</strong>${x.top >= 7 ? ` · <span class="pb-elite">★ SPIDERx Elite</span>` : ""}</div></li>`).join("")
+    : `<li class="muted">No archers match.</li>`;
+  $("#pb-live").textContent = `${sorted.length} archer${sorted.length === 1 ? "" : "s"} shown`;
+}
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+$("#pb-filter").addEventListener("click", (e) => { const b = e.target.closest("[data-pb]"); if (b) { boardFilter = b.dataset.pb; renderBoard(); } });
+$("#pb-q").addEventListener("input", renderBoard);
+
 await loadChart();
 renderTabs();
 renderTable();
+loadBoard();

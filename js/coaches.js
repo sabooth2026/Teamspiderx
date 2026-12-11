@@ -770,7 +770,7 @@ $("#roster-search").addEventListener("input", renderRoster);
    Coaches pick who appears (off by default) and give each archer at most one badge.
    Only the names, division, age class and badge of archers switched on are copied to the public
    "site/team" document; the rest of the roster never leaves the coach-only collection. */
-let teamSettings = { nameMode: "full", detail: "full" };
+let teamSettings = { nameMode: "full", detail: "full", pinsShow: false, pinsBoard: true, pinsTeam: true };
 async function loadTeamSettings() {
   try {
     const snap = await getDoc(doc(db, "site", "team"));
@@ -795,6 +795,13 @@ async function publishTeam() {
     const o = { name: publicName(a), badge: BADGES.includes(a.badge) ? a.badge : "", photo: noPhoto ? "" : a.photoUrl || "", photoKey: noPhoto ? "" : "elite-" + slug(`${a.firstName} ${a.lastName}`) };
     if (noPhoto) o.noPhoto = true;
     if (teamSettings.detail === "full") { o.division = a.division || ""; o.ageClass = a.ageClass || ""; }
+    // Pins (only when a coach switches "Show archers' pins on the website" on)
+    if (teamSettings.pinsShow) {
+      const pi = Number.isInteger(a.pinIndoor) ? a.pinIndoor : -1, po = Number.isInteger(a.pinOutdoor) ? a.pinOutdoor : -1;
+      if (pi >= 0) o.pi = pi;
+      if (po >= 0) o.po = po;
+      if (!o.division && a.division) o.bow = a.division;
+    }
     return o;
   }).sort((x, y) => (PUBLIC_RANK[x.badge] ?? 3) - (PUBLIC_RANK[y.badge] ?? 3) || x.name.localeCompare(y.name));
   await setDoc(doc(db, "site", "team"), {
@@ -1819,15 +1826,26 @@ $("#pin-body").addEventListener("click", async (e) => {
 function renderArcherPins() {
   const opts = (v) => `<option value="-1" ${v < 0 ? "selected" : ""}>None</option>` + PINS.map((p, i) => `<option value="${i}" ${v === i ? "selected" : ""}>${p.name}</option>`).join("");
   const rows = [...roster].sort((x, y) => Math.max(lvl(y.pinIndoor), lvl(y.pinOutdoor)) - Math.max(lvl(x.pinIndoor), lvl(x.pinOutdoor)) || norm(x.lastName + x.firstName).localeCompare(norm(y.lastName + y.firstName)));
-  $("#pin-body").innerHTML = `<p class="muted-s">Change a pin here to record one by hand, for example pins earned before the website. Badges move up automatically with Black, Silver and Gold pins.</p>
-  <div class="table-wrap"><table class="ctable"><thead><tr><th>Archer</th><th>Division</th><th>Indoor pin</th><th>Outdoor pin</th><th>Can order jersey</th><th>Last pin</th></tr></thead><tbody>
+  const ts = teamSettings, onTeam = roster.filter((a) => a.publicShow === true).length;
+  const showPanel = `<section class="pin-show">
+    <button type="button" class="switch" role="switch" aria-checked="${!!ts.pinsShow}" id="pins-show" aria-label="Show archers' pins on the website"><span></span></button>
+    <div><div class="pin-show-title">Show archers' pins on the website</div>
+      <div class="muted-s">${ts.pinsShow ? "On" : "Off"}. When on, pins show for the ${onTeam} archer${onTeam === 1 ? "" : "s"} switched on for the Our Team page (Roster tab), with the same name setting. No photos, emails or phone numbers.</div></div>
+    <div class="pin-show-opts">
+      <label><input type="checkbox" id="pins-board" ${ts.pinsBoard !== false ? "checked" : ""} ${ts.pinsShow ? "" : "disabled"}> Awards page pin board</label>
+      <label><input type="checkbox" id="pins-team" ${ts.pinsTeam !== false ? "checked" : ""} ${ts.pinsShow ? "" : "disabled"}> Our Team cards</label>
+      <a href="awards.html#pinboard" target="_blank" rel="noopener">See it on the website ↗</a>
+    </div></section>`;
+  $("#pin-body").innerHTML = showPanel + `<p class="muted-s">Change a pin here to record one by hand, for example pins earned before the website. Badges move up automatically with Black, Silver and Gold pins.</p>
+  <div class="table-wrap"><table class="ctable"><thead><tr><th>Archer</th><th>Division</th><th>Indoor pin</th><th>Outdoor pin</th><th>Can order jersey</th><th>Last pin</th><th>Website</th></tr></thead><tbody>
   ${rows.map((a) => {
     const i = lvl(a.pinIndoor), o = lvl(a.pinOutdoor), last = (a.pinLog || []).slice(-1)[0];
     return `<tr><td><strong>${esc(a.firstName)} ${esc(a.lastName)}</strong></td><td>${esc(a.division || "")}</td>
       <td><span class="pin-pick">${pinDot(i, 22)}<select data-pin-set="${esc(a.id)}" data-prog="indoor" aria-label="Indoor pin for ${esc(a.firstName)} ${esc(a.lastName)}">${opts(i)}</select></span></td>
       <td><span class="pin-pick">${pinDot(o, 22)}<select data-pin-set="${esc(a.id)}" data-prog="outdoor" aria-label="Outdoor pin for ${esc(a.firstName)} ${esc(a.lastName)}">${opts(o)}</select></span></td>
       <td>${Math.max(i, o) >= 0 ? esc(jerseyFor(Math.max(i, o))) : `<span class="muted-s">Blue · Pink · White</span>`}</td>
-      <td class="muted-s">${last ? `${esc(PINS[last.pin] ? PINS[last.pin].name : "")} ${esc(last.program || "")} · ${esc(last.at || "")}${last.how === "fast" ? " · fast-tracked" : last.how === "manual" ? " · set by coach" : ""}` : ""}</td></tr>`;
+      <td class="muted-s">${last ? `${esc(PINS[last.pin] ? PINS[last.pin].name : "")} ${esc(last.program || "")} · ${esc(last.at || "")}${last.how === "fast" ? " · fast-tracked" : last.how === "manual" ? " · set by coach" : ""}` : ""}</td>
+      <td>${!ts.pinsShow ? `<span class="muted-s">Off</span>` : a.publicShow !== true ? `<span class="muted-s">Hidden (not on Our Team page)</span>` : Math.max(i, o) < 0 ? `<span class="muted-s">No pins yet</span>` : `<span class="pin-ok">✓ On the website</span>`}</td></tr>`;
   }).join("")}</tbody></table></div>`;
 }
 $("#pin-body").addEventListener("change", async (e) => {
@@ -1900,4 +1918,21 @@ $("#pin-body").addEventListener("input", (e) => {
   const r = +inp.dataset.cr, cc = +inp.dataset.cc;
   if (chartTab === "outdoor") { const p = parseOutdoor(inp.value); if (p) chartDraft.outdoor.rows[r][cc] = p; }
   else { const p = parseReq(inp.value); if (p) chartDraft[chartTab].rows[r][cc] = p.x ? `${p.s} ${p.x}X` : p.s; }
+});
+
+// "Show archers' pins on the website" settings (stored with the team page settings in site/team).
+$("#pin-body").addEventListener("click", async (e) => {
+  if (e.target.closest("#pins-show")) {
+    teamSettings.pinsShow = !teamSettings.pinsShow;
+    renderArcherPins();
+    try { await publishTeam(); flash(teamSettings.pinsShow ? "Pins are now on the website." : "Pins are now hidden on the website."); }
+    catch (err) { flash("Couldn't update the website: " + err.message, "err"); }
+  }
+});
+$("#pin-body").addEventListener("change", async (e) => {
+  const id = e.target.id;
+  if (id !== "pins-board" && id !== "pins-team") return;
+  teamSettings[id === "pins-board" ? "pinsBoard" : "pinsTeam"] = e.target.checked;
+  try { await publishTeam(); flash("Saved. The website is updated."); }
+  catch (err) { flash("Couldn't update the website: " + err.message, "err"); }
 });

@@ -2,6 +2,7 @@
 // Reads the public "site/team" document that coaches publish from the Roster tab. It holds only
 // the archers coaches switched on, with their name (as coaches chose to show it), division,
 // age class and badge. Photos come from the Elite cards and coach uploads (site/photos).
+import { PINS } from "./pins-core.js?v=1";
 const BASE = "https://firestore.googleapis.com/v1/projects/teamspiderx-e6648/databases/(default)/documents/site/";
 const BADGES = ["Elite", "Gold", "Platinum"]; // order for the counts and filter buttons
 const RANK = { Platinum: 0, Gold: 1, Elite: 2 }; // order of the cards
@@ -26,6 +27,11 @@ async function main() {
   const defaults = window.TEAM_PHOTOS || {};
   // Elite cards print the archer's full name, so they're only used when full names are shown.
   const fullNames = !data.settings || data.settings.nameMode !== "initial";
+  const showPins = !!(data.settings && data.settings.pinsShow && data.settings.pinsTeam !== false);
+  const pinCell = (i, label) => Number.isInteger(i)
+    ? `<span class="tpin"><span class="pin" style="--pin:${PINS[i].color}; --s:24px" aria-hidden="true"></span><span><small>${label}</small>${PINS[i].name}</span></span>`
+    : `<span class="tpin tpin-none"><span class="pin-empty" aria-hidden="true"></span><span><small>${label}</small>None yet</span></span>`;
+  const pinRow = (a) => showPins && (Number.isInteger(a.pi) || Number.isInteger(a.po)) ? `<div class="tcard-pins">${pinCell(a.pi, "Indoor")}${pinCell(a.po, "Outdoor")}</div>` : "";
   // A photo a coach uploaded on the roster comes first; Elite cards next (full names only); else the spider logo.
   const photoOf = (a) => a.photo || (fullNames ? uploaded[a.photoKey] || defaults[a.photoKey] || "" : "");
 
@@ -61,7 +67,7 @@ async function main() {
       const detail = [a.division, a.ageClass].filter(Boolean).map(esc).join(" · ");
       return `<li class="tcard">
         ${src ? `<img class="tcard-photo" src="${esc(src)}" alt="" loading="lazy">` : `<div class="tcard-photo tcard-logo" aria-hidden="true"><img src="images/spider-logo.png" alt=""></div>`}
-        <div class="tcard-body"><h2 class="tcard-name">${esc(a.name)}</h2>${detail ? `<p class="tcard-detail">${detail}</p>` : ""}<div class="tcard-badges">${badgeHtml(a.badge)}</div></div>
+        <div class="tcard-body"><h2 class="tcard-name">${esc(a.name)}</h2>${detail ? `<p class="tcard-detail">${detail}</p>` : ""}<div class="tcard-badges">${badgeHtml(a.badge)}</div>${pinRow(a)}</div>
       </li>`;
     }).join("") : `<li class="muted team-empty">No archers match.</li>`;
     document.getElementById("team-live").textContent = `${list.length} archer${list.length === 1 ? "" : "s"} shown`;
