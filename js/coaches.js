@@ -175,7 +175,7 @@ function renderSignups() {
       ? `<button type="button" class="btn btn-red btn-sm" data-paid="${esc(s.id)}">Paid → ${anyMatch ? "update" : "add to"} roster</button><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`
       : s.status === "paid"
         ? `<button type="button" class="btn btn-red btn-sm" data-invite="${esc(s.id)}">Send WhatsApp invite</button><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`
-        : `<span class="muted-s">Sent${s.invitedBy ? " by " + esc(s.invitedBy.split("@")[0]) : ""}${s.invitedAt && s.invitedAt.toDate ? " · " + s.invitedAt.toDate().toLocaleDateString("en-US", { month: "short", day: "numeric" }) : ""}</span><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`;
+        : `<span class="muted-s">Sent${s.invitedBy ? " by " + esc(s.invitedBy.split("@")[0]) : ""}${s.invitedAt && s.invitedAt.toDate ? " · " + s.invitedAt.toDate().toLocaleDateString("en-US", { month: "short", day: "numeric" }) : ""}</span><button type="button" class="link-btn" data-invite="${esc(s.id)}">Send again</button><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`;
     return `<tr>
       <td class="signup-archers">${archers}</td>
       <td><div>${esc(s.parentFirst)} ${esc(s.parentLast)}</div><div class="muted-s"><a href="mailto:${esc(s.email)}">${esc(s.email)}</a> · <a href="tel:${esc(s.phone)}">${esc(s.phone)}</a></div><div class="muted-s">${flags}</div></td>
@@ -268,33 +268,76 @@ $("#wa-form").addEventListener("submit", async (e) => {
   flash("WhatsApp invite link saved.");
 });
 
-function welcomeEmail(s, link) {
+function welcomeMessage(s, link) {
   const kids = (s.archers || []).map((a) => a.first);
   const who = kids.length > 1 ? kids.slice(0, -1).join(", ") + " and " + kids[kids.length - 1] : kids[0];
-  const subject = "Welcome to Team SPIDERx!";
-  const body = [
-    `Hi ${s.parentFirst},`,
-    "",
-    `Welcome to Team SPIDERx! We've confirmed your membership for ${who}.`,
-    "",
-    "Please join our team WhatsApp group. It's where we share practice times, tournament info and team news:",
-    link,
-    "",
-    "New archers take a 15-minute safety course before their first time on the shooting line. It's offered 15 minutes before scheduled team practices.",
-    "",
-    "See you on the range!",
-    "Team SPIDERx Coaches"
-  ].join("\n");
-  return `mailto:${encodeURIComponent(s.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  return {
+    subject: "Welcome to Team SPIDERx!",
+    body: [
+      `Hi ${s.parentFirst},`,
+      "",
+      `Welcome to Team SPIDERx! We've confirmed your membership for ${who}.`,
+      "",
+      "Please join our team WhatsApp group. It's where we share practice times, tournament info and team news:",
+      link,
+      "",
+      "New archers take a 15-minute safety course before their first time on the shooting line. It's offered 15 minutes before scheduled team practices.",
+      "",
+      "See you on the range!",
+      "Team SPIDERx Coaches"
+    ].join("\n")
+  };
+}
+// The invite window: the coach sends the message their own way (Gmail, mail app, WhatsApp, text, or copy),
+// then confirms with "Mark as sent". Nothing is marked sent until they do.
+let inviting = null;
+function refreshInviteLinks() {
+  const s = inviting;
+  const subject = $("#invite-subject").value, body = $("#invite-body").value;
+  const digits = String(s.phone || "").replace(/\D/g, "");
+  const intl = digits.length === 10 ? "1" + digits : digits;
+  $("#invite-gmail").href = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(s.email)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  $("#invite-mailapp").href = `mailto:${encodeURIComponent(s.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  $("#invite-wa").href = `https://wa.me/${intl}?text=${encodeURIComponent(body)}`;
+  $("#invite-wa").hidden = digits.length < 10;
+  $("#invite-sms").href = `sms:${digits}?&body=${encodeURIComponent(body)}`;
+  $("#invite-sms").hidden = digits.length < 10;
 }
 async function sendInvite(s) {
   const link = await getWaLink();
   if (!link) return openWaSettings("Add the team's WhatsApp invite link first, then click Send WhatsApp invite again.");
-  window.location.href = welcomeEmail(s, link);
-  await setDoc(doc(db, "signups", s.id), { status: "invited", invitedBy: auth.currentUser.email, invitedAt: serverTimestamp() }, { merge: true });
-  flash(`Welcome email opened in your mail app for ${s.parentFirst} ${s.parentLast}. Marked as invite sent.`);
-  await loadSignups();
+  inviting = s;
+  const m = welcomeMessage(s, link);
+  $("#invite-to").textContent = `${s.parentFirst} ${s.parentLast} · ${s.email} · ${s.phone}`;
+  $("#invite-subject").value = m.subject;
+  $("#invite-body").value = m.body;
+  $("#invite-note").textContent = "";
+  refreshInviteLinks();
+  $("#invite-dialog").showModal();
 }
+["#invite-subject", "#invite-body"].forEach((sel) => $(sel).addEventListener("input", refreshInviteLinks));
+$("#invite-copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText($("#invite-body").value);
+    $("#invite-note").textContent = "Message copied. Paste it into an email or text to " + inviting.parentFirst + ".";
+  } catch {
+    $("#invite-body").select();
+    $("#invite-note").textContent = "Press Ctrl+C (or Cmd+C) to copy the selected message.";
+  }
+});
+["#invite-gmail", "#invite-mailapp", "#invite-wa", "#invite-sms"].forEach((sel) => $(sel).addEventListener("click", () => {
+  $("#invite-note").textContent = "When you've sent it, click Mark as sent. If nothing opened, try another way or Copy message.";
+}));
+$("#invite-cancel").addEventListener("click", () => { $("#invite-dialog").close(); inviting = null; });
+$("#invite-done").addEventListener("click", async () => {
+  const s = inviting;
+  if (!s) return;
+  await setDoc(doc(db, "signups", s.id), { status: "invited", invitedBy: auth.currentUser.email, invitedAt: serverTimestamp() }, { merge: true });
+  $("#invite-dialog").close();
+  inviting = null;
+  flash(`Marked as sent for ${s.parentFirst} ${s.parentLast}.`);
+  await loadSignups();
+});
 
 $("#signup-body").addEventListener("click", async (e) => {
   const paid = e.target.closest("[data-paid]") || e.target.closest("[data-verify]"), inv = e.target.closest("[data-invite]"), del = e.target.closest("[data-sdel]"), np = e.target.closest("[data-notpaying]");
