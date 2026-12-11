@@ -462,3 +462,10 @@ h1, h2, h3 { font-family: var(--display); text-transform: uppercase; margin: 0; 
 .roster-thumb { width: 40px; height: 40px; object-fit: cover; background: #1F1F1F; display: block; }
 .photo-up { cursor: pointer; }
 .photo-up:focus-within { outline: 2px solid var(--red); outline-offset: 2px; }
+/* Roster rows: keep every cell on its own line, vertically centred, no overlap */
+#panel-roster .ctable td { vertical-align: middle; padding: 10px 14px; }
+#panel-roster .photo-cell { display: flex; align-items: center; gap: 10px; min-width: 120px; }
+#panel-roster .photo-up { display: inline-flex; align-items: center; padding: 0; min-height: 40px; white-space: nowrap; }
+#panel-roster .td-badge { min-width: 210px; }
+#panel-roster .badge-pick { display: flex; flex-wrap: nowrap; gap: 6px; }
+#panel-roster .switch-wrap { min-width: 104px; }
