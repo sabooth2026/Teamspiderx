@@ -565,3 +565,11 @@ div.ph-logo { background-size: 45% auto !important; background-repeat: no-repeat
 .paid-summary{white-space:pre-line;font-size:14px;color:#cfd5dd;margin:0 0 14px}
 .paid-hint{font-size:13px;color:#8fd19e;min-height:1.2em;margin:8px 0 0}
 #paid-date{color-scheme:dark}
+.member-exp{color:#ff6b6b;font-weight:700;white-space:nowrap}
+.exp{font-size:12px;margin-top:2px}
+.exp-ok{color:#9aa4b2}
+.exp-soon{color:#f5b942;font-weight:700}
+.exp-expired{color:#ff6b6b;font-weight:700}
+.paid-exp-hint{font-size:13px;color:#9aa4b2;margin:6px 0 0}
+.linkbtn-inline{display:inline;margin:0}
+#paid-expires{color-scheme:dark}
