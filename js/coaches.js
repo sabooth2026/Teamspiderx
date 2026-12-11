@@ -1,0 +1,461 @@
+// Team SPIDERx — Coaches area (Firebase Auth + Firestore + Storage)
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+  sendEmailVerification, sendPasswordResetEmail, signOut
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc, writeBatch, serverTimestamp, orderBy, query
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const storage = getStorage(app);
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const norm = (v) => String(v ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+const slug = (v) => norm(v).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const isAdmin = () => auth.currentUser && auth.currentUser.uid === HEAD_ADMIN_UID;
+
+function flash(msg, kind = "ok") {
+  const el = $("#flash");
+  el.textContent = msg;
+  el.className = "flash flash-" + kind;
+  el.hidden = false;
+  clearTimeout(flash.t);
+  flash.t = setTimeout(() => (el.hidden = true), 6000);
+}
+
+/* ---------------- Auth ---------------- */
+function showView(name) {
+  $$(".view").forEach((v) => (v.hidden = v.id !== name));
+}
+
+$("#login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = $("#login-email").value.trim();
+  const pw = $("#login-password").value;
+  try {
+    if ($("#login-form").dataset.mode === "signup") {
+      const cred = await createUserWithEmailAndPassword(auth, email, pw);
+      await sendEmailVerification(cred.user);
+      flash("Account created. Check your email for a verification link, then sign in.");
+      await signOut(auth);
+      setMode("signin");
+    } else {
+      await signInWithEmailAndPassword(auth, email, pw);
+    }
+  } catch (err) {
+    flash(friendlyAuthError(err), "err");
+  }
+});
+
+function setMode(mode) {
+  const f = $("#login-form");
+  f.dataset.mode = mode;
+  $("#login-title").textContent = mode === "signup" ? "Create your coach account" : "Coach sign in";
+  $("#login-submit").textContent = mode === "signup" ? "Create account" : "Sign in";
+  $("#toggle-mode").textContent = mode === "signup" ? "Already have an account? Sign in" : "First time? Create your coach account";
+  $("#login-password").autocomplete = mode === "signup" ? "new-password" : "current-password";
+}
+$("#toggle-mode").addEventListener("click", () => setMode($("#login-form").dataset.mode === "signup" ? "signin" : "signup"));
+$("#forgot").addEventListener("click", async () => {
+  const email = $("#login-email").value.trim();
+  if (!email) return flash("Type your email first, then click Forgot password.", "err");
+  try { await sendPasswordResetEmail(auth, email); flash("Password reset email sent."); }
+  catch (err) { flash(friendlyAuthError(err), "err"); }
+});
+$("#signout").addEventListener("click", () => signOut(auth));
+$("#resend").addEventListener("click", async () => {
+  try { await sendEmailVerification(auth.currentUser); flash("Verification email sent."); } catch (err) { flash(err.message, "err"); }
+});
+$("#denied-signout").addEventListener("click", () => signOut(auth));
+
+function friendlyAuthError(err) {
+  const c = err.code || "";
+  if (c.includes("invalid-credential") || c.includes("wrong-password") || c.includes("user-not-found")) return "Email or password is incorrect.";
+  if (c.includes("email-already-in-use")) return "That email already has an account. Sign in instead.";
+  if (c.includes("weak-password")) return "Password must be at least 6 characters.";
+  if (c.includes("too-many-requests")) return "Too many attempts. Wait a minute and try again.";
+  return err.message || "Something went wrong.";
+}
+
+onAuthStateChanged(auth, async (user) => {
+  if (!user) return showView("login-view");
+  if (!isAdmin() && !user.emailVerified) {
+    $("#verify-email").textContent = user.email;
+    return showView("verify-view");
+  }
+  try {
+    // Only coaches can read the coach list; a denied read means not invited.
+    if (!isAdmin()) await getDoc(doc(db, "coaches", user.email.toLowerCase()));
+  } catch {
+    $("#denied-email").textContent = user.email;
+    return showView("denied-view");
+  }
+  $("#who").textContent = user.email + (isAdmin() ? " · Head admin" : "");
+  $$(".admin-only").forEach((el) => (el.hidden = !isAdmin()));
+  showView("app-view");
+  openTab(location.hash.replace("#", "") || "roster");
+});
+
+/* ---------------- Tabs ---------------- */
+function openTab(name) {
+  if (name === "coaches" && !isAdmin()) name = "roster";
+  $$(".ctab").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === name));
+  $$(".cpanel").forEach((p) => (p.hidden = p.id !== "panel-" + name));
+  history.replaceState(null, "", "#" + name);
+  ({ roster: loadRoster, tournaments: loadTournaments, photos: loadPhotos, coaches: loadCoaches }[name] || (() => {}))();
+}
+$$(".ctab").forEach((b) => b.addEventListener("click", () => openTab(b.dataset.tab)));
+
+/* ---------------- Roster ---------------- */
+let roster = [];
+const FIELDS = [
+  ["firstName", "First name"], ["lastName", "Last name"], ["gender", "Gender"], ["division", "Division"],
+  ["ageClass", "Age class"], ["group", "Team group"], ["club", "Local range / club"], ["usaNumber", "USA Archery #"],
+  ["parent", "Parent / guardian"], ["phone", "Phone"], ["email", "Email"], ["city", "City"], ["state", "State"], ["notes", "Notes"]
+];
+const HEADER_MAP = {
+  "first name": "firstName", "last name": "lastName", gender: "gender", division: "division", "age class": "ageClass",
+  "target face": "group", "team group": "group", "local range or club": "club", club: "club", "parent or guardian name": "parent",
+  "parent / guardian": "parent", "phone number": "phone", phone: "phone", "email address": "email", email: "email",
+  city: "city", state: "state", "usa archery #": "usaNumber", "usa archery number": "usaNumber", "member number": "usaNumber",
+  "usa archery id": "usaNumber", notes: "notes"
+};
+const rosterId = (a) => slug(`${a.firstName} ${a.lastName} ${a.division}`) || "archer-" + Date.now();
+
+async function loadRoster() {
+  const snap = await getDocs(collection(db, "roster"));
+  roster = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => norm(a.lastName + a.firstName).localeCompare(norm(b.lastName + b.firstName)));
+  renderRoster();
+}
+
+function renderRoster() {
+  const q = norm($("#roster-search").value);
+  const rows = roster.filter((a) => !q || norm(Object.values(a).join(" ")).includes(q));
+  $("#roster-count").textContent = `${roster.length} archer${roster.length === 1 ? "" : "s"}`;
+  $("#roster-body").innerHTML = rows.length ? rows.map((a) => `
+    <tr>
+      <td><strong>${esc(a.firstName)} ${esc(a.lastName)}</strong></td>
+      <td>${esc(a.division)}</td><td>${esc(a.ageClass)}</td><td>${esc(a.group)}</td>
+      <td>${esc(a.usaNumber)}</td><td>${esc(a.parent)}</td>
+      <td>${a.phone ? `<a href="tel:${esc(a.phone)}">${esc(a.phone)}</a>` : ""}</td>
+      <td class="row-actions"><button class="link-btn" data-edit="${esc(a.id)}">Edit</button><button class="link-btn danger" data-del="${esc(a.id)}">Remove</button></td>
+    </tr>`).join("") : `<tr><td colspan="8" class="empty">${roster.length ? "No archers match your search." : "No archers yet. Import a file or add one."}</td></tr>`;
+}
+$("#roster-search").addEventListener("input", renderRoster);
+
+$("#roster-body").addEventListener("click", async (e) => {
+  const edit = e.target.dataset.edit, del = e.target.dataset.del;
+  if (edit) openArcher(roster.find((a) => a.id === edit));
+  if (del) {
+    const a = roster.find((x) => x.id === del);
+    if (!confirm(`Remove ${a.firstName} ${a.lastName} from the roster?`)) return;
+    await deleteDoc(doc(db, "roster", del));
+    flash(`${a.firstName} ${a.lastName} removed.`);
+    loadRoster();
+  }
+});
+
+function openArcher(a) {
+  const f = $("#archer-form");
+  f.reset();
+  f.dataset.id = a ? a.id : "";
+  $("#archer-title").textContent = a ? `Edit ${a.firstName} ${a.lastName}` : "Add archer";
+  for (const [k] of FIELDS) f.elements[k].value = a ? a[k] || "" : "";
+  $("#archer-dialog").showModal();
+}
+$("#add-archer").addEventListener("click", () => openArcher(null));
+$("#archer-cancel").addEventListener("click", () => $("#archer-dialog").close());
+$("#archer-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const data = Object.fromEntries(FIELDS.map(([k]) => [k, f.elements[k].value.trim()]));
+  if (!data.firstName || !data.lastName) return flash("First and last name are required.", "err");
+  const id = f.dataset.id || rosterId(data);
+  await setDoc(doc(db, "roster", id), { ...data, updatedAt: serverTimestamp() }, { merge: true });
+  $("#archer-dialog").close();
+  flash(`${data.firstName} ${data.lastName} saved.`);
+  loadRoster();
+});
+
+// Import CSV / Excel
+let pendingImport = [];
+$("#import-file").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+  const sheet = wb.Sheets[wb.SheetNames[0]];
+  const rows = XLSX.utils.sheet_to_json(sheet, { defval: "", raw: false });
+  const seen = new Map();
+  for (const row of rows) {
+    const a = {};
+    for (const [h, v] of Object.entries(row)) {
+      const key = HEADER_MAP[norm(h)];
+      if (key && String(v).trim() && String(v).trim() !== "-") a[key] = String(v).trim();
+    }
+    if (!a.firstName || !a.lastName) continue;
+    a.firstName = titleCase(a.firstName); a.lastName = titleCase(a.lastName);
+    seen.set(rosterId(a), a); // later duplicate rows replace earlier ones
+  }
+  pendingImport = [...seen.entries()];
+  const existing = new Set(roster.map((a) => a.id));
+  const nNew = pendingImport.filter(([id]) => !existing.has(id)).length;
+  $("#import-summary").innerHTML = `<strong>${esc(file.name)}</strong>: ${rows.length} rows → ${pendingImport.length} archers
+    (<strong>${nNew}</strong> new, <strong>${pendingImport.length - nNew}</strong> already on the roster will be updated). Duplicate rows were merged.`;
+  $("#import-preview").innerHTML = pendingImport.map(([id, a]) =>
+    `<li>${existing.has(id) ? "" : '<span class="tag-new">New</span> '}${esc(a.firstName)} ${esc(a.lastName)} · ${esc(a.division || "")} ${esc(a.ageClass || "")}</li>`).join("");
+  $("#import-dialog").showModal();
+});
+const titleCase = (s) => s.replace(/\b([a-z])/g, (m) => m.toUpperCase());
+$("#import-cancel").addEventListener("click", () => $("#import-dialog").close());
+$("#import-confirm").addEventListener("click", async () => {
+  for (let i = 0; i < pendingImport.length; i += 400) {
+    const batch = writeBatch(db);
+    for (const [id, a] of pendingImport.slice(i, i + 400)) batch.set(doc(db, "roster", id), { ...a, updatedAt: serverTimestamp() }, { merge: true });
+    await batch.commit();
+  }
+  $("#import-dialog").close();
+  flash(`Imported ${pendingImport.length} archers.`);
+  loadRoster();
+});
+
+$("#export-roster").addEventListener("click", () => {
+  const ws = XLSX.utils.json_to_sheet(roster.map((a) => Object.fromEntries(FIELDS.map(([k, label]) => [label, a[k] || ""]))));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Roster");
+  XLSX.writeFile(wb, "SPIDERx roster.xlsx");
+});
+
+/* ---------------- Tournaments ---------------- */
+const BE_API = "https://resultsapi.herokuapp.com";
+let tournaments = [];
+
+async function loadTournaments() {
+  if (!roster.length) await loadRoster();
+  const snap = await getDocs(query(collection(db, "tournaments"), orderBy("startDate", "desc")));
+  tournaments = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  $("#tourn-list").innerHTML = tournaments.length ? tournaments.map((t) => `
+    <li class="tourn-item">
+      <button class="tourn-open" data-open="${esc(t.id)}">
+        <span class="tourn-name">${esc(t.name)}</span>
+        <span class="tourn-meta">${esc(t.startDate || "")} · ${esc(t.location || "")} · ${t.source === "be" ? "Between Ends" : "Eyes on Score"}</span>
+      </button>
+      <button class="link-btn danger" data-tdel="${esc(t.id)}">Remove</button>
+    </li>`).join("") : `<li class="empty">No tournaments yet. Add one above.</li>`;
+}
+
+$("#tourn-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const src = $("#tourn-source").value;
+  const input = $("#tourn-input").value.trim();
+  if (src === "eos") return flash("Eyes on Score needs its API address before it can be connected. Between Ends works now.", "err");
+  const m = input.match(/tournament\/(\d+)/) || input.match(/^(\d+)$/);
+  let tid = m && m[1];
+  try {
+    if (!tid) {
+      const list = await fetch(`${BE_API}/tournaments/`).then((r) => r.json());
+      const hits = list.filter((t) => norm(t.tournament_name).includes(norm(input)));
+      if (!hits.length) return flash("No Between Ends tournament matches that name.", "err");
+      if (hits.length > 1) {
+        hits.sort((a, b) => b.start_date.localeCompare(a.start_date));
+        $("#tourn-pick").innerHTML = hits.slice(0, 15).map((t) =>
+          `<li><button class="link-btn" data-pick="${t.id}">${esc(t.tournament_name)}</button> <span class="muted-s">${esc(t.start_date)} · ${esc(t.location)}</span></li>`).join("");
+        $("#tourn-pick-wrap").hidden = false;
+        return;
+      }
+      tid = hits[0].id;
+    }
+    await addBeTournament(tid);
+  } catch (err) { flash("Couldn't reach Between Ends: " + err.message, "err"); }
+});
+$("#tourn-pick").addEventListener("click", (e) => { if (e.target.dataset.pick) { $("#tourn-pick-wrap").hidden = true; addBeTournament(e.target.dataset.pick); } });
+
+async function addBeTournament(tid) {
+  const t = await fetch(`${BE_API}/tournaments/${tid}`).then((r) => r.json());
+  await setDoc(doc(db, "tournaments", "be-" + t.id), {
+    source: "be", extId: String(t.id), name: t.tournament_name, location: t.location || "",
+    startDate: t.start_date || "", endDate: t.end_date || "", addedBy: auth.currentUser.email, addedAt: serverTimestamp()
+  });
+  $("#tourn-input").value = "";
+  flash(`Added ${t.tournament_name}.`);
+  await loadTournaments();
+  showResults("be-" + t.id);
+}
+
+$("#tourn-list").addEventListener("click", async (e) => {
+  const open = e.target.closest("[data-open]"), del = e.target.dataset.tdel;
+  if (open) showResults(open.dataset.open);
+  if (del) {
+    const t = tournaments.find((x) => x.id === del);
+    if (!confirm(`Remove ${t.name} from your tournament list?`)) return;
+    await deleteDoc(doc(db, "tournaments", del));
+    $("#results").hidden = true;
+    loadTournaments();
+  }
+});
+
+// Arrow codes from Between Ends: a = inner ring (X, or 11 on 11-point rounds), T = 10, M = miss, digits = value.
+function scoreString(str, elevenPoint) {
+  let total = 0, inner = 0, tens = 0, n = 0;
+  for (const c of str || "") {
+    if (c === "a") { total += elevenPoint ? 11 : 10; inner++; n++; }
+    else if (c === "T") { total += 10; tens++; n++; }
+    else if (c === "M") { n++; }
+    else if (/[1-9]/.test(c)) { total += +c; n++; }
+  }
+  return { total, inner, tens, arrows: n };
+}
+
+function matchRoster(fnm, lnm) {
+  const key = norm(fnm + " " + lnm);
+  return roster.find((a) => norm(a.firstName + " " + a.lastName) === key);
+}
+
+let currentResults = null;
+async function showResults(id) {
+  const t = tournaments.find((x) => x.id === id);
+  if (!t) return;
+  currentResults = id;
+  const box = $("#results");
+  box.hidden = false;
+  $("#results-title").textContent = t.name;
+  $("#results-meta").textContent = `${t.startDate}${t.location ? " · " + t.location : ""}`;
+  $("#results-body").innerHTML = `<p class="muted-s">Loading results…</p>`;
+  box.scrollIntoView({ behavior: "smooth", block: "start" });
+  try {
+    const tour = await fetch(`${BE_API}/tournaments/${t.extId}`).then((r) => r.json());
+    const sections = [];
+    for (const ev of tour.events || []) {
+      const [e, sc] = await Promise.all([
+        fetch(`${BE_API}/events/${ev.id}`).then((r) => r.json()),
+        fetch(`${BE_API}/events/${ev.id}/scores`).then((r) => r.json()).catch(() => ({}))
+      ]);
+      const scores = (sc && sc.ars) || {};
+      // Between Ends flags World Archery (X = 10) rounds with "fita"; other rounds score the inner ring as 11.
+      const elevenPoint = !e.fita;
+      const rows = [];
+      for (const cg of e.cgs || []) {
+        const field = cg.ars.map((a) => ({ aid: a.aid, r: e.rps[a.aid], s: scoreString(scores[a.aid], elevenPoint) })).filter((x) => x.r);
+        const ranked = [...field].sort((a, b) => b.s.total - a.s.total || b.s.inner - a.s.inner || b.s.tens - a.s.tens);
+        for (const x of field) {
+          const who = matchRoster(x.r.fnm, x.r.lnm);
+          if (!who) continue;
+          const rank = x.s.arrows ? ranked.findIndex((y) => y.aid === x.aid) + 1 : null;
+          rows.push({ name: `${x.r.fnm} ${x.r.lnm}`, cat: cg.nm, target: (x.r.tgt || []).join(", "), ...x.s, rank, of: field.length });
+        }
+      }
+      sections.push({ name: e.enm || ev.event_name, rows, elevenPoint });
+    }
+    const any = sections.some((s) => s.rows.length);
+    $("#results-body").innerHTML = !any
+      ? `<p class="empty">No SPIDERx archers found in this tournament. Names are matched against your roster.</p>`
+      : sections.filter((s) => s.rows.length).map((s) => `
+        <h4 class="results-event">${esc(s.name)}</h4>
+        <div class="table-wrap"><table class="ctable">
+          <thead><tr><th>Archer</th><th>Category</th><th>Rank</th><th>Score</th><th>${s.elevenPoint ? "11s" : "Xs"}</th><th>10s</th><th>Arrows</th><th>Target</th></tr></thead>
+          <tbody>${s.rows.sort((a, b) => (a.rank || 999) - (b.rank || 999)).map((r) => `
+            <tr><td><strong>${esc(r.name)}</strong></td><td>${esc(r.cat)}</td>
+            <td>${r.rank ? `<span class="rank${r.rank <= 3 ? " rank-" + r.rank : ""}">${r.rank}</span> <span class="muted-s">of ${r.of}</span>` : "—"}</td>
+            <td><strong>${r.arrows ? r.total : "—"}</strong></td><td>${r.inner}</td><td>${r.tens}</td><td>${r.arrows}</td><td>${esc(r.target)}</td></tr>`).join("")}
+          </tbody></table></div>`).join("");
+    $("#results-updated").textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  } catch (err) {
+    $("#results-body").innerHTML = `<p class="empty">Couldn't load results: ${esc(err.message)}</p>`;
+  }
+}
+$("#results-refresh").addEventListener("click", () => currentResults && showResults(currentResults));
+
+/* ---------------- Photos ---------------- */
+const PHOTO_SLOTS = [
+  { group: "Homepage", items: [["hero", "Hero (top of homepage)"], ["program-elite", "Team SPIDERx Elite card"], ["program-youth", "Team SPIDERx Program card"]] },
+  { group: "2026 USA Archery Team", items: ["Caelan Shanklin", "Micah Xie", "Connor Goehring", "Jewel Blakey", "Vivian Wong", "Hasan El-Abid"].map((n) => ["usa-" + slug(n), n]) },
+  { group: "Team SPIDERx Elite roster", items: window.ELITE_ROSTER.map((n) => ["elite-" + slug(n), n]) }
+];
+let photoMap = {};
+
+async function loadPhotos() {
+  const snap = await getDoc(doc(db, "site", "photos"));
+  photoMap = (snap.exists() && snap.data()) || {};
+  $("#photo-groups").innerHTML = PHOTO_SLOTS.map((g) => `
+    <section class="photo-group"><h4>${esc(g.group)}</h4><div class="photo-grid">
+      ${g.items.map(([key, label]) => `
+        <label class="photo-slot">
+          <span class="photo-thumb" style="background-image:url('${esc(photoMap[key] || window.DEFAULT_PHOTOS[key] || "")}')"></span>
+          <span class="photo-label">${esc(label)}</span>
+          <span class="photo-btn">${photoMap[key] ? "Replace" : "Upload"}</span>
+          <input type="file" accept="image/*" data-slot="${esc(key)}" hidden>
+        </label>`).join("")}
+    </div></section>`).join("");
+}
+
+$("#photo-groups").addEventListener("change", async (e) => {
+  const key = e.target.dataset.slot, file = e.target.files[0];
+  if (!key || !file) return;
+  const slotEl = e.target.closest(".photo-slot");
+  slotEl.classList.add("uploading");
+  try {
+    const blob = await resizeImage(file, key.startsWith("elite-") ? 900 : 2000);
+    const path = `site/${key}-${Date.now()}.jpg`;
+    await uploadBytes(sref(storage, path), blob, { contentType: "image/jpeg" });
+    const url = await getDownloadURL(sref(storage, path));
+    await setDoc(doc(db, "site", "photos"), { [key]: url }, { merge: true });
+    flash("Photo updated. It's live on the site now.");
+    loadPhotos();
+  } catch (err) {
+    flash("Upload failed: " + err.message, "err");
+    slotEl.classList.remove("uploading");
+  }
+});
+
+function resizeImage(file, max) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not read image"))), "image/jpeg", 0.84);
+      URL.revokeObjectURL(img.src);
+    };
+    img.onerror = () => reject(new Error("That file isn't an image this browser can read"));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+/* ---------------- Coaches (head admin) ---------------- */
+async function loadCoaches() {
+  if (!isAdmin()) return;
+  const snap = await getDocs(collection(db, "coaches"));
+  const list = snap.docs.map((d) => ({ email: d.id, ...d.data() })).sort((a, b) => a.email.localeCompare(b.email));
+  $("#coach-list").innerHTML = list.length ? list.map((c) => `
+    <li><span><strong>${esc(c.name || c.email)}</strong> <span class="muted-s">${esc(c.email)}</span></span>
+    <button class="link-btn danger" data-cdel="${esc(c.email)}">Remove</button></li>`).join("")
+    : `<li class="empty">No coaches added yet.</li>`;
+}
+$("#coach-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = $("#coach-email").value.trim().toLowerCase();
+  const name = $("#coach-name").value.trim();
+  if (!email.includes("@")) return flash("Enter a valid email.", "err");
+  await setDoc(doc(db, "coaches", email), { name, addedAt: serverTimestamp() });
+  e.target.reset();
+  flash(`${name || email} added. Ask them to open this page and choose "Create your coach account" with ${email}.`);
+  loadCoaches();
+});
+$("#coach-list").addEventListener("click", async (e) => {
+  const email = e.target.dataset.cdel;
+  if (!email || !confirm(`Remove coach access for ${email}?`)) return;
+  await deleteDoc(doc(db, "coaches", email));
+  flash(`${email} can no longer access the Coaches area.`);
+  loadCoaches();
+});
