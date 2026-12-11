@@ -172,7 +172,7 @@ function renderSignups() {
     const next = s.status === "verify"
       ? `<button type="button" class="btn btn-red btn-sm" data-verify="${esc(s.id)}">Verified</button><button type="button" class="btn btn-outline btn-sm" data-notpaying="${esc(s.id)}">Not paying</button><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`
       : s.status === "pending"
-      ? `<button type="button" class="btn btn-red btn-sm" data-paid="${esc(s.id)}">Paid → ${anyMatch ? "update" : "add to"} roster</button><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`
+      ? `<button type="button" class="btn btn-red btn-sm" data-paid="${esc(s.id)}">Paid → ${anyMatch ? "update" : "add to"} roster</button><button type="button" class="btn btn-outline btn-sm" data-paysteps="${esc(s.id)}">${s.payStepsAt ? "Resend payment steps" : "Send payment steps"}</button>${s.payStepsAt && s.payStepsAt.toDate ? `<span class="muted-s">Steps sent ${s.payStepsAt.toDate().toLocaleDateString("en-US", { month: "short", day: "numeric" })}${s.payStepsBy ? " by " + esc(s.payStepsBy.split("@")[0]) : ""}</span>` : ""}<button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`
       : s.status === "paid"
         ? `<button type="button" class="btn btn-red btn-sm" data-invite="${esc(s.id)}">Send WhatsApp invite</button><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`
         : `<span class="muted-s">Sent${s.invitedBy ? " by " + esc(s.invitedBy.split("@")[0]) : ""}${s.invitedAt && s.invitedAt.toDate ? " · " + s.invitedAt.toDate().toLocaleDateString("en-US", { month: "short", day: "numeric" }) : ""}</span><button type="button" class="link-btn" data-invite="${esc(s.id)}">Send again</button><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`;
@@ -293,6 +293,40 @@ function welcomeMessage(s, link) {
     ].join("\n")
   };
 }
+// Payment steps for a family that hasn't paid yet (or that a coach couldn't verify in OrgMyRange).
+const ORGMYRANGE = "https://orgmyrange.com/texas_archery/cgi-bin/reservation_login.cgi";
+const PRICES = { monthly: ["$30", "$50", "$65"], yearly: ["$300", "$500", "$650"] };
+function paymentMessage(s) {
+  const kids = (s.archers || []).map((a) => a.first);
+  const who = kids.length > 1 ? kids.slice(0, -1).join(", ") + " and " + kids[kids.length - 1] : kids[0];
+  const n = Math.min(Math.max(kids.length, 1), 3);
+  const plan = s.plan === "yearly" ? "yearly" : "monthly";
+  const price = plan === "yearly" ? `${PRICES.yearly[n - 1]} for the year` : `${PRICES.monthly[n - 1]} a month`;
+  return {
+    subject: "Team SPIDERx: how to pay your membership",
+    body: [
+      `Hi ${s.parentFirst},`,
+      "",
+      s.kind === "existing"
+        ? `Thanks for checking in! We looked in our payment system and couldn't find an active Team SPIDERx membership for ${who}. Here's how to set it up:`
+        : `Thanks for signing up ${who} for Team SPIDERx! The last step is setting up your membership payment. Here's how:`,
+      "",
+      `1. Go to ${ORGMYRANGE}`,
+      `2. First time? Choose "Forgot my username and password". It will walk you through setting up your login.`,
+      "3. Once you're logged in, go to Gift Cards/Range Time/Memberships/Range Passes.",
+      `4. Click "Buy a Range Pass or Membership" and choose: ${s.membership || `Team SPIDERx (${n} Archer)`}`,
+      "",
+      `Your plan: ${price} (${kids.length > 1 ? kids.length + " archers" : "1 archer"}).` + (plan === "monthly" ? " Monthly plans are a 12-month commitment, charged on the same day each month starting the day you pay." : " Your membership runs 12 months from the day you pay."),
+      "",
+      "Once we see your payment, we'll send you the invite to our team WhatsApp group.",
+      "",
+      "Questions? Just reply to this email.",
+      "Team SPIDERx Coaches"
+    ].join("\n")
+  };
+}
+let inviteMode = "welcome";
+
 // The invite window: the coach sends the message their own way (Gmail, mail app, WhatsApp, text, or copy),
 // then confirms with "Mark as sent". Nothing is marked sent until they do.
 let inviting = null;
@@ -308,17 +342,24 @@ function refreshInviteLinks() {
   $("#invite-sms").href = `sms:${digits}?&body=${encodeURIComponent(body)}`;
   $("#invite-sms").hidden = digits.length < 10;
 }
-async function sendInvite(s) {
-  const link = await getWaLink();
-  if (!link) return openWaSettings("Add the team's WhatsApp invite link first, then click Send WhatsApp invite again.");
+function openMessage(s, mode, m) {
   inviting = s;
-  const m = welcomeMessage(s, link);
+  inviteMode = mode;
+  const pay = mode === "pay";
+  $("#invite-title").textContent = pay ? "Send payment steps" : "Send the WhatsApp invite";
+  $("#invite-done").textContent = pay ? (s.status === "verify" ? "Mark as sent · not paying" : "Mark as sent") : "Mark as sent";
   $("#invite-to").textContent = `${s.parentFirst} ${s.parentLast} · ${s.email} · ${s.phone}`;
   $("#invite-subject").value = m.subject;
   $("#invite-body").value = m.body;
   $("#invite-note").textContent = "";
   refreshInviteLinks();
   $("#invite-dialog").showModal();
+}
+function sendPaymentSteps(s) { openMessage(s, "pay", paymentMessage(s)); }
+async function sendInvite(s) {
+  const link = await getWaLink();
+  if (!link) return openWaSettings("Add the team's WhatsApp invite link first, then click Send WhatsApp invite again.");
+  openMessage(s, "welcome", welcomeMessage(s, link));
 }
 ["#invite-subject", "#invite-body"].forEach((sel) => $(sel).addEventListener("input", refreshInviteLinks));
 $("#invite-copy").addEventListener("click", async () => {
@@ -337,6 +378,16 @@ $("#invite-cancel").addEventListener("click", () => { $("#invite-dialog").close(
 $("#invite-done").addEventListener("click", async () => {
   const s = inviting;
   if (!s) return;
+  if (inviteMode === "pay") {
+    const fields = { status: "pending", payStepsBy: auth.currentUser.email, payStepsAt: serverTimestamp() };
+    if (s.status === "verify") Object.assign(fields, { checkedBy: auth.currentUser.email, checkedAt: serverTimestamp() });
+    await setDoc(doc(db, "signups", s.id), fields, { merge: true });
+    $("#invite-dialog").close();
+    inviting = null;
+    flash(`Payment steps marked as sent to ${s.parentFirst} ${s.parentLast}. It's under Pending payment; click Paid once you see it in OrgMyRange.`);
+    await loadSignups();
+    return;
+  }
   await setDoc(doc(db, "signups", s.id), { status: "invited", invitedBy: auth.currentUser.email, invitedAt: serverTimestamp() }, { merge: true });
   $("#invite-dialog").close();
   inviting = null;
@@ -345,18 +396,15 @@ $("#invite-done").addEventListener("click", async () => {
 });
 
 $("#signup-body").addEventListener("click", async (e) => {
-  const paid = e.target.closest("[data-paid]") || e.target.closest("[data-verify]"), inv = e.target.closest("[data-invite]"), del = e.target.closest("[data-sdel]"), np = e.target.closest("[data-notpaying]");
-  const id = (paid || inv || del || np || {}).dataset;
+  const paid = e.target.closest("[data-paid]") || e.target.closest("[data-verify]"), inv = e.target.closest("[data-invite]"), del = e.target.closest("[data-sdel]"), np = e.target.closest("[data-notpaying]"), ps = e.target.closest("[data-paysteps]");
+  const id = (paid || inv || del || np || ps || {}).dataset;
   if (!id) return;
-  const s = signups.find((x) => x.id === (id.paid || id.verify || id.invite || id.sdel || id.notpaying));
+  const s = signups.find((x) => x.id === (id.paid || id.verify || id.invite || id.sdel || id.notpaying || id.paysteps));
   if (!s) return;
   try {
     if (paid) await markPaid(s);
-    if (np) {
-      await setDoc(doc(db, "signups", s.id), { status: "pending", checkedBy: auth.currentUser.email, checkedAt: serverTimestamp() }, { merge: true });
-      flash(`Moved to Pending payment. Reach out to ${s.parentFirst} with the payment steps: ${s.membership}.`);
-      await loadSignups();
-    }
+    if (np) sendPaymentSteps(s);
+    if (ps) sendPaymentSteps(s);
     if (inv) await sendInvite(s);
     if (del) {
       const onRoster = s.status !== "pending" ? " Archers already added to the roster stay there; remove them on the Roster tab if needed." : "";
