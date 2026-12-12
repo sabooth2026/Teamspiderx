@@ -884,3 +884,17 @@ tr.ev-past td{opacity:.55}
 .pcard-name { font: 800 24px/1 var(--display); letter-spacing: .08em; text-transform: uppercase; color: #FFF; margin: 0; }
 .pcard-plate p { margin: 4px 0 0; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--pe); }
 .ph-card .pcard, .psub-card .pcard { max-width: 340px; }
+.ph-ex .pcard { border-radius: 0; }
+.ph-ex .pcard-name { font-size: 22px; }
+.pcard-cut { transform-origin: 50% 100%; }
+/* Coaches: adjust an archer's player card */
+.card-adjust { border: 1px solid var(--line); padding: 14px 16px; margin: 18px 0 0; display: grid; grid-template-columns: 240px 1fr; gap: 18px; align-items: start; }
+.card-adjust legend { font-family: var(--display); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 0 6px; }
+.card-adjust .pcard { max-width: 240px; }
+.card-adjust .pcard-photo { cursor: grab; touch-action: none; }
+.card-adjust .pcard-photo.dragging { cursor: grabbing; }
+.card-adjust .pcard-cut { transition: none; }
+.card-adjust-ctrl { display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+.card-adjust-ctrl input[type=range] { width: 100%; accent-color: var(--red-bg); }
+.card-adjust-ctrl .nudge { display: flex; gap: 6px; flex-wrap: wrap; }
+@media (max-width: 700px) { .card-adjust { grid-template-columns: 1fr; } }
