@@ -2,7 +2,7 @@
 // Reads the public "site/team" document that coaches publish from the Roster tab. It holds only
 // the archers coaches switched on, with their name (as coaches chose to show it), division,
 // age class and badge. Photos come from the Elite cards and coach uploads (site/photos).
-import { PINS } from "./pins-core.js?v=1";
+import { pcardHTML } from "./pcard.js?v=1";
 const BASE = "https://firestore.googleapis.com/v1/projects/teamspiderx-e6648/databases/(default)/documents/site/";
 const BADGES = ["Elite", "Gold", "Platinum"]; // order for the counts and filter buttons
 const RANK = { Platinum: 0, Gold: 1, Elite: 2 }; // order of the cards
@@ -10,13 +10,11 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const norm = (v) => String(v ?? "").toLowerCase().normalize("NFD").replace(/[^a-z0-9 ]/g, "");
 const getDoc = (id) => fetch(BASE + id).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
-const badgeHtml = (b) => (b ? `<span class="tbadge tbadge-${b.toLowerCase()}">${esc(b)}</span>` : "");
-const USA_STAR = "images/team-usa-star.webp";
 const lvl = (v) => (Number.isInteger(v) ? v : -1);
 
 async function main() {
   const root = document.getElementById("team-root");
-  const [teamDoc, photoDoc] = await Promise.all([getDoc("team"), getDoc("photos")]);
+  const [teamDoc, photoDoc, cutDoc] = await Promise.all([getDoc("team"), getDoc("photos"), getDoc("cutouts")]);
   let data = null;
   try { data = JSON.parse(teamDoc.fields.data.stringValue); } catch (e) { /* not published yet */ }
   const showPins = !!(data && data.settings && data.settings.pinsShow && data.settings.pinsTeam !== false);
@@ -34,13 +32,18 @@ async function main() {
   const defaults = window.TEAM_PHOTOS || {};
   // Elite cards print the archer's full name, so they're only used when full names are shown.
   const fullNames = !data.settings || data.settings.nameMode !== "initial";
-  const pinCell = (i, label) => i >= 0
-    ? `<span class="tpin"><span class="pin" style="--pin:${PINS[i].color}; --s:24px" aria-hidden="true"></span><span><small>${label}</small>${PINS[i].name}</span></span>`
-    : `<span class="tpin tpin-none"><span class="pin-empty" aria-hidden="true"></span><span><small>${label}</small>None yet</span></span>`;
-  const pinRow = (a) => a.top >= 0 ? `<div class="tcard-pins">${pinCell(lvl(a.pi), "Indoor")}${pinCell(lvl(a.po), "Outdoor")}</div>` : "";
-  // A photo a coach uploaded on the roster comes first; Elite / Team USA card photos next (full names only); else the spider logo.
-  // Team USA doesn't change the photo: the star is simply added on top.
-  const photoOf = (a) => a.noPhoto ? "" : a.photo || (fullNames ? uploaded[a.photoKey] || defaults[a.photoKey] || "" : "");
+  // Cut-outs (just the archer, no background or printed name) for the photos coaches have processed.
+  let cutMap = {};
+  try { cutMap = JSON.parse(cutDoc.fields.data.stringValue) || {}; } catch (e) { /* none yet */ }
+  // Photo for a card: a coach upload / approved parent photo first, else the archer's Elite card.
+  // A cut-out is used when there is one (it carries no printed name, so it's fine with first-name-only too);
+  // otherwise the whole photo (Elite cards only when full names are shown, since they print the full name).
+  function photoOf(a) {
+    if (a.noPhoto) return {};
+    if (a.photo) return { cut: a.cut || cutMap[a.photo] || "", full: a.photo };
+    const def = uploaded[a.photoKey] || defaults[a.photoKey] || "";
+    return { cut: def ? cutMap[def] || "" : "", full: fullNames ? def : "" };
+  }
 
   const nElite = archers.filter((a) => a.elite).length;
   const count = (b) => archers.filter((a) => a.badge === b).length;
@@ -65,7 +68,7 @@ async function main() {
     </div>
     <p class="sr-only" id="team-live" aria-live="polite"></p>
     <ul class="team-grid" id="team-grid"></ul>
-    <div class="team-key"><span>${badgeHtml("Elite")} Black pin</span><span>${badgeHtml("Gold")} Silver pin · Gold jersey</span><span>${badgeHtml("Platinum")} Gold pin · Platinum jersey</span><a href="awards.html">How pins work →</a></div>`;
+    <div class="team-key"><span>Card frame = the archer's highest pin${showPins ? ". Indoor and outdoor pins are in the top corner" : ""}.</span><a href="awards.html">How pins and jerseys work →</a></div>`;
 
   const grid = document.getElementById("team-grid");
   function render() {
@@ -73,12 +76,9 @@ async function main() {
     const div = (document.getElementById("team-div") || {}).value || "";
     const list = archers.filter((a) => (filter === "all" || (filter === "elite" && a.elite) || a.badge === filter) && (!div || a.division === div) && (!q || norm(a.name).includes(q)));
     grid.innerHTML = list.length ? list.map((a) => {
-      const src = photoOf(a);
-      const detail = a.division ? esc(a.division) : "";
-      return `<li class="tcard">
-        <div class="tcard-media">${src ? `<img class="tcard-photo" src="${esc(src)}" alt="" loading="lazy">` : `<div class="tcard-photo tcard-logo" aria-hidden="true"><img src="images/spider-logo.png" alt=""></div>`}${a.usa ? `<img class="tcard-usa-star" src="${USA_STAR}" alt="Team USA${a.usa.y ? " " + esc(a.usa.y) : ""}" title="Team USA${a.usa.y ? " " + esc(a.usa.y) : ""}">` : ""}</div>
-        <div class="tcard-body"><h2 class="tcard-name">${esc(a.name)}</h2>${detail ? `<p class="tcard-detail">${detail}</p>` : ""}<div class="tcard-badges">${badgeHtml(a.badge || (a.top >= 7 ? "Elite" : ""))}</div>${pinRow(a)}</div>
-      </li>`;
+      const ph = photoOf(a);
+      return pcardHTML({ name: a.name, sub: a.division || a.bow || "", pi: showPins ? lvl(a.pi) : -1, po: showPins ? lvl(a.po) : -1,
+        badge: a.badge || (a.top >= 7 ? "Elite" : ""), usa: a.usa, cut: ph.cut, full: ph.full });
     }).join("") : `<li class="muted team-empty">No archers match.</li>`;
     document.getElementById("team-live").textContent = `${list.length} archer${list.length === 1 ? "" : "s"} shown`;
   }

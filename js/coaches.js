@@ -9,6 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
+import { pcardHTML } from "./pcard.js?v=1";
 import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor } from "./pins-core.js?v=1";
 import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason } from "./results-core.js?v=6";
 
@@ -798,6 +799,7 @@ async function publishTeam() {
     const noPhoto = a.photoRelease === false; // no photo release: the public page shows the spider logo
     const o = { name: publicName(a), badge: BADGES.includes(a.badge) ? a.badge : "", photo: noPhoto ? "" : a.photoUrl || "", photoKey: noPhoto ? "" : "elite-" + slug(`${a.firstName} ${a.lastName}`) };
     if (noPhoto) o.noPhoto = true;
+    if (!noPhoto && a.photoUrl && a.cutUrl) o.cut = a.cutUrl;
     if (a.usaTeam) o.usa = { y: a.usaYear || "", d: a.usaDivision || "" };
     if (teamSettings.detail === "full") o.division = a.division || "";
     // Pins (only when a coach switches "Show archers' pins on the website" on)
@@ -872,10 +874,12 @@ $("#roster-body").addEventListener("change", async (e) => {
   label.firstChild.textContent = "Uploading…";
   try {
     const blob = await resizeImage(input.files[0], 900);
-    const path = `site/team-${a.id}-${Date.now()}.jpg`;
+    const stamp = Date.now(), path = `site/team-${a.id}-${stamp}.jpg`;
     await uploadBytes(sref(storage, path), blob, { contentType: "image/jpeg" });
     const url = await getDownloadURL(sref(storage, path));
-    await updateArchers([a.id], { photoUrl: url }, `Photo updated for ${a.firstName} ${a.lastName}.`);
+    label.firstChild.textContent = "Making the card…";
+    const cutUrl = await uploadCutout(input.files[0], `site/cut/team-${a.id}-${stamp}`).catch(() => "");
+    await updateArchers([a.id], { photoUrl: url, cutUrl }, cutUrl ? `Photo updated for ${a.firstName} ${a.lastName}.` : `Photo updated for ${a.firstName} ${a.lastName}. The archer couldn't be cut out of this photo, so the whole photo is shown.`);
   } catch (err) {
     flash("Upload failed: " + err.message, "err");
     renderRoster();
@@ -1432,9 +1436,53 @@ const PHOTO_SLOTS = [
 ];
 let photoMap = {};
 
+/* Player-card cut-outs: just the archer, cut out of the photo's background, for the Our Team cards. */
+// Cut the archer out of an image (File, Blob, data URL or same-site URL), upload it, and return its URL ("" if no archer found).
+async function uploadCutout(source, pathNoExt) {
+  const cm = await cardMaker();
+  const img = await cm.loadImage(source);
+  const r = await cm.cutout(img);
+  if (!r) return "";
+  const blob = await cm.cutoutBlob(r.canvas);
+  const path = `${pathNoExt}.${blob.type === "image/webp" ? "webp" : "png"}`;
+  await uploadBytes(sref(storage, path), blob, { contentType: blob.type });
+  return getDownloadURL(sref(storage, path));
+}
+// Make cut-outs for the built-in Elite / Team USA card photos (and any site photo replacements) that don't have one yet.
+async function makeAllCutouts(btn) {
+  const snap = await getDoc(doc(db, "site", "cutouts"));
+  const map = snap.exists() && snap.data().data ? JSON.parse(snap.data().data) : {};
+  const photos = (await getDoc(doc(db, "site", "photos"))).data() || {};
+  const defaults = window.DEFAULT_PHOTOS || {};
+  const keys = Object.keys(defaults).filter((k) => /^(elite|usa)-/.test(k));
+  const sources = [...new Set(keys.map((k) => photos[k] || defaults[k]))].filter((src) => src && !map[src]);
+  let done = 0, failed = 0;
+  for (const src of sources) {
+    btn.textContent = `Making cut-outs… ${done + failed + 1} of ${sources.length}`;
+    try {
+      const name = src.split("/").pop().replace(/\.[a-z]+$/i, "").replace(/[^a-z0-9-]/gi, "") || "photo";
+      const url = await uploadCutout(src, `site/cut/${name}-${Date.now()}`);
+      if (url) { map[src] = url; done++; } else failed++;
+    } catch { failed++; }
+    if ((done + failed) % 5 === 0) await setDoc(doc(db, "site", "cutouts"), { data: JSON.stringify(map), updatedAt: serverTimestamp() });
+  }
+  await setDoc(doc(db, "site", "cutouts"), { data: JSON.stringify(map), updatedAt: serverTimestamp() });
+  return { done, failed, total: sources.length };
+}
+$("#cut-all").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    const r = await makeAllCutouts(btn);
+    flash(r.total ? `Player cards updated: ${r.done} made${r.failed ? `, ${r.failed} couldn't be cut out (they show the whole photo)` : ""}.` : "Every built-in photo already has a player-card cut-out.");
+  } catch (err) { flash("Couldn't finish: " + err.message, "err"); }
+  btn.disabled = false;
+  btn.textContent = "Make player-card cut-outs";
+});
+
 /* Photos from parents (photo.html → "photosubs"): coach checks, the site makes the Team SPIDERx card. */
 let photoSubs = [];
-const cardMaker = () => import("./card-maker.js?v=1");
+const cardMaker = () => import("./card-maker.js?v=2");
 function setPhotoBadge() {
   const n = photoSubs.length, b = $("#photo-badge");
   b.textContent = n; b.hidden = !n;
@@ -1463,32 +1511,25 @@ async function renderPhotoSubs() {
       <div><div class="psub-name">${esc(p.first)} ${esc(p.last)}</div>
         <div class="muted-s">${when ? ago(when) : ""}${p.contact ? " · " + esc(p.contact) : ""}</div>
         <div style="margin-top:8px; display:flex; flex-direction:column; gap:4px; font-size:14px">${release}${size}<span class="ph-ok">✓ Parent confirmed: standing, waist up, team jersey, plain background, OK to use</span><span class="psub-note"></span></div>
-        <div class="psub-side">Name on the card: <label><input type="radio" name="side-${esc(p.id)}" value="right" checked> right</label><label><input type="radio" name="side-${esc(p.id)}" value="left"> left</label></div>
         <div class="psub-actions">${a ? `<button type="button" class="btn btn-red btn-sm" data-ps-ok="${esc(p.id)}">Approve card</button><button type="button" class="btn btn-outline btn-sm" data-ps-plain="${esc(p.id)}">Use photo as is</button>` : ""}<button type="button" class="btn btn-outline btn-sm" data-ps-no="${esc(p.id)}">Decline</button></div>
       </div></div>`;
   }).join("");
   for (const p of photoSubs) makeSubCard(p).catch(() => {});
 }
-async function makeSubCard(p, side = "right") {
+// Preview of the player card this photo makes (the archer cut out, in the pin-level frame).
+async function makeSubCard(p) {
   const el = document.querySelector(`[data-psub="${CSS.escape(p.id)}"] .psub-card`);
   if (!el) return;
   el.innerHTML = `<p class="muted-s">Making the card…</p>`;
   const a = roster.find((r) => r.id === keyToRoster.get(p.key));
   const cm = await cardMaker();
-  const img = await cm.loadImage(p.img);
-  const r = await cm.makeCard(img, a ? publicName(a) : `${p.first} ${p.last}`, { side });
-  p._card = r.canvas;
-  el.innerHTML = "";
-  el.append(r.canvas);
+  const r = await cm.cutout(await cm.loadImage(p.img));
+  el.innerHTML = pcardHTML({ tag: "div", name: a ? publicName(a) : `${p.first} ${p.last}`, sub: a ? a.division || a.bow || "" : "",
+    pi: a ? lvl(a.pinIndoor) : -1, po: a ? lvl(a.pinOutdoor) : -1, badge: a ? a.badge : "", usa: a && a.usaTeam ? { y: a.usaYear || "" } : null,
+    cut: r ? r.canvas.toDataURL("image/png") : "", full: r ? "" : p.img });
   const note = document.querySelector(`[data-psub="${CSS.escape(p.id)}"] .psub-note`);
-  if (note) note.innerHTML = r.warnings.map((w) => `<span class="ph-warn">⚠ ${esc(w)}</span>`).join("<br>");
+  if (note) note.innerHTML = (r ? r.warnings : ["The archer couldn't be cut out of this photo. Use \"Use photo as is\" or ask for a new photo."]).map((w) => `<span class="ph-warn">⚠ ${esc(w)}</span>`).join("<br>");
 }
-$("#psub-list").addEventListener("change", (e) => {
-  const r = e.target.closest('input[type="radio"]');
-  if (!r) return;
-  const p = photoSubs.find((x) => x.id === r.closest("[data-psub]").dataset.psub);
-  if (p) makeSubCard(p, r.value).catch(() => {});
-});
 $("#psub-list").addEventListener("click", async (e) => {
   const ok = e.target.closest("[data-ps-ok]"), plain = e.target.closest("[data-ps-plain]"), no = e.target.closest("[data-ps-no]");
   const btn = ok || plain || no;
@@ -1519,21 +1560,15 @@ Team SPIDERx Coaches`;
     if (!a) return flash("That archer isn't on the roster.", "err");
     btn.disabled = true; btn.textContent = "Saving…";
     const cm = await cardMaker();
-    let blob;
-    if (ok) {
-      if (!p._card) await makeSubCard(p);
-      blob = await cm.canvasToBlob(p._card, 0.88);
-    } else {
-      const img = await cm.loadImage(p.img);
-      blob = await cm.canvasToBlob(cm.toCanvas(img, 1200), 0.88);
-    }
-    const path = `site/team-${a.id}-${Date.now()}.jpg`;
-    await uploadBytes(sref(storage, path), blob, { contentType: "image/jpeg" });
+    const img = await cm.loadImage(p.img);
+    const stamp = Date.now(), path = `site/team-${a.id}-${stamp}.jpg`;
+    await uploadBytes(sref(storage, path), await cm.canvasToBlob(cm.toCanvas(img, 1200), 0.88), { contentType: "image/jpeg" });
     const url = await getDownloadURL(sref(storage, path));
+    const cutUrl = ok ? await uploadCutout(p.img, `site/cut/team-${a.id}-${stamp}`).catch(() => "") : "";
     await setDoc(doc(db, "photosubs", p.id), { status: "approved", img: deleteField(), photoUrl: url, decidedBy: auth.currentUser.email, decidedAt: serverTimestamp() }, { merge: true });
     photoSubs = photoSubs.filter((x) => x.id !== p.id);
     setPhotoBadge(); renderPhotoSubs();
-    await updateArchers([a.id], { photoUrl: url }, `${a.firstName} ${a.lastName}'s photo is on the Our Team page${a.publicShow ? "" : " (switch them on in the Roster tab to show it)"}.`);
+    await updateArchers([a.id], { photoUrl: url, cutUrl }, `${a.firstName} ${a.lastName}'s photo is on the Our Team page${a.publicShow ? "" : " (switch them on in the Roster tab to show it)"}.`);
   } catch (err) {
     flash("Couldn't save: " + err.message, "err");
     btn.disabled = false;

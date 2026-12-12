@@ -181,3 +181,38 @@ export function canvasToJpeg(canvas, maxChars = 850000) {
   return url;
 }
 export const canvasToBlob = (canvas, q = 0.88) => new Promise((ok, bad) => canvas.toBlob((b) => (b ? ok(b) : bad(new Error("Couldn't save the card"))), "image/jpeg", q));
+
+// Just the archer, cut out of the background (transparent), cropped from the top of the head down to the
+// bottom of the photo and centred on the head. Returns { canvas, warnings } or null when no archer is found.
+export async function cutout(img, maxH = 1000) {
+  const src = img instanceof HTMLCanvasElement ? img : toCanvas(img, 1600);
+  const pm = await personMask(src);
+  if (!pm || pm.coverage < 0.04) return null;
+  const k = src.width / pm.w;
+  const person = document.createElement("canvas");
+  person.width = src.width; person.height = src.height;
+  const pg = person.getContext("2d");
+  pg.drawImage(src, 0, 0);
+  pg.globalCompositeOperation = "destination-in";
+  pg.filter = "blur(1.5px)";
+  pg.drawImage(pm.mask, 0, 0, src.width, src.height);
+  const pad = Math.round(src.height * 0.02);
+  const top = Math.max(0, pm.box.top * k - pad), headX = pm.headX * k;
+  const half = Math.max(headX - pm.box.left * k, pm.box.right * k - headX) + pad;
+  const w = Math.round(half * 2), h = Math.round(src.height - top);
+  const s = Math.min(1, maxH / h);
+  const out = document.createElement("canvas");
+  out.width = Math.max(1, Math.round(w * s)); out.height = Math.max(1, Math.round(h * s));
+  out.getContext("2d").drawImage(person, headX - half, top, w, h, 0, 0, out.width, out.height);
+  const warnings = [];
+  if (pm.box.bottom < pm.h * 0.8) warnings.push("The archer looks small in the photo. A closer, waist-up photo will look better.");
+  if (pm.box.top < pm.h * 0.02) warnings.push("The top of the head may be cut off. Leave a little space above the head.");
+  return { canvas: out, warnings };
+}
+// Transparent image file: WebP where the browser can make one, else PNG.
+export function cutoutBlob(canvas) {
+  return new Promise((ok, bad) => canvas.toBlob((b) => {
+    if (b && b.type === "image/webp") return ok(b);
+    canvas.toBlob((p) => (p ? ok(p) : bad(new Error("Couldn't save the cut-out"))), "image/png");
+  }, "image/webp", 0.88));
+}

@@ -5,7 +5,8 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, collection, addDoc, doc, getDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
-import { loadImage, toCanvas, makeCard, canvasToJpeg } from "./card-maker.js?v=1";
+import { loadImage, toCanvas, cutout, canvasToJpeg } from "./card-maker.js?v=2";
+import { pcardHTML } from "./pcard.js?v=1";
 
 const db = getFirestore(initializeApp(firebaseConfig));
 const $ = (s, r = document) => r.querySelector(s);
@@ -72,11 +73,10 @@ $("#ph-file").addEventListener("change", async (e) => {
   // Card preview
   $("#ph-card").innerHTML = `<p class="muted-s">Making a preview of the card…</p>`;
   try {
-    const r = await makeCard(photo.canvas, `${found.first} ${found.last}`);
-    r.canvas.className = "ph-card-canvas";
-    $("#ph-card").innerHTML = "";
-    $("#ph-card").append(r.canvas);
-    if (r.warnings.length) $("#ph-checks").insertAdjacentHTML("beforeend", r.warnings.map((t) => check("warn", t)).join(""));
+    const r = await cutout(photo.canvas);
+    $("#ph-card").innerHTML = pcardHTML({ tag: "div", name: `${found.first} ${found.last}`, cut: r ? r.canvas.toDataURL("image/png") : "", full: r ? "" : photo.canvas.toDataURL("image/jpeg", 0.85) });
+    if (!r) $("#ph-checks").insertAdjacentHTML("beforeend", check("warn", "We couldn't find your archer in this photo. A waist-up photo with a plain background works best."));
+    else if (r.warnings.length) $("#ph-checks").insertAdjacentHTML("beforeend", r.warnings.map((t) => check("warn", t)).join(""));
   } catch {
     $("#ph-card").innerHTML = `<p class="muted-s">The preview couldn't be made on this device. Your coach will make the card.</p>`;
   }
