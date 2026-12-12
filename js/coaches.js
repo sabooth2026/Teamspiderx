@@ -450,7 +450,7 @@ async function loadRoster(republish) {
   renderRoster();
   // After an edit or removal, refresh the public copy so a changed name or a removed archer doesn't linger.
   if (republish) await publishTeam().catch(() => flash("The public team page didn't update. Try again.", "err"));
-  publishPublicKeys().catch(() => {});
+  publishPublicKeys().then(() => photoSubs.length && refreshPendingPhotos()).catch(() => {});
 }
 
 // Sign-ups marked Paid/Verified before the Membership column existed never wrote the membership onto the
@@ -518,7 +518,9 @@ async function publishPublicKeys() {
 
 const BADGES = ["Elite", "Gold", "Platinum"]; // order shown to coaches
 // Membership confirmed through the Sign-ups tab (Paid or Verified), with plan and date.
-const isMember = (a) => a.memberStatus === "verified" || a.memberStatus === "paid";
+const isMember = (a) => a.memberStatus === "verified" || a.memberStatus === "paid" || a.memberStatus === "waived";
+const money = (n) => (n == null || n === "" || isNaN(+n)) ? "" : "$" + (+n % 1 ? (+n).toFixed(2) : String(+n));
+const perPlan = (p) => p === "monthly" ? "/mo" : p === "yearly" ? "/yr" : "";
 /* ---------- Date paid ----------
    Stored as "YYYY-MM-DD" (paidDate) on the roster and the sign-up. Monthly plans charge on that day each month
    for 12 months; yearly plans renew a year later. */
@@ -538,7 +540,7 @@ function scheduleText(plan, v) {
   }
   return "";
 }
-let paidResolve = null;
+let paidResolve = null, paidMoney = false;
 // Membership end: a year from the date paid unless a coach sets another date.
 const defaultExpiry = (paid) => { const d = parseYmd(paid); return d ? ymd(addMonths(d, 12)) : ""; };
 const expiryOf = (a) => a.expiresDate || defaultExpiry(a.paidDate);
@@ -551,7 +553,24 @@ function expiryState(v) {
   return days < 0 ? "expired" : days <= EXPIRING_DAYS ? "soon" : "ok";
 }
 // Resolves to { paidDate, expiresDate } or null when cancelled.
-function askPaidDate({ title, summary = "", plan = "", initial = "", expires = "", ok = "Save", family = [] }) {
+function askPaidDate({ title, summary = "", plan = "", initial = "", expires = "", ok = "Save", family = [], money: m = null }) {
+  $("#paid-money").hidden = !m;
+  paidMoney = !!m;
+  if (m) {
+    $("#paid-waived").checked = !!m.feeWaived;
+    $("#paid-waive-reason").value = m.waiveReason || "";
+    $("#paid-fee").value = m.teamFee ?? "";
+    $("#paid-plan").value = m.plan || "";
+    $("#paid-range").value = m.rangeFee ?? "";
+    $("#paid-range-plan").value = m.rangePlan || "";
+  }
+  const waiveUi = () => {
+    const w = !!m && $("#paid-waived").checked;
+    $("#paid-fee-wrap").hidden = w; $("#paid-reason-wrap").hidden = !w;
+    $("#paid-date-label").textContent = w ? "Membership starts" : "Date paid (first payment in OrgMyRange)";
+  };
+  $("#paid-waived").onchange = waiveUi;
+  waiveUi();
   $("#paid-family-wrap").hidden = !family.length;
   $("#paid-family").checked = true;
   $("#paid-family-names").textContent = family.join(", ");
@@ -586,11 +605,17 @@ $("#paid-form").addEventListener("submit", (e) => {
   const v = $("#paid-date").value, x = $("#paid-expires").value;
   if (!parseYmd(v)) { $("#paid-date").focus(); return; }
   if (!parseYmd(x) || x <= v) { $("#paid-exp-hint").textContent = "The end date has to be after the date paid."; $("#paid-expires").focus(); return; }
-  closePaid({ paidDate: v, expiresDate: x, applyFamily: !$("#paid-family-wrap").hidden && $("#paid-family").checked });
+  const out = { paidDate: v, expiresDate: x, applyFamily: !$("#paid-family-wrap").hidden && $("#paid-family").checked };
+  if (paidMoney) {
+    const num = (id) => { const t = $(id).value.trim(); return t === "" ? null : Math.round(parseFloat(t) * 100) / 100; };
+    out.money = { feeWaived: $("#paid-waived").checked, waiveReason: $("#paid-waive-reason").value.trim(), teamFee: num("#paid-fee"),
+      plan: $("#paid-plan").value, rangeFee: num("#paid-range"), rangePlan: $("#paid-range-plan").value };
+  }
+  closePaid(out);
 });
 
 function memberCell(a) {
-  if (!isMember(a)) return `<span class="muted-s">Not confirmed</span>`;
+  if (!isMember(a)) return `<span class="muted-s">Not confirmed</span><button type="button" class="linkbtn" data-paydate="${esc(a.id)}">+ Set membership</button>`;
   const famN = familyOf(a).length;
   const plan = (a.plan === "yearly" ? "Yearly" : a.plan === "monthly" ? "Monthly" : "") + (famN ? ` family plan (${famN + 1} archers)` : "");
   const by = a.memberCheckedBy ? " by " + a.memberCheckedBy.split("@")[0] : "";
@@ -599,15 +624,19 @@ function memberCell(a) {
   let line, btn, expLine = "";
   if (d) {
     const extra = a.plan === "monthly" ? `bills the ${ordinal(d.getDate())}` : "";
-    line = [plan, `paid ${fmtDate(d)}`, extra].filter(Boolean).join(" · ");
-    btn = `<button type="button" class="linkbtn" data-paydate="${esc(a.id)}" title="${esc(scheduleText(a.plan, a.paidDate))}">Change dates</button>`;
+    line = [plan, `${a.feeWaived ? "since" : "paid"} ${fmtDate(d)}`, extra].filter(Boolean).join(" · ");
+    btn = `<button type="button" class="linkbtn" data-paydate="${esc(a.id)}" title="${esc(scheduleText(a.plan, a.paidDate))}">Edit membership</button>`;
   } else {
     line = [plan, "date paid not set"].filter(Boolean).join(" · ");
     btn = `<button type="button" class="linkbtn linkbtn-warn" data-paydate="${esc(a.id)}">+ Add dates</button>`;
   }
   if (exp) expLine = `<div class="exp exp-${st}">${st === "expired" ? "Expired" : "Expires"} ${fmtDate(parseYmd(exp))}${st === "soon" ? " · soon" : ""}</div>`;
   const head = st === "expired" ? `<span class="member-exp">⚠ Expired</span>` : `<span class="member-ok" title="${esc((a.membership || "") + (by ? " · confirmed" + by : ""))}">✓ ${a.memberStatus === "verified" ? "Verified" : "Paid"}</span>`;
-  return `${head}<div class="muted-s">${esc(line)}</div>${expLine}${btn}`;
+  const team = a.feeWaived ? `Team <strong>$0</strong> <span class="muted-s">(waived)</span>` : a.teamFee != null ? `Team <strong>${money(a.teamFee)}${perPlan(a.plan)}</strong>` : "";
+  const range = a.rangeFee != null ? `Range <strong>${money(a.rangeFee)}${perPlan(a.rangePlan)}</strong>` : "";
+  const amounts = team || range ? `<div class="mem-amt">${[team, range].filter(Boolean).join(" · ")}</div>` : "";
+  const head2 = a.feeWaived && st !== "expired" ? `<span class="member-waived" title="${esc(a.waiveReason || "")}">✓ Fee waived</span>${a.waiveReason ? `<div class="muted-s">${esc(a.waiveReason)}</div>` : ""}` : head;
+  return `${head2}<div class="muted-s">${esc(line)}</div>${amounts}${expLine}${btn}`;
 }
 /* ---------- Families ----------
    Siblings on one family plan share a familyId. The site suggests siblings when archers share a parent email,
@@ -630,7 +659,7 @@ function siblingSuggestions(a) {
     && !(a.notFamily || []).includes(x.id) && !(x.notFamily || []).includes(a.id)
     && contactSigs(x).some((k) => mine.has(k)));
 }
-const MEMBER_FIELDS = ["memberStatus", "plan", "membership", "paidDate", "expiresDate", "memberCheckedBy", "memberCheckedAt"];
+const MEMBER_FIELDS = ["memberStatus", "plan", "membership", "paidDate", "expiresDate", "memberCheckedBy", "memberCheckedAt", "feeWaived", "waiveReason", "rangePlan"];
 // Make every archer in ids (plus anyone already in their families) one family. Archers without a confirmed
 // membership pick up the family's membership and dates.
 async function linkFamily(ids, keepId = "") {
@@ -740,7 +769,8 @@ function renderRoster() {
     : rosterFilter === "member" ? isMember(a) : rosterFilter === "nomember" ? !isMember(a)
     : rosterFilter === "expiring" ? isMember(a) && ["soon", "expired"].includes(expiryState(expiryOf(a)))
     : rosterFilter === "family" ? familyOf(a).length > 0 : rosterFilter === "siblings" ? siblingSuggestions(a).length > 0
-    : rosterFilter === "usa" ? a.usaTeam === true : a.badge === rosterFilter);
+    : rosterFilter === "usa" ? a.usaTeam === true : rosterFilter === "photo" ? hasPhoto(a) : rosterFilter === "nophoto" ? !hasPhoto(a)
+    : rosterFilter === "waived" ? a.feeWaived === true && isMember(a) : a.badge === rosterFilter);
   const rows = roster.filter((a) => pass(a) && (!q || norm([a.firstName, a.lastName, a.division, a.ageClass, a.group, a.club, a.badge].join(" ")).includes(q)));
   const shown = roster.filter((a) => a.publicShow === true).length;
   $("#team-pub-count").textContent = `${shown} of ${roster.length} archer${roster.length === 1 ? "" : "s"} shown`;
@@ -750,13 +780,16 @@ function renderRoster() {
   counts.nomember = roster.length - counts.member;
   counts.family = roster.filter((a) => familyOf(a).length > 0).length;
   counts.usa = roster.filter((a) => a.usaTeam === true).length;
+  counts.photo = roster.filter(hasPhoto).length;
+  counts.nophoto = roster.length - counts.photo;
+  counts.waived = roster.filter((a) => a.feeWaived === true && isMember(a)).length;
   counts.siblings = roster.filter((a) => siblingSuggestions(a).length > 0).length;
   counts.expiring = roster.filter((a) => isMember(a) && ["soon", "expired"].includes(expiryState(expiryOf(a)))).length;
   $$("#roster-filter [data-rf]").forEach((c) => { c.setAttribute("aria-pressed", c.dataset.rf === rosterFilter); c.dataset.n = counts[c.dataset.rf]; });
   $("#roster-count").textContent = `${roster.length} archer${roster.length === 1 ? "" : "s"}`;
   $("#roster-body").innerHTML = rows.length ? rows.map((a) => `
     <tr>
-      <td><strong>${esc(a.firstName)} ${esc(a.lastName)}</strong>${a.photoRelease === false ? ` <span class="nophoto-tag">No photo release</span>` : ""}${familyCell(a)}</td>
+      <td><div class="rname">${photoThumb(a)}<div><strong>${esc(a.firstName)} ${esc(a.lastName)}</strong>${a.photoRelease === false ? ` <span class="nophoto-tag">No photo release</span>` : ""}<div>${photoTag(a)}</div></div></div>${familyCell(a)}</td>
       <td>${memberCell(a)}</td>
       <td><span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${a.publicShow === true}" data-show="${esc(a.id)}" aria-label="Show ${esc(a.firstName)} ${esc(a.lastName)} on the public team page"><span></span></button>${a.publicShow === true ? "Shown" : "Hidden"}</span></td>
       <td><span class="switch-wrap"><button type="button" class="switch switch-usa" role="switch" aria-checked="${a.usaTeam === true}" data-usa="${esc(a.id)}" aria-label="${esc(a.firstName)} ${esc(a.lastName)} is on Team USA"><span></span></button>${a.usaTeam === true ? `<img class="usa-star-sm" src="images/team-usa-star.webp" alt="">${esc(a.usaYear || "")}` : "No"}</span></td>
@@ -786,6 +819,21 @@ async function loadTeamSettings() {
 function publicName(a) {
   const first = String(a.firstName || "").trim(), last = String(a.lastName || "").trim();
   return teamSettings.nameMode === "initial" ? `${first} ${last ? last[0].toUpperCase() + "." : ""}`.trim() : `${first} ${last}`.trim();
+}
+// Roster photo status: on their card (uploaded or built-in), a parent photo waiting, or none.
+const defaultPhoto = (a) => (window.DEFAULT_PHOTOS || {})["elite-" + slug(`${a.firstName} ${a.lastName}`)];
+const hasPhoto = (a) => !!(a.photoUrl || defaultPhoto(a));
+let pendingPhotoIds = new Set();
+const CAM = `<svg class="cam" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/></svg>`;
+function photoThumb(a) {
+  if (hasPhoto(a)) return `<img class="rthumb rthumb-ok" src="${esc(archerPhoto(a))}" alt="" loading="lazy">`;
+  return `<span class="rthumb ${pendingPhotoIds.has(a.id) ? "rthumb-wait" : ""}">${CAM}</span>`;
+}
+function photoTag(a) {
+  const wait = pendingPhotoIds.has(a.id);
+  if (hasPhoto(a)) return `<span class="ptag ptag-ok">${CAM} Photo on card${wait ? " · new one waiting" : ""}</span>`;
+  if (wait) return `<span class="ptag ptag-wait">${CAM} Parent photo waiting</span>`;
+  return `<span class="ptag">${CAM} No photo</span>`;
 }
 // Photo used for an archer: one a coach uploaded on the roster, else their Elite card, else the spider logo.
 function archerPhoto(a) {
@@ -927,11 +975,24 @@ $("#roster-body").addEventListener("click", async (e) => {
     const a = roster.find((x) => x.id === pd.dataset.paydate);
     if (!a) return;
     const fam = familyOf(a);
-    const v = await askPaidDate({ title: `Membership dates: ${a.firstName} ${a.lastName}`, summary: a.membership || "", plan: a.plan, initial: a.paidDate || "", expires: a.expiresDate || "", family: fam.map((x) => x.firstName) });
+    const v = await askPaidDate({ title: `Membership: ${a.firstName} ${a.lastName}`, summary: a.membership || "", plan: a.plan, initial: a.paidDate || "", expires: a.expiresDate || "", family: fam.map((x) => x.firstName),
+      money: { feeWaived: a.feeWaived, waiveReason: a.waiveReason, teamFee: a.teamFee, plan: a.plan, rangeFee: a.rangeFee, rangePlan: a.rangePlan } });
     if (!v) return;
+    const mo = v.money;
+    const shared = { paidDate: v.paidDate, expiresDate: v.expiresDate, feeWaived: mo.feeWaived, waiveReason: mo.feeWaived && mo.waiveReason ? mo.waiveReason : deleteField(),
+      plan: mo.plan || deleteField(), rangePlan: mo.rangePlan || deleteField() };
     const targets = v.applyFamily ? [a, ...fam] : [a];
-    await updateArchers(targets.map((x) => x.id), { paidDate: v.paidDate, expiresDate: v.expiresDate },
-      `Saved for ${targets.map((x) => x.firstName).join(", ")}: paid ${fmtDate(parseYmd(v.paidDate))}, membership ends ${fmtDate(parseYmd(v.expiresDate))}.`);
+    const status = (x) => mo.feeWaived ? "waived" : x.memberStatus === "waived" || !isMember(x) ? "paid" : x.memberStatus;
+    const batch = writeBatch(db);
+    for (const x of targets) {
+      const f = { ...shared, memberStatus: status(x) };
+      if (!isMember(x)) { f.memberCheckedBy = auth.currentUser.email; f.memberCheckedAt = serverTimestamp(); }
+      if (x === a) { f.teamFee = mo.feeWaived || mo.teamFee == null ? deleteField() : mo.teamFee; f.rangeFee = mo.rangeFee == null ? deleteField() : mo.rangeFee; }
+      batch.set(doc(db, "roster", x.id), f, { merge: true });
+    }
+    await batch.commit();
+    await loadRoster(true);
+    flash(`Saved for ${targets.map((x) => x.firstName).join(", ")}: ${mo.feeWaived ? "fee waived" : "paid"}, membership ends ${fmtDate(parseYmd(v.expiresDate))}.`);
     return;
   }
   const edit = e.target.dataset.edit, del = e.target.dataset.del;
@@ -1557,6 +1618,12 @@ $("#cut-all").addEventListener("click", async (e) => {
 /* Photos from parents (photo.html → "photosubs"): coach checks, the site makes the Team SPIDERx card. */
 let photoSubs = [];
 const cardMaker = () => import("./card-maker.js?v=2");
+async function refreshPendingPhotos() {
+  if (!roster.length) return;
+  if (!keyToRoster.size) await buildKeyMap();
+  pendingPhotoIds = new Set(photoSubs.map((p) => keyToRoster.get(p.key)).filter(Boolean));
+  renderRoster();
+}
 function setPhotoBadge() {
   const n = photoSubs.length, b = $("#photo-badge");
   b.textContent = n; b.hidden = !n;
@@ -1565,6 +1632,7 @@ async function loadPhotoSubs(render = true) {
   const snap = await getDocs(query(collection(db, "photosubs"), where("status", "==", "pending")));
   photoSubs = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
   setPhotoBadge();
+  refreshPendingPhotos().catch(() => {});
   if (render) renderPhotoSubs();
 }
 async function renderPhotoSubs() {
@@ -1671,6 +1739,7 @@ $("#psub-list").addEventListener("click", async (e) => {
       if (reason === null) return;
       await setDoc(doc(db, "photosubs", p.id), { status: "declined", reason: reason.trim().slice(0, 200), img: deleteField(), decidedBy: auth.currentUser.email, decidedAt: serverTimestamp() }, { merge: true });
       photoSubs = photoSubs.filter((x) => x.id !== p.id);
+      refreshPendingPhotos().catch(() => {});
       setPhotoBadge(); renderPhotoSubs();
       if (/@/.test(p.contact || "")) {
         const body = `Hi,
@@ -1695,6 +1764,7 @@ Team SPIDERx Coaches`;
     const cutUrl = ok ? await uploadCutout(p.img, `site/cut/team-${a.id}-${stamp}`).catch(() => "") : "";
     await setDoc(doc(db, "photosubs", p.id), { status: "approved", img: deleteField(), photoUrl: url, decidedBy: auth.currentUser.email, decidedAt: serverTimestamp() }, { merge: true });
     photoSubs = photoSubs.filter((x) => x.id !== p.id);
+    refreshPendingPhotos().catch(() => {});
     setPhotoBadge(); renderPhotoSubs();
     const f = p._fit || { z: 1, x: 0, y: 0 }, plainFit = f.z === 1 && !f.x && !f.y;
     const cardFit = cutUrl && !plainFit ? { z: +f.z.toFixed(2), x: +f.x.toFixed(1), y: +f.y.toFixed(1) } : null;
