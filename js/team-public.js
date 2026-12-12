@@ -40,8 +40,9 @@ async function main() {
   // otherwise the whole photo (Elite cards only when full names are shown, since they print the full name).
   function photoOf(a) {
     if (a.noPhoto) return {};
-    if (a.photo) return { cut: a.cut || cutMap[a.photo] || "", full: a.photo };
     const def = uploaded[a.photoKey] || defaults[a.photoKey] || "";
+    // An uploaded photo with no cut-out yet falls back to the archer's built-in card cut-out, so every card matches.
+    if (a.photo) return { cut: a.cut || cutMap[a.photo] || (def && cutMap[def]) || "", full: a.photo };
     return { cut: def ? cutMap[def] || "" : "", full: fullNames ? def : "" };
   }
 
