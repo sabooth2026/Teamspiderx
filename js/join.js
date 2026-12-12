@@ -163,7 +163,7 @@ $("#join-add").addEventListener("click", addArcher);
 const currentPlan = () => (document.querySelector('input[name="plan"]:checked') || {}).value || "monthly";
 function updatePlan() {
   const n = Math.max(1, Math.min(archerCount(), 3));
-  $("#price-monthly").textContent = `$${PRICES.monthly[n - 1]} a month for 12 months`;
+  $("#price-monthly").textContent = `$${PRICES.monthly[n - 1]} a month`;
   $("#price-yearly").textContent = `$${PRICES.yearly[n - 1]} paid once for the year`;
   $("#join-membership").textContent = membershipName(currentPlan(), n);
 }
@@ -179,10 +179,13 @@ function startForm(path, prefill = {}) {
   $("#form-lede").textContent = existing
     ? "Tell us how you pay and check your details. A coach will confirm it in OrgMyRange and send the team WhatsApp invite."
     : mode === "renew"
-      ? "Check your archers' details, then pay for the membership in Texas Archery's range system. We'll walk you through the payment on the next screen."
-      : "Two steps: tell us about your archer here, then pay for the membership in Texas Archery's range system. We'll walk you through the payment on the next screen.";
+      ? "Check your archers' details, then pay for the membership in OrgMyRange. We'll walk you through the payment on the next screen."
+      : "Two steps: tell us about your archer here, then pay for the membership in OrgMyRange. We'll walk you through the payment on the next screen.";
   $("#jh-plan").textContent = existing ? "How are you paying?" : "Membership";
   $("#plan-existing-note").hidden = !existing;
+  // New sign-ups are monthly only (2026–2027 packet). Families already paying yearly can still say so.
+  $("#plan-yearly-opt").hidden = !existing;
+  if (!existing) form.elements.plan.value = "monthly";
   $("#pick-label").textContent = existing ? "A coach will look for" : "In OrgMyRange you'll choose";
   $("#account-field").hidden = !existing;
   $("#join-submit").textContent = existing ? "Send to a coach →" : "Continue to payment →";
@@ -196,6 +199,11 @@ function startForm(path, prefill = {}) {
 }
 
 /* ---------------- Submit ---------------- */
+// Coaches can replace the registration packet (Coaches → Sign-ups); site/packet points to the current PDF.
+getDoc(doc(db, "site", "packet")).then((snap) => {
+  const url = snap.exists() && snap.data().url;
+  if (url) document.querySelectorAll("[data-packet]").forEach((l) => { l.href = url; });
+}).catch(() => {});
 const form = $("#join-form");
 const err = $("#join-error");
 function fail(msg, el) { err.textContent = msg; err.hidden = false; if (el) el.focus(); }
@@ -268,7 +276,7 @@ function showPay({ parentFirst, archers, membership, plan }) {
   $("#join-step1").hidden = true;
   $("#join-step2").hidden = false;
   $("#pay-title").textContent = `Thanks, ${parentFirst}. Now pay for the membership`;
-  $("#pay-lede").textContent = `We've got ${joinNames(archers.map((a) => a.first))}'s details. Payment happens in Texas Archery's range system, OrgMyRange.`;
+  $("#pay-lede").textContent = `We've got ${joinNames(archers.map((a) => a.first))}'s details. Payment happens in OrgMyRange.`;
   $("#pay-membership").textContent = membership;
   $("#pay-price").textContent = plan === "yearly" ? `$${price} for the year` : `$${price} a month, 12-month commitment`;
   $("#pay-step4").innerHTML = `Pick <strong>${esc(membership)}</strong> and finish checkout.`;

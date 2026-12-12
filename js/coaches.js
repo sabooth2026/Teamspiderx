@@ -130,7 +130,38 @@ let signupFilter = "action";
 let waLink = null;
 const FOLLOW_UP_DAYS = 5;
 
+/* Registration packet: coaches upload a new PDF; site/packet points the Join page at it. */
+async function loadPacket() {
+  try {
+    const snap = await getDoc(doc(db, "site", "packet"));
+    if (!snap.exists()) return;
+    const p = snap.data();
+    $("#packet-open").href = p.url;
+    const when = p.updatedAt && p.updatedAt.toDate ? p.updatedAt.toDate().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
+    $("#packet-now").textContent = `Current: ${p.name || "registration packet"}${when ? `, uploaded ${when}` : ""}${p.by ? ` by ${p.by.split("@")[0]}` : ""}. Families read it on the Join page before signing up.`;
+  } catch { /* keep the built-in packet */ }
+}
+$("#packet-file").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) return flash("Please upload a PDF. In Word: File → Save As → PDF.", "err");
+  if (file.size > 10 * 1024 * 1024) return flash("That PDF is over 10 MB. Try saving it again with a smaller file size.", "err");
+  if (!confirm(`Replace the registration packet on the website with "${file.name}"?`)) return;
+  $("#packet-now").textContent = "Uploading…";
+  try {
+    const path = `site/docs/registration-${Date.now()}.pdf`;
+    await uploadBytes(sref(storage, path), file, { contentType: "application/pdf" });
+    const url = await getDownloadURL(sref(storage, path));
+    await setDoc(doc(db, "site", "packet"), { url, name: file.name, path, by: auth.currentUser.email, updatedAt: serverTimestamp() });
+    flash("Done. The Join page now links to the new registration packet.");
+  } catch (err) {
+    flash("Upload failed: " + err.message, "err");
+  }
+  loadPacket();
+});
 async function loadSignups() {
+  loadPacket();
   const snap = await getDocs(query(collection(db, "signups"), orderBy("createdAt", "desc")));
   signups = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   if (!roster.length) await loadRoster();
