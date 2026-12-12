@@ -9,7 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
-import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor } from "./pins-core.js?v=1";
+import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor } from "./pins-core.js?v=1";
 import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason } from "./results-core.js?v=6";
 
 const app = initializeApp(firebaseConfig);
@@ -1863,7 +1863,7 @@ function claimCard(c) {
     ? `<div class="pin-elite">★ Black pin: approving makes ${esc(a.firstName)} SPIDERx Elite. The Elite badge switches on and the Black jersey unlocks. Remember the website photo.</div>` : "";
   let actions;
   if (c.status === "pending") {
-    actions = a ? `<button type="button" class="btn btn-red btn-sm" data-pin-ok="${esc(c.id)}">Approve</button><button type="button" class="btn btn-outline btn-sm" data-pin-no="${esc(c.id)}">Decline</button>`
+    actions = a ? `<button type="button" class="btn btn-red btn-sm" data-pin-ok="${esc(c.id)}">Approve</button><button type="button" class="btn btn-outline btn-sm" data-pin-edit="${esc(c.id)}">Edit</button><button type="button" class="btn btn-outline btn-sm" data-pin-no="${esc(c.id)}">Decline</button>`
       : `<span class="pin-warn">Archer not found on the roster</span><button type="button" class="btn btn-outline btn-sm" data-pin-no="${esc(c.id)}">Decline</button>`;
   } else {
     const by = c.decidedBy ? " by " + esc(c.decidedBy.split("@")[0]) : "";
@@ -1874,9 +1874,87 @@ function claimCard(c) {
   return `<div class="pin-claim">
     <div><div class="pin-claim-name">${esc(c.first)} ${esc(c.last)}</div><div class="muted-s">${when.getTime() ? ago(when) : ""}${c.contact ? " · " + esc(c.contact) : ""}</div></div>
     <div class="pin-claim-pins">${pinDot(c.toPin, 40)}<div><div class="pin-claim-pin">${PINS[c.toPin].name} · ${c.program}</div>${fast.length ? `<div class="pin-fast">+ Fast-tracked: ${fast.map((i) => PINS[i].name).join(", ")}</div>` : ""}</div></div>
-    <div><div class="pin-claim-score">${esc(c.score)}${c.x ? ` · ${esc(c.x)}X` : ""} <span class="muted-s">${esc(roundText(c))}</span></div><div class="muted-s">${esc(c.place || "")}${c.date ? " · " + esc(c.date) : ""}</div><div>${check}</div>${cardLine(c)}${old}${already}${elite}</div>
-    <div class="pin-claim-actions">${actions}</div></div>`;
+    ${pinEditing === c.id ? claimEditForm(c) : `<div><div class="pin-claim-score">${esc(c.score)}${c.x ? ` · ${esc(c.x)}X` : ""} <span class="muted-s">${esc(roundText(c))}</span></div><div class="muted-s">${esc(c.place || "")}${c.date ? " · " + esc(c.date) : ""}</div>${c.editedBy ? `<div class="muted-s">✎ Fixed by ${esc(c.editedBy.split("@")[0])}${c.original ? ` (parent sent: ${esc(c.original)})` : ""}</div>` : ""}<div>${check}</div>${cardLine(c)}${old}${already}${elite}</div>`}
+    <div class="pin-claim-actions">${pinEditing === c.id ? "" : actions}</div></div>`;
 }
+
+/* Fix a parent's report before approving: indoor/outdoor, bow, target face (FITA or NFAA), distance, score, Xs. */
+let pinEditing = null;
+const PIN_BOWS = ["Compound", "Bowhunter", "Recurve", "Barebow"];
+function editSel(f) {
+  const program = f.program.value, bow = f.bow.value, round = f.round.value;
+  return columnFor(pinChart, program, bow, round);
+}
+function claimEditForm(c) {
+  const program = c.program, sel = claimSel(c);
+  const outCol = program === "outdoor" && sel ? sel.col : null;
+  const dists = outCol !== null ? distancesFor(pinChart, outCol) : ["15m", "20m", "25m", "30m", "40m", "50m", "60m", "70m"];
+  const opt = (v, cur, label = v) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(label)}</option>`;
+  return `<form class="pin-edit" data-pin-form="${esc(c.id)}">
+    <div class="pin-edit-row">
+      <label class="field"><span>Program</span><select name="program">${opt("indoor", program, "Indoor")}${opt("outdoor", program, "Outdoor")}</select></label>
+      <label class="field"><span>Bow</span><select name="bow">${PIN_BOWS.map((b) => opt(b, c.bow)).join("")}</select></label>
+      <label class="field" data-indoor ${program === "indoor" ? "" : "hidden"}><span>Target face</span><select name="round">${opt("FITA 40cm", c.round || "FITA 40cm", "FITA 40cm")}${opt("NFAA", c.round, "NFAA (5-spot)")}</select></label>
+      <label class="field" data-outdoor ${program === "outdoor" ? "" : "hidden"}><span>Distance</span><select name="distance">${dists.map((d) => opt(d, c.distance)).join("")}</select></label>
+    </div>
+    <div class="pin-edit-row">
+      <label class="field"><span>Score</span><input name="score" type="number" min="0" max="720" value="${esc(c.score)}" required></label>
+      <label class="field"><span>X count</span><input name="x" type="number" min="0" max="72" value="${esc(c.x || 0)}"></label>
+      <label class="field"><span>Date shot</span><input name="date" type="date" value="${esc(c.date || "")}"></label>
+      <label class="field"><span>Where</span><input name="place" maxlength="120" value="${esc(c.place || "")}"></label>
+    </div>
+    <p class="pin-edit-result" aria-live="polite"></p>
+    <div class="pin-claim-actions"><button type="submit" class="btn btn-red btn-sm">Save changes</button><button type="button" class="btn btn-outline btn-sm" data-pin-cancel>Cancel</button></div>
+  </form>`;
+}
+// Live result while editing: which pin the corrected score earns.
+function editPreview(form) {
+  const c = pinClaims.find((x) => x.id === form.dataset.pinForm);
+  const f = form.elements, program = f.program.value;
+  form.querySelector("[data-indoor]").hidden = program !== "indoor";
+  form.querySelector("[data-outdoor]").hidden = program !== "outdoor";
+  const sel = editSel(f);
+  if (program === "outdoor" && sel) {
+    const keep = f.distance.value, ds = distancesFor(pinChart, sel.col);
+    f.distance.innerHTML = ds.map((d) => `<option${d === keep ? " selected" : ""}>${esc(d)}</option>`).join("");
+  }
+  const a = roster.find((r) => r.id === keyToRoster.get(c.key));
+  const cur = a ? lvl(a[program === "indoor" ? "pinIndoor" : "pinOutdoor"]) : -1;
+  const best = highestPin(pinChart, sel, +f.score.value, +f.x.value || 0, program === "outdoor" ? f.distance.value : "");
+  const out = form.querySelector(".pin-edit-result");
+  if (!sel) { out.innerHTML = `<span class="pin-warn">No pin chart for that bow and target.</span>`; return { sel, best: -1, cur }; }
+  if (best < 0) { out.innerHTML = `<span class="pin-warn">That score doesn't reach the Purple pin on this chart.</span>`; return { sel, best, cur }; }
+  const fast = []; for (let i = cur + 1; i < best; i++) fast.push(PINS[i].name);
+  out.innerHTML = best > cur
+    ? `<span class="pin-ok">✓ Earns the <strong>${PINS[best].name}</strong> ${program} pin</span>${fast.length ? ` <span class="pin-fast">+ fast-tracked: ${fast.join(", ")}</span>` : ""}`
+    : `<span class="pin-warn">Earns ${PINS[best].name}, but ${a ? esc(a.firstName) : "the archer"} already has the ${PINS[cur].name} ${program} pin.</span>`;
+  return { sel, best, cur };
+}
+$("#pin-body").addEventListener("input", (e) => { const form = e.target.closest("[data-pin-form]"); if (form) editPreview(form); });
+$("#pin-body").addEventListener("change", (e) => { const form = e.target.closest("[data-pin-form]"); if (form) editPreview(form); });
+$("#pin-body").addEventListener("submit", async (e) => {
+  const form = e.target.closest("[data-pin-form]");
+  if (!form) return;
+  e.preventDefault();
+  const c = pinClaims.find((x) => x.id === form.dataset.pinForm);
+  const f = form.elements, program = f.program.value;
+  const { sel, best, cur } = editPreview(form);
+  if (!sel || best < 0) return flash("Fix the score or target first: it doesn't earn a pin on that chart.", "err");
+  const fix = {
+    program, bow: f.bow.value, col: `${sel.key}:${sel.col}`, score: +f.score.value, x: +f.x.value || 0,
+    round: program === "indoor" ? f.round.value : "", distance: program === "outdoor" ? f.distance.value : "",
+    date: f.date.value || c.date, place: f.place.value.trim() || c.place,
+    fromPin: cur, toPin: best, editedBy: auth.currentUser.email, editedAt: serverTimestamp()
+  };
+  if (!c.original) fix.original = `${c.score}${c.x ? " · " + c.x + "X" : ""}, ${roundText(c)}`;
+  try {
+    await setDoc(doc(db, "pinclaims", c.id), fix, { merge: true });
+    Object.assign(c, fix, { editedAt: new Date() });
+    pinEditing = null;
+    renderPins();
+    flash(`Saved. ${c.first}'s report now shows the ${PINS[best].name} ${program} pin. Check it, then Approve.`);
+  } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+});
 function pinEntries(program, from, to, extra) {
   const out = [];
   for (let i = from + 1; i <= to; i++) out.push({ program, pin: i, how: i === to ? extra.how : "fast", at: ymd(new Date()), by: auth.currentUser.email, ...(i === to ? extra.detail : { fromScore: extra.detail.score ?? null }) });
@@ -1926,6 +2004,15 @@ async function showCard(id) {
 $("#pin-body").addEventListener("click", async (e) => {
   const card = e.target.closest("[data-pin-card]");
   if (card) return showCard(card.dataset.pinCard);
+  const edit = e.target.closest("[data-pin-edit]");
+  if (edit) {
+    pinEditing = edit.dataset.pinEdit;
+    renderPins();
+    const form = document.querySelector(`[data-pin-form="${CSS.escape(pinEditing)}"]`);
+    if (form) { editPreview(form); form.elements.program.focus(); }
+    return;
+  }
+  if (e.target.closest("[data-pin-cancel]")) { pinEditing = null; renderPins(); return; }
   const ok = e.target.closest("[data-pin-ok]"), no = e.target.closest("[data-pin-no]"), del = e.target.closest("[data-pin-del]");
   const id = (ok || no || del || {}).dataset;
   if (!id) return;
