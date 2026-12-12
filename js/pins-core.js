@@ -14,7 +14,7 @@ export function jerseyFor(level) {
   if (level >= GOLD) return "Platinum";
   if (level >= SILVER) return "Gold";
   if (level >= BLACK) return "Black";
-  return "Blue · Pink · White";
+  return "Maroon · Navy · Pink";
 }
 // Team page badge that goes with that level (Black and Bronze pins = SPIDERx Elite).
 export function badgeFor(level) {

@@ -9,8 +9,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
-import { pcardHTML } from "./pcard.js?v=3";
-import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor } from "./pins-core.js?v=1";
+import { pcardHTML } from "./pcard.js?v=4";
+import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor } from "./pins-core.js?v=2";
 import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason } from "./results-core.js?v=6";
 
 const app = initializeApp(firebaseConfig);
@@ -2432,7 +2432,7 @@ function renderArcherPins() {
     return `<tr><td><strong>${esc(a.firstName)} ${esc(a.lastName)}</strong></td><td>${esc(a.division || "")}</td>
       <td><span class="pin-pick">${pinDot(i, 22)}<select data-pin-set="${esc(a.id)}" data-prog="indoor" aria-label="Indoor pin for ${esc(a.firstName)} ${esc(a.lastName)}">${opts(i)}</select></span></td>
       <td><span class="pin-pick">${pinDot(o, 22)}<select data-pin-set="${esc(a.id)}" data-prog="outdoor" aria-label="Outdoor pin for ${esc(a.firstName)} ${esc(a.lastName)}">${opts(o)}</select></span></td>
-      <td>${Math.max(i, o) >= 0 ? esc(jerseyFor(Math.max(i, o))) : `<span class="muted-s">Blue · Pink · White</span>`}</td>
+      <td>${Math.max(i, o) >= 0 ? esc(jerseyFor(Math.max(i, o))) : `<span class="muted-s">Maroon · Navy · Pink</span>`}</td>
       <td class="muted-s">${last ? `${esc(PINS[last.pin] ? PINS[last.pin].name : "")} ${esc(last.program || "")} · ${esc(last.at || "")}${last.how === "fast" ? " · fast-tracked" : last.how === "manual" ? " · set by coach" : ""}` : ""}</td>
       <td>${!ts.pinsShow ? `<span class="muted-s">Off</span>` : a.publicShow !== true ? `<span class="muted-s">Hidden (not on Our Team page)</span>` : Math.max(i, o) < 0 ? `<span class="muted-s">No pins yet</span>` : `<span class="pin-ok">✓ On the website</span>`}</td></tr>`;
   }).join("")}</tbody></table></div>`;

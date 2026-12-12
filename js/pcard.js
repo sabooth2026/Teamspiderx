@@ -2,7 +2,7 @@
 // "TEAM SPIDERX" on the photo, Indoor/Outdoor pin chips in the top-right corner, the Team USA star,
 // and a nameplate with the bow and jersey. The photo is only the archer, cut out of their background;
 // everything else is drawn here, so it stays sharp and updates by itself.
-import { PINS, jerseyFor } from "./pins-core.js?v=1";
+import { PINS, jerseyFor } from "./pins-core.js?v=2";
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const lvl = (v) => (Number.isInteger(v) && v >= 0 && v <= 10 ? v : -1);

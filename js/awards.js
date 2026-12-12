@@ -5,7 +5,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, collection, addDoc, doc, getDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
-import { PINS, CHART_KEYS, mergeChart, fmtReq, columnFor, distancesFor, highestPin, needText, jerseyFor } from "./pins-core.js?v=1";
+import { PINS, CHART_KEYS, mergeChart, fmtReq, columnFor, distancesFor, highestPin, needText, jerseyFor } from "./pins-core.js?v=2";
 
 const db = getFirestore(initializeApp(firebaseConfig));
 const $ = (s, r = document) => r.querySelector(s);
@@ -22,8 +22,8 @@ async function loadChart() {
 
 /* ---------------- Score tables ---------------- */
 const JERSEY_ROWS = {
-  indoor: [[0, 7, "Blue · Pink · White", "jb-blue"], [7, 2, "Black", "jb-black"], [9, 1, "Gold", "jb-gold"], [10, 1, "Platinum", "jb-plat"]],
-  outdoor: [[0, 7, "Blue · Pink · White", "jb-blue"], [7, 2, "Black", "jb-black"], [9, 2, "Gold", "jb-gold"]]
+  indoor: [[0, 7, "Maroon · Navy · Pink", "jb-blue"], [7, 2, "Black", "jb-black"], [9, 1, "Gold", "jb-gold"], [10, 1, "Platinum", "jb-plat"]],
+  outdoor: [[0, 7, "Maroon · Navy · Pink", "jb-blue"], [7, 2, "Black", "jb-black"], [9, 2, "Gold", "jb-gold"]]
 };
 const NOTES = {
   indoorCompound: "* Purple through Red pins: 11U shoots at 10 yards, everyone else at 20 yards. Use either a 40cm FITA target (30 arrows) or an NFAA target (60 arrows), and read the column for the round you shot.",
