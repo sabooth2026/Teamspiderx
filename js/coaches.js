@@ -1013,7 +1013,7 @@ $("#roster-body").addEventListener("click", async (e) => {
 });
 
 /* Player card framing (Roster → Edit): zoom and move the archer inside their card. Saved as cardFit {z, x, y}. */
-let cutMapCache = null, cardFit = { z: 1, x: 0, y: 0 }, cardArcher = null;
+let cutMapCache = null, cardFit = { z: 1, x: 0, y: 0 }, cardArcher = null, pendingPhoto = null;
 async function cutMapGet() {
   if (!cutMapCache) {
     const snap = await getDoc(doc(db, "site", "cutouts"));
@@ -1027,6 +1027,36 @@ async function archerCut(a) {
   const def = (window.DEFAULT_PHOTOS || {})["elite-" + slug(`${a.firstName} ${a.lastName}`)];
   return (a.photoUrl && m[a.photoUrl]) || (def && m[def]) || "";
 }
+// Coach picked a new photo in Roster → Edit: cut the archer out now, show it in the card to frame, upload on Save.
+function showPendingCard(cutSrc) {
+  const f = $("#archer-form"), a = cardArcher;
+  const name = [f.elements.firstName.value.trim(), f.elements.lastName.value.trim()].filter(Boolean).join(" ") || "Archer";
+  $("#card-adjust").hidden = false;
+  $("#card-adjust-preview").innerHTML = pcardHTML({ tag: "div", name: a ? publicName(a) : name, sub: f.elements.division?.value || (a && (a.division || a.bow)) || "",
+    pi: a ? lvl(a.pinIndoor) : 0, po: a ? lvl(a.pinOutdoor) : 0, badge: a && a.badge, usa: a && a.usaTeam ? { y: a.usaYear || "" } : null, cut: cutSrc });
+  applyFit();
+}
+$("#archer-photo").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  const note = $("#archer-photo-note");
+  note.textContent = "Cutting the archer out of the photo…";
+  try {
+    const cm = await cardMaker();
+    const img = await cm.loadImage(file);
+    const r = await cm.cutout(img);
+    if (!r) { pendingPhoto = null; note.textContent = "Couldn't find the archer in this photo. Try one where they're standing, waist up, against a plain background."; return; }
+    pendingPhoto = { file, canvas: r.canvas };
+    cardFit = { z: 1, x: 0, y: 0 };
+    showPendingCard(r.canvas.toDataURL("image/png"));
+    const warn = (r.warnings || []).filter(Boolean);
+    note.textContent = `New photo ready. Zoom and move the archer in the card below, then click Save.${warn.length ? " Note: " + warn.join(" ") : ""}`;
+  } catch (err) {
+    pendingPhoto = null;
+    note.textContent = "That photo couldn't be read: " + err.message;
+  }
+});
 async function showCardAdjust(a) {
   const box = $("#card-adjust");
   box.hidden = true;
@@ -1090,6 +1120,10 @@ function openArcher(a) {
   f.elements.usaTeam.checked = !!(a && a.usaTeam);
   f.elements.usaYear.value = (a && a.usaYear) || "";
   f.elements.usaDivision.value = (a && a.usaDivision) || "";
+  pendingPhoto = null;
+  $("#archer-photo-note").textContent = "Standing, waist up, team jersey on. The archer is cut out of the background for their player card. Then zoom and move them below and click Save.";
+  $("#archer-photo-now").textContent = !a ? "Add a photo now or later." : hasPhoto(a) ? `${a.firstName} has a player card photo. Upload a new one to replace it.` : `${a.firstName} doesn't have a photo yet.`;
+  if (a && a.photoRelease === false) $("#archer-photo-now").textContent += " No photo release on file, so it won't show on the website.";
   showCardAdjust(a).catch(() => { $("#card-adjust").hidden = true; });
   $("#archer-dialog").showModal();
 }
@@ -1104,9 +1138,28 @@ $("#archer-form").addEventListener("submit", async (e) => {
   data.usaTeam = f.elements.usaTeam.checked;
   data.usaYear = f.elements.usaYear.value.trim().slice(0, 4);
   data.usaDivision = f.elements.usaDivision.value.trim().slice(0, 60);
-  if (!$("#card-adjust").hidden && cardArcher && cardArcher.id === id) {
+  if (!$("#card-adjust").hidden && (pendingPhoto || (cardArcher && cardArcher.id === id))) {
     const def = cardFit.z === 1 && !cardFit.x && !cardFit.y;
     data.cardFit = def ? deleteField() : { z: +cardFit.z.toFixed(2), x: +cardFit.x.toFixed(1), y: +cardFit.y.toFixed(1) };
+  }
+  if (pendingPhoto) {
+    const btn = f.querySelector('button[type="submit"]'), label = btn.textContent;
+    btn.disabled = true; btn.textContent = "Uploading photo…";
+    try {
+      const cm = await cardMaker();
+      const stamp = Date.now(), path = `site/team-${id}-${stamp}.jpg`;
+      await uploadBytes(sref(storage, path), await resizeImage(pendingPhoto.file, 900), { contentType: "image/jpeg" });
+      data.photoUrl = await getDownloadURL(sref(storage, path));
+      const blob = await cm.cutoutBlob(pendingPhoto.canvas);
+      const cpath = `site/cut/team-${id}-${stamp}.${blob.type === "image/webp" ? "webp" : "png"}`;
+      await uploadBytes(sref(storage, cpath), blob, { contentType: blob.type });
+      data.cutUrl = await getDownloadURL(sref(storage, cpath));
+    } catch (err) {
+      btn.disabled = false; btn.textContent = label;
+      return flash("Photo upload failed: " + err.message, "err");
+    }
+    btn.disabled = false; btn.textContent = label;
+    pendingPhoto = null;
   }
   await setDoc(doc(db, "roster", id), { ...data, updatedAt: serverTimestamp() }, { merge: true });
   $("#archer-dialog").close();
