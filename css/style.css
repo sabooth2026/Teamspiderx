@@ -862,3 +862,25 @@ tr.ev-past td{opacity:.55}
 .team-key-star { width: 26px; height: auto; vertical-align: middle; margin-right: 4px; }
 .usa-star-sm { width: 22px; height: auto; vertical-align: middle; margin-right: 4px; }
 .switch-usa[aria-checked="true"] { background: #0A2A6B; border-color: #7FB2FF; }
+
+/* Player cards (Style B): frame in the colour of the archer's highest pin */
+.pcard { list-style: none; background: linear-gradient(135deg, var(--pe), var(--pc) 45%, var(--pe) 55%, var(--pc)); padding: 6px; border-radius: 10px; }
+.pcard-in { background: #0B0B0B; border-radius: 6px; overflow: hidden; height: 100%; display: flex; flex-direction: column; }
+.pcard-photo { position: relative; aspect-ratio: 1; overflow: hidden; background: radial-gradient(circle at 50% 56%, color-mix(in srgb, var(--pe) 38%, transparent), #151515 56%, #070707); }
+.pcard-title { position: absolute; top: 9px; left: 11px; z-index: 3; font: italic 800 clamp(17px, 2.1vw, 22px)/1 var(--display); color: #FFF; white-space: nowrap; text-shadow: 0 2px 6px rgba(0,0,0,.6); }
+.pcard-title b { color: #FF2D2D; font-weight: 800; }
+.pcard-cut { position: absolute; left: 2%; right: 2%; bottom: 0; height: 80%; z-index: 2; }
+.pcard-cut img { width: 100%; height: 100%; object-fit: contain; object-position: center bottom; display: block; }
+.pcard-full { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pcard-logo { position: absolute; inset: 18% 25% 10%; display: flex; align-items: center; justify-content: center; opacity: .8; }
+.pcard-logo img { max-width: 100%; max-height: 100%; }
+.pcard-chips { position: absolute; top: 8px; right: 8px; z-index: 3; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
+.pchip { display: flex; align-items: center; gap: 6px; background: rgba(0,0,0,.6); padding: 3px 9px 3px 4px; border-radius: 14px; }
+.pchip-dot { width: 22px; height: 22px; border-radius: 50%; flex-shrink: 0; background: radial-gradient(circle at 35% 35%, var(--ce), var(--cc) 62%); border: 2px solid var(--ce); box-sizing: border-box; }
+.pchip small { display: block; font-size: 9px; line-height: 1; letter-spacing: .14em; text-transform: uppercase; color: #A3A3A3; }
+.pchip b { font: 700 14px/1.05 var(--display); text-transform: uppercase; color: var(--ce); }
+.pcard-star { position: absolute; top: 18%; left: 5%; width: 25%; z-index: 4; filter: drop-shadow(0 3px 6px rgba(0,0,0,.6)); }
+.pcard-plate { border-top: 3px solid var(--pe); background: linear-gradient(#1A1A1A, #0E0E0E); padding: 10px 12px 11px; text-align: center; flex: 1; }
+.pcard-name { font: 800 24px/1 var(--display); letter-spacing: .08em; text-transform: uppercase; color: #FFF; margin: 0; }
+.pcard-plate p { margin: 4px 0 0; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--pe); }
+.ph-card .pcard, .psub-card .pcard { max-width: 340px; }
