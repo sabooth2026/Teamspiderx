@@ -898,3 +898,8 @@ tr.ev-past td{opacity:.55}
 .card-adjust-ctrl input[type=range] { width: 100%; accent-color: var(--red-bg); }
 .card-adjust-ctrl .nudge { display: flex; gap: 6px; flex-wrap: wrap; }
 @media (max-width: 700px) { .card-adjust { grid-template-columns: 1fr; } }
+.psub-fit { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; font-size: 13px; }
+.psub-fit input[type=range] { width: 100%; accent-color: var(--red-bg); }
+.psub-fit .nudge { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.psub-card .pcard-photo { cursor: grab; touch-action: none; }
+.psub-card .pcard-photo.dragging { cursor: grabbing; }
