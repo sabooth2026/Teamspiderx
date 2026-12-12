@@ -858,7 +858,7 @@ tr.ev-past td{opacity:.55}
 @media (max-width: 700px) { .pin-edit-row { grid-template-columns: 1fr 1fr; } }
 /* Team USA star: Our Team cards + Roster */
 .tcard-media { position: relative; }
-.tcard-usa-star { position: absolute; top: 16%; left: 6%; width: 27%; height: auto; filter: drop-shadow(0 3px 6px rgba(0,0,0,.55)); }
+.tcard-usa-star { position: absolute; top: 21%; left: 5%; width: 26%; height: auto; filter: drop-shadow(0 3px 6px rgba(0,0,0,.55)); }
 .team-key-star { width: 26px; height: auto; vertical-align: middle; margin-right: 4px; }
 .usa-star-sm { width: 22px; height: auto; vertical-align: middle; margin-right: 4px; }
 .switch-usa[aria-checked="true"] { background: #0A2A6B; border-color: #7FB2FF; }
