@@ -2,7 +2,7 @@
 // Reads the public "site/team" document that coaches publish from the Roster tab. It holds only
 // the archers coaches switched on, with their name (as coaches chose to show it), division,
 // age class and badge. Photos come from the Elite cards and coach uploads (site/photos).
-import { pcardHTML } from "./pcard.js?v=1";
+import { pcardHTML } from "./pcard.js?v=2";
 const BASE = "https://firestore.googleapis.com/v1/projects/teamspiderx-e6648/databases/(default)/documents/site/";
 const BADGES = ["Elite", "Gold", "Platinum"]; // order for the counts and filter buttons
 const RANK = { Platinum: 0, Gold: 1, Elite: 2 }; // order of the cards
@@ -79,7 +79,7 @@ async function main() {
     grid.innerHTML = list.length ? list.map((a) => {
       const ph = photoOf(a);
       return pcardHTML({ name: a.name, sub: a.division || a.bow || "", pi: showPins ? lvl(a.pi) : -1, po: showPins ? lvl(a.po) : -1,
-        badge: a.badge || (a.top >= 7 ? "Elite" : ""), usa: a.usa, cut: ph.cut, full: ph.full });
+        badge: a.badge || (a.top >= 7 ? "Elite" : ""), usa: a.usa, cut: ph.cut, full: ph.full, fit: a.fit });
     }).join("") : `<li class="muted team-empty">No archers match.</li>`;
     document.getElementById("team-live").textContent = `${list.length} archer${list.length === 1 ? "" : "s"} shown`;
   }

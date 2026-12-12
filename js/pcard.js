@@ -19,7 +19,14 @@ const chip = (label, i) => {
   return `<span class="pchip" style="--cc:${c};--ce:${e}"><span class="pchip-dot" aria-hidden="true"></span><span><small>${label}</small><b>${esc(PINS[i].name)}</b></span></span>`;
 };
 
-/* a: { name, sub (bow/division), pi, po (pin index or -1), badge, usa (bool or {y}), cut (archer cut-out URL),
+// Coach's framing for one archer: zoom (0.6–1.8) and move (x, y as % of the photo box).
+export function fitStyle(fit) {
+  if (!fit) return "";
+  const z = Math.min(1.8, Math.max(0.6, +fit.z || 1)), x = Math.min(45, Math.max(-45, +fit.x || 0)), y = Math.min(45, Math.max(-45, +fit.y || 0));
+  return z === 1 && !x && !y ? "" : ` style="transform:translate(${x}%,${y}%) scale(${z})"`;
+}
+
+/* a: { name, sub (bow/division), pi, po (pin index or -1), badge, usa (bool or {y}), cut (archer cut-out URL), fit ({z,x,y} coach framing),
         full (a whole photo used when there's no cut-out), tag: "li" | "div" } */
 export function pcardHTML(a) {
   const pi = lvl(a.pi), po = lvl(a.po), top = Math.max(pi, po);
@@ -31,7 +38,7 @@ export function pcardHTML(a) {
   const usaYear = a.usa && a.usa.y ? " " + esc(a.usa.y) : "";
   const pins = [pi >= 0 ? `indoor ${PINS[pi].name}` : "", po >= 0 ? `outdoor ${PINS[po].name}` : ""].filter(Boolean).join(", ");
   const photo = a.cut
-    ? `<span class="pcard-title" aria-hidden="true">TEAM SPIDER<b>X</b></span><span class="pcard-cut"><img src="${esc(a.cut)}" alt="" loading="lazy"></span>`
+    ? `<span class="pcard-title" aria-hidden="true">TEAM SPIDER<b>X</b></span><span class="pcard-cut"${fitStyle(a.fit)}><img src="${esc(a.cut)}" alt="" loading="lazy" draggable="false"></span>`
     : a.full
       ? `<img class="pcard-full" src="${esc(a.full)}" alt="" loading="lazy">`
       : `<span class="pcard-title" aria-hidden="true">TEAM SPIDER<b>X</b></span><span class="pcard-logo" aria-hidden="true"><img src="images/spider-logo.png" alt=""></span>`;

@@ -6,7 +6,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 import { getFirestore, collection, addDoc, doc, getDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 import { loadImage, toCanvas, cutout, canvasToJpeg } from "./card-maker.js?v=2";
-import { pcardHTML } from "./pcard.js?v=1";
+import { pcardHTML } from "./pcard.js?v=2";
 
 const db = getFirestore(initializeApp(firebaseConfig));
 const $ = (s, r = document) => r.querySelector(s);
@@ -24,6 +24,19 @@ async function sha256(text) {
 }
 
 let found = null, photo = null; // photo: { canvas, w, h }
+
+/* Examples at the top: Ellie's and Cole's photos shown as finished player cards. */
+(async () => {
+  try {
+    const snap = await getDoc(doc(db, "site", "cutouts"));
+    const map = snap.exists() && snap.data().data ? JSON.parse(snap.data().data) : {};
+    document.querySelectorAll("[data-ex-src]").forEach((fig) => {
+      const cut = map[fig.dataset.exSrc];
+      if (!cut) return;
+      fig.querySelector("img").outerHTML = pcardHTML({ tag: "div", name: fig.dataset.exName, sub: fig.dataset.exSub, badge: "Platinum", cut });
+    });
+  } catch { /* keep the plain photos */ }
+})();
 
 /* Step 1: find the archer */
 $("#ph-find").addEventListener("submit", async (e) => {

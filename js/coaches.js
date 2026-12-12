@@ -9,7 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
-import { pcardHTML } from "./pcard.js?v=1";
+import { pcardHTML } from "./pcard.js?v=2";
 import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor } from "./pins-core.js?v=1";
 import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason } from "./results-core.js?v=6";
 
@@ -800,6 +800,7 @@ async function publishTeam() {
     const o = { name: publicName(a), badge: BADGES.includes(a.badge) ? a.badge : "", photo: noPhoto ? "" : a.photoUrl || "", photoKey: noPhoto ? "" : "elite-" + slug(`${a.firstName} ${a.lastName}`) };
     if (noPhoto) o.noPhoto = true;
     if (!noPhoto && a.photoUrl && a.cutUrl) o.cut = a.cutUrl;
+    if (!noPhoto && a.cardFit) o.fit = a.cardFit;
     if (a.usaTeam) o.usa = { y: a.usaYear || "", d: a.usaDivision || "" };
     if (teamSettings.detail === "full") o.division = a.division || "";
     // Pins (only when a coach switches "Show archers' pins on the website" on)
@@ -945,6 +946,75 @@ $("#roster-body").addEventListener("click", async (e) => {
   }
 });
 
+/* Player card framing (Roster → Edit): zoom and move the archer inside their card. Saved as cardFit {z, x, y}. */
+let cutMapCache = null, cardFit = { z: 1, x: 0, y: 0 }, cardArcher = null;
+async function cutMapGet() {
+  if (!cutMapCache) {
+    const snap = await getDoc(doc(db, "site", "cutouts"));
+    cutMapCache = snap.exists() && snap.data().data ? JSON.parse(snap.data().data) : {};
+  }
+  return cutMapCache;
+}
+async function archerCut(a) {
+  if (a.photoUrl && a.cutUrl) return a.cutUrl;
+  const m = await cutMapGet();
+  const def = (window.DEFAULT_PHOTOS || {})["elite-" + slug(`${a.firstName} ${a.lastName}`)];
+  return (a.photoUrl && m[a.photoUrl]) || (def && m[def]) || "";
+}
+async function showCardAdjust(a) {
+  const box = $("#card-adjust");
+  box.hidden = true;
+  cardArcher = a || null;
+  cardFit = { z: 1, x: 0, y: 0, ...((a && a.cardFit) || {}) };
+  if (!a || a.photoRelease === false) return;
+  const cut = await archerCut(a);
+  if (!cut || cardArcher !== a) return;
+  box.dataset.cut = cut;
+  box.hidden = false;
+  $("#card-adjust-preview").innerHTML = pcardHTML({ tag: "div", name: publicName(a), sub: a.division || a.bow || "",
+    pi: lvl(a.pinIndoor), po: lvl(a.pinOutdoor), badge: a.badge, usa: a.usaTeam ? { y: a.usaYear || "" } : null, cut });
+  applyFit();
+}
+function applyFit() {
+  cardFit.z = Math.min(1.8, Math.max(0.6, cardFit.z));
+  cardFit.x = Math.min(45, Math.max(-45, cardFit.x));
+  cardFit.y = Math.min(45, Math.max(-45, cardFit.y));
+  const el = $("#card-adjust-preview .pcard-cut");
+  if (el) el.style.transform = `translate(${cardFit.x}%, ${cardFit.y}%) scale(${cardFit.z})`;
+  $("#card-zoom").value = cardFit.z;
+  const def = cardFit.z === 1 && !cardFit.x && !cardFit.y;
+  $("#card-adjust-note").textContent = def ? "Automatic placement." : `Zoom ${Math.round(cardFit.z * 100)}%. Click Save to keep it.`;
+}
+$("#card-zoom").addEventListener("input", (e) => { cardFit.z = +e.target.value; applyFit(); });
+$("#card-reset").addEventListener("click", () => { cardFit = { z: 1, x: 0, y: 0 }; applyFit(); });
+$("#card-adjust").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-nudge]");
+  if (!b) return;
+  const [dx, dy] = b.dataset.nudge.split(",").map(Number);
+  cardFit.x += dx; cardFit.y += dy; applyFit();
+});
+(() => {
+  let drag = null;
+  const box = $("#card-adjust-preview");
+  box.addEventListener("pointerdown", (e) => {
+    const photo = e.target.closest(".pcard-photo"), cut = box.querySelector(".pcard-cut");
+    if (!photo || !cut) return;
+    drag = { sx: e.clientX, sy: e.clientY, x: cardFit.x, y: cardFit.y, w: cut.offsetWidth || 1, h: cut.offsetHeight || 1, photo };
+    photo.classList.add("dragging");
+    photo.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  box.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    cardFit.x = drag.x + ((e.clientX - drag.sx) / drag.w) * 100;
+    cardFit.y = drag.y + ((e.clientY - drag.sy) / drag.h) * 100;
+    applyFit();
+  });
+  const end = () => { if (drag) { drag.photo.classList.remove("dragging"); drag = null; } };
+  box.addEventListener("pointerup", end);
+  box.addEventListener("pointercancel", end);
+})();
+
 function openArcher(a) {
   const f = $("#archer-form");
   f.reset();
@@ -954,6 +1024,7 @@ function openArcher(a) {
   f.elements.usaTeam.checked = !!(a && a.usaTeam);
   f.elements.usaYear.value = (a && a.usaYear) || "";
   f.elements.usaDivision.value = (a && a.usaDivision) || "";
+  showCardAdjust(a).catch(() => { $("#card-adjust").hidden = true; });
   $("#archer-dialog").showModal();
 }
 $("#add-archer").addEventListener("click", () => openArcher(null));
@@ -967,6 +1038,10 @@ $("#archer-form").addEventListener("submit", async (e) => {
   data.usaTeam = f.elements.usaTeam.checked;
   data.usaYear = f.elements.usaYear.value.trim().slice(0, 4);
   data.usaDivision = f.elements.usaDivision.value.trim().slice(0, 60);
+  if (!$("#card-adjust").hidden && cardArcher && cardArcher.id === id) {
+    const def = cardFit.z === 1 && !cardFit.x && !cardFit.y;
+    data.cardFit = def ? deleteField() : { z: +cardFit.z.toFixed(2), x: +cardFit.x.toFixed(1), y: +cardFit.y.toFixed(1) };
+  }
   await setDoc(doc(db, "roster", id), { ...data, updatedAt: serverTimestamp() }, { merge: true });
   $("#archer-dialog").close();
   flash(`${data.firstName} ${data.lastName} saved.`);
