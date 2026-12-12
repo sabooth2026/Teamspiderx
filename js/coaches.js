@@ -162,7 +162,7 @@ function renderSignups() {
   const rows = signups.filter((s) => signupFilter === "all" || (signupFilter === "action" ? needsAction(s) : s.status === signupFilter));
   const pill = (s) => s.status === "pending" ? `<span class="spill spill-pending">Pending payment</span>`
     : s.status === "verify" ? `<span class="spill spill-verify">Existing member · verify</span>`
-    : s.status === "paid" ? `<span class="spill spill-paid">${s.kind === "existing" ? "Verified" : "Paid"} · on roster</span>` : `<span class="spill spill-sent">Invite sent</span>`;
+    : s.status === "paid" ? `<span class="spill spill-paid">${s.feeWaived ? "Fee waived" : s.kind === "existing" ? "Verified" : "Paid"} · on roster</span>` : `<span class="spill spill-sent">Invite sent</span>`;
   $("#signup-body").innerHTML = rows.length ? rows.map((s) => {
     const d = signupDate(s);
     const late = s.status === "pending" && Date.now() - d > FOLLOW_UP_DAYS * 864e5;
@@ -209,10 +209,19 @@ async function markPaid(s) {
   const dates = await askPaidDate({
     title: s.kind === "existing" ? "Verify payment" : "Confirm payment",
     summary: `${verb} "${s.membership}" paid in OrgMyRange for ${s.parentFirst} ${s.parentLast}?\n\n${what}\nPhoto release: ${s.photoOk ? "yes" : "NO (their pictures won't be posted)"}`,
-    plan: s.plan, ok: s.kind === "existing" ? "Verified" : "Paid · add to roster"
+    plan: s.plan, ok: s.kind === "existing" ? "Verified" : "Paid · add to roster", okWaived: "Fee waived · add to roster",
+    money: { plan: s.plan || "" }
   });
   if (!dates) return;
   const { paidDate, expiresDate } = dates;
+  const mo = dates.money || {};
+  const waived = !!mo.feeWaived;
+  const status = waived ? "waived" : s.kind === "existing" ? "verified" : "paid";
+  // Fee waived / amounts: dates, plans and waiver go on every archer; dollar amounts only on the first (a family plan is one fee).
+  const money = (first) => ({ feeWaived: waived, ...(waived && mo.waiveReason ? { waiveReason: mo.waiveReason } : {}), plan: mo.plan || s.plan || "",
+    ...(mo.rangePlan ? { rangePlan: mo.rangePlan } : {}),
+    ...(first && !waived && mo.teamFee != null ? { teamFee: mo.teamFee } : {}), ...(first && mo.rangeFee != null ? { rangeFee: mo.rangeFee } : {}) });
+  let firstDone = false;
   const used = new Set(roster.map((r) => r.id));
   const batch = writeBatch(db);
   const ids = [];
@@ -225,11 +234,12 @@ async function markPaid(s) {
       const fields = {
         parent: `${s.parentFirst} ${s.parentLast}`, phone: s.phone, email: s.email,
         photoRelease: !!s.photoOk, signupId: s.id, updatedAt: serverTimestamp(),
-        membership: s.membership, plan: s.plan, memberStatus: s.kind === "existing" ? "verified" : "paid", paidDate, expiresDate,
+        membership: s.membership, memberStatus: status, paidDate, expiresDate, ...money(!firstDone),
         memberCheckedBy: auth.currentUser.email, memberCheckedAt: serverTimestamp(),
         notes: [match.notes, `${s.kind === "existing" ? "Verified" : "Renewed"} online ${when}: ${s.membership}.`].filter(Boolean).join(" ")
       };
       Object.assign(fields, fam);
+      firstDone = true;
       if (a.bow && !match.division) fields.division = bowToDivision(a.bow);
       batch.set(doc(db, "roster", match.id), fields, { merge: true });
       ids.push(match.id);
@@ -240,9 +250,10 @@ async function markPaid(s) {
       parent: `${s.parentFirst} ${s.parentLast}`, phone: s.phone, email: s.email,
       notes: `${a.birthYear ? `Born ${a.birthYear}. ` : ""}Signed up online ${when}: ${s.membership}.`,
       photoRelease: !!s.photoOk, publicShow: false, badge: "", signupId: s.id, updatedAt: serverTimestamp(),
-      membership: s.membership, plan: s.plan, memberStatus: s.kind === "existing" ? "verified" : "paid", paidDate, expiresDate,
+      membership: s.membership, memberStatus: status, paidDate, expiresDate, ...money(!firstDone),
       memberCheckedBy: auth.currentUser.email, memberCheckedAt: serverTimestamp(), ...fam,
     };
+    firstDone = true;
     const base = rosterId(data);
     let id = base, n = 2;
     while (used.has(id)) id = `${base}-${n++}`;
@@ -250,9 +261,9 @@ async function markPaid(s) {
     ids.push(id);
     batch.set(doc(db, "roster", id), data);
   }
-  batch.set(doc(db, "signups", s.id), { status: "paid", paidBy: auth.currentUser.email, paidAt: serverTimestamp(), paidDate, expiresDate, rosterIds: ids }, { merge: true });
+  batch.set(doc(db, "signups", s.id), { status: "paid", feeWaived: waived, paidBy: auth.currentUser.email, paidAt: serverTimestamp(), paidDate, expiresDate, rosterIds: ids }, { merge: true });
   await batch.commit();
-  flash(`Done: ${[...upd, ...add].join(", ")} ${s.kind === "existing" ? "verified" : "on the roster"}. Next: send the WhatsApp invite.`);
+  flash(`Done: ${[...upd, ...add].join(", ")} ${waived ? "on the roster, fee waived" : s.kind === "existing" ? "verified" : "on the roster"}. Next: send the WhatsApp invite.`);
   await loadRoster(true); // refreshes the public team page, member fingerprints and photo release list
   await loadSignups();
 }
@@ -554,7 +565,7 @@ function expiryState(v) {
   return days < 0 ? "expired" : days <= EXPIRING_DAYS ? "soon" : "ok";
 }
 // Resolves to { paidDate, expiresDate } or null when cancelled.
-function askPaidDate({ title, summary = "", plan = "", initial = "", expires = "", ok = "Save", family = [], money: m = null }) {
+function askPaidDate({ title, summary = "", plan = "", initial = "", expires = "", ok = "Save", okWaived = "", family = [], money: m = null }) {
   $("#paid-money").hidden = !m;
   paidMoney = !!m;
   if (m) {
@@ -569,6 +580,7 @@ function askPaidDate({ title, summary = "", plan = "", initial = "", expires = "
     const w = !!m && $("#paid-waived").checked;
     $("#paid-fee-wrap").hidden = w; $("#paid-reason-wrap").hidden = !w;
     $("#paid-date-label").textContent = w ? "Membership starts" : "Date paid (first payment in OrgMyRange)";
+    if (okWaived) $("#paid-ok").textContent = w ? okWaived : ok;
   };
   $("#paid-waived").onchange = waiveUi;
   waiveUi();
@@ -585,6 +597,7 @@ function askPaidDate({ title, summary = "", plan = "", initial = "", expires = "
   let custom = !!expires && expires !== defaultExpiry(initial || today);
   $("#paid-expires").value = expires || defaultExpiry($("#paid-date").value);
   $("#paid-ok").textContent = ok;
+  waiveUi();
   const hint = () => {
     $("#paid-hint").textContent = scheduleText(plan, $("#paid-date").value) || (plan ? "" : "No plan on file (monthly or yearly), so there's no schedule to show.");
     const st = expiryState($("#paid-expires").value);
