@@ -24,7 +24,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#0A0A0A">
-<link rel="stylesheet" href="css/style.css?v=44">
+<link rel="stylesheet" href="css/style.css?v=46">
 </head>
 <body>
 
@@ -303,6 +303,22 @@
         </div>
         <p class="muted-s">Shows the Team USA badge and lists them first on the Our Team page (when they’re switched on for the website). SPIDERx Elite is automatic from the Black pin.</p>
       </fieldset>
+      <fieldset class="card-adjust" id="card-adjust" hidden>
+        <legend>Player card</legend>
+        <div id="card-adjust-preview"></div>
+        <div class="card-adjust-ctrl">
+          <p class="muted-s" style="margin:0">Drag the archer in the card to move them. Use the slider to zoom in or out. This only changes how the photo sits in the card; the photo itself isn't changed.</p>
+          <label>Zoom <input type="range" id="card-zoom" min="0.6" max="1.8" step="0.02" value="1"></label>
+          <div class="nudge" role="group" aria-label="Move the archer">
+            <button type="button" class="btn btn-outline btn-sm" data-nudge="0,-2">↑ Up</button>
+            <button type="button" class="btn btn-outline btn-sm" data-nudge="0,2">↓ Down</button>
+            <button type="button" class="btn btn-outline btn-sm" data-nudge="-2,0">← Left</button>
+            <button type="button" class="btn btn-outline btn-sm" data-nudge="2,0">Right →</button>
+            <button type="button" class="link-btn" id="card-reset">Reset</button>
+          </div>
+          <p class="muted-s" id="card-adjust-note" style="margin:0"></p>
+        </div>
+      </fieldset>
       <datalist id="divisions"><option value="Compound"><option value="Recurve"><option value="Barebow"><option value="Bowhunter"></datalist>
       <div class="dialog-actions"><button type="button" id="archer-cancel" class="btn btn-outline">Cancel</button><button class="btn btn-red" type="submit">Save</button></div>
     </form>
@@ -429,6 +445,6 @@
 </footer>
 <script>window.ELITE_ROSTER=["Andrew Xie", "Caelan Shanklin", "Cole Ware", "Connor Goehring", "Ellie Booth", "Hasan El-Abid", "Jacob Goff", "Jewel Blakey", "Joel Bonner", "Joshua Judice", "Josiah Herrington", "Khadijah El-Abid", "Kinley Harris", "Landry Blakey", "Micah Xie", "Milla Shanklin", "Miriam Randall", "Omar El-Abid", "Riley Berger", "Ryleigh Telischak", "Sofia Daily", "Teal Mazzola", "Trustin Nelson", "Vivian Wong"];window.DEFAULT_PHOTOS={"hero": "images/hero.jpg", "program-elite": "images/elite.jpg", "program-youth": "images/program.jpg", "usa-caelan-shanklin": "images/usa-caelan.webp", "usa-micah-xie": "images/usa-micah.webp", "usa-connor-goehring": "images/usa-connor.webp", "usa-jewel-blakey": "images/usa-jewel.webp", "usa-vivian-wong": "images/usa-vivian.webp", "usa-hasan-el-abid": "images/usa-hasan.webp", "elite-andrew-xie": "images/elite/andrew-xie.webp", "elite-caelan-shanklin": "images/elite/caelan-shanklin.webp", "elite-cole-ware": "images/elite/cole-ware.webp", "elite-connor-goehring": "images/elite/connor-goehring.webp", "elite-ellie-booth": "images/elite/ellie-booth.webp", "elite-hasan-el-abid": "images/elite/hasan-el-abid.webp", "elite-jacob-goff": "images/elite/jacob-goff.webp", "elite-jewel-blakey": "images/elite/jewel-blakey.webp", "elite-joel-bonner": "images/elite/joel-bonner.webp", "elite-joshua-judice": "images/elite/joshua-judice.webp", "elite-josiah-herrington": "images/elite/josiah-herrington.webp", "elite-khadijah-el-abid": "images/elite/khadijah-el-abid.webp", "elite-kinley-harris": "images/elite/kinley-harris.webp", "elite-landry-blakey": "images/elite/landry-blakey.webp", "elite-micah-xie": "images/elite/micah-xie.webp", "elite-milla-shanklin": "images/elite/milla-shanklin.webp", "elite-miriam-randall": "images/elite/miriam-randall.webp", "elite-omar-el-abid": "images/elite/omar-el-abid.webp", "elite-riley-berger": "images/elite/riley-berger.webp", "elite-ryleigh-telischak": "images/elite/ryleigh-telischak.webp", "elite-sofia-daily": "images/elite/sofia-daily.webp", "elite-teal-mazzola": "images/elite/teal-mazzola.webp", "elite-trustin-nelson": "images/elite/trustin-nelson.webp", "elite-vivian-wong": "images/elite/vivian-wong.webp"};</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script type="module" src="js/coaches.js?v=39"></script>
+<script type="module" src="js/coaches.js?v=40"></script>
 </body>
 </html>
