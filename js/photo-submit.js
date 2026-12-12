@@ -6,7 +6,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 import { getFirestore, collection, addDoc, doc, getDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 import { loadImage, toCanvas, cutout, canvasToJpeg } from "./card-maker.js?v=2";
-import { pcardHTML } from "./pcard.js?v=2";
+import { pcardHTML } from "./pcard.js?v=3";
 
 const db = getFirestore(initializeApp(firebaseConfig));
 const $ = (s, r = document) => r.querySelector(s);

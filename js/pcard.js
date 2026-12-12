@@ -13,7 +13,37 @@ function lighten(hex, amt = 0.45) {
   const n = parseInt(m[1], 16), mix = (c) => Math.round(c + (255 - c) * amt);
   return `#${[mix(n >> 16), mix((n >> 8) & 255), mix(n & 255)].map((c) => c.toString(16).padStart(2, "0")).join("")}`;
 }
-const BADGE_LEVEL = { Elite: 7, Gold: 9, Platinum: 10 }; // frame colour before any pins are recorded
+const BADGE_LEVEL = { Elite: 7, Gold: 9, Platinum: 10 }; // level before any pins are recorded
+
+// Four team levels: Maroon (everyone starts here), Elite Team (Black jersey), Gold Team (Silver pin), Platinum Team (Gold pin).
+// Each has its own frame, smoke colours behind the archer, and band across the bottom of the photo.
+const TEAMS = {
+  maroon:   { name: "", frame: "#7A1430", edge: "#C4466A", base: "#0e0407", s1: "#5e0d22", s2: "#8f1b3c", cut2: -1.45 },
+  elite:    { name: "Elite Team", frame: "#1a1a1a", edge: "#C8102E", base: "#040404", s1: "#5a5a5a", s2: "#b0101f", cut2: -1.75, band: "rgba(200,16,46,.95)" },
+  gold:     { name: "Gold Team", frame: "#B8902F", edge: "#F0D58A", base: "#0c0802", s1: "#8a6a1f", s2: "#e9c770", cut2: -1.45, band: "rgba(176,135,40,.95)" },
+  platinum: { name: "Platinum Team", frame: "#9AA3AD", edge: "#F2F4F7", base: "#0b0d10", s1: "#7d8794", s2: "#e8ecf1", cut2: -1.45, band: "rgba(120,130,142,.95)" },
+};
+export function teamFor(level) {
+  return level >= 10 ? "platinum" : level >= 9 ? "gold" : level >= 7 ? "elite" : "maroon";
+}
+const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255].map((v) => v.toFixed(3)); };
+let smokeN = 0;
+function hash(str) { let h = 7; for (const ch of String(str)) h = (h * 31 + ch.charCodeAt(0)) % 997; return h; }
+// Smoke behind the archer: two layers of soft noise in the team's colours, fading out toward the edges.
+function smokeSVG(t, seedText) {
+  const T = TEAMS[t], id = "sm" + (++smokeN), seed = 1 + hash(seedText);
+  const layer = (col, freq, oct, sd, o, op) => {
+    const [r, g, b] = rgb(col);
+    return `<filter id="${id}f${sd}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="${freq}" numOctaves="${oct}" seed="${sd}"/>` +
+      `<feColorMatrix type="matrix" values="0 0 0 0 ${r}  0 0 0 0 ${g}  0 0 0 0 ${b}  ${o[0]} 0 0 0 ${o[1]}"/></filter>` +
+      `<rect width="100%" height="100%" filter="url(#${id}f${sd})" mask="url(#${id}m)" opacity="${op}"/>`;
+  };
+  return `<svg class="pcard-smoke" viewBox="0 0 300 300" preserveAspectRatio="none" aria-hidden="true">` +
+    `<defs><radialGradient id="${id}g" cx="50%" cy="58%" r="62%"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#fff" stop-opacity=".8"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>` +
+    `<mask id="${id}m"><rect width="100%" height="100%" fill="url(#${id}g)"/></mask></defs>` +
+    `<rect width="100%" height="100%" fill="${T.base}"/>` +
+    layer(T.s1, "0.010 0.016", 4, seed, [2.6, -1.0], 1) + layer(T.s2, "0.016 0.024", 5, seed + 7, [3.0, T.cut2], 0.95) + `</svg>`;
+}
 const chip = (label, i) => {
   const c = PINS[i].color, e = lighten(c);
   return `<span class="pchip" style="--cc:${c};--ce:${e}"><span class="pchip-dot" aria-hidden="true"></span><span><small>${label}</small><b>${esc(PINS[i].name)}</b></span></span>`;
@@ -31,9 +61,10 @@ export function fitStyle(fit) {
 export function pcardHTML(a) {
   const pi = lvl(a.pi), po = lvl(a.po), top = Math.max(pi, po);
   const level = top >= 0 ? top : BADGE_LEVEL[a.badge] ?? -1;
-  const c = level >= 0 ? PINS[level].color : "#262626", e = level >= 0 ? lighten(PINS[level].color) : "#4B4B4B";
-  const jersey = top >= 0 ? `${jerseyFor(top)} jersey` : a.badge === "Elite" ? "SPIDERx Elite" : a.badge ? `${a.badge}` : "";
-  const sub = [a.sub, jersey].filter(Boolean).map(esc).join(" · ");
+  const team = teamFor(level), T = TEAMS[team];
+  const c = T.frame, e = T.edge;
+  const sub = [a.sub, T.name].filter(Boolean).map(esc).join(" · ");
+  const band = T.name ? `<span class="pcard-team" style="--tb:${T.band}">${esc(T.name)}</span>` : "";
   const chips = [pi >= 0 ? chip("Indoor", pi) : "", po >= 0 ? chip("Outdoor", po) : ""].join("");
   const usaYear = a.usa && a.usa.y ? " " + esc(a.usa.y) : "";
   const pins = [pi >= 0 ? `indoor ${PINS[pi].name}` : "", po >= 0 ? `outdoor ${PINS[po].name}` : ""].filter(Boolean).join(", ");
@@ -45,7 +76,7 @@ export function pcardHTML(a) {
   const tag = a.tag || "li";
   return `<${tag} class="pcard" style="--pc:${c};--pe:${e}">
     <div class="pcard-in">
-      <div class="pcard-photo">${photo}${chips ? `<span class="pcard-chips">${chips}</span>` : ""}${a.usa ? `<img class="pcard-star" src="images/team-usa-star.webp" alt="Team USA${usaYear}" title="Team USA${usaYear}">` : ""}</div>
+      <div class="pcard-photo pcard-${team}">${smokeSVG(team, a.name)}${photo}${band}${chips ? `<span class="pcard-chips">${chips}</span>` : ""}${a.usa ? `<img class="pcard-star" src="images/team-usa-star.webp" alt="Team USA${usaYear}" title="Team USA${usaYear}">` : ""}</div>
       <div class="pcard-plate"><h2 class="pcard-name">${esc(a.name)}</h2>${sub ? `<p>${sub}</p>` : ""}${pins ? `<span class="sr-only">Pins: ${pins}</span>` : ""}</div>
     </div></${tag}>`;
 }

@@ -2,7 +2,7 @@
 // Reads the public "site/team" document that coaches publish from the Roster tab. It holds only
 // the archers coaches switched on, with their name (as coaches chose to show it), division,
 // age class and badge. Photos come from the Elite cards and coach uploads (site/photos).
-import { pcardHTML } from "./pcard.js?v=2";
+import { pcardHTML } from "./pcard.js?v=3";
 const BASE = "https://firestore.googleapis.com/v1/projects/teamspiderx-e6648/databases/(default)/documents/site/";
 const BADGES = ["Elite", "Gold", "Platinum"]; // order for the counts and filter buttons
 const RANK = { Platinum: 0, Gold: 1, Elite: 2 }; // order of the cards
