@@ -1601,10 +1601,64 @@ async function makeSubCard(p) {
   const r = await cm.cutout(await cm.loadImage(p.img));
   el.innerHTML = pcardHTML({ tag: "div", name: a ? publicName(a) : `${p.first} ${p.last}`, sub: a ? a.division || a.bow || "" : "",
     pi: a ? lvl(a.pinIndoor) : -1, po: a ? lvl(a.pinOutdoor) : -1, badge: a ? a.badge : "", usa: a && a.usaTeam ? { y: a.usaYear || "" } : null,
-    cut: r ? r.canvas.toDataURL("image/png") : "", full: r ? "" : p.img });
+    cut: r ? r.canvas.toDataURL("image/png") : "", full: r ? "" : p.img, fit: a && a.cardFit });
+  p._fit = { z: 1, x: 0, y: 0, ...((a && a.cardFit) || {}) };
+  if (r) {
+    el.insertAdjacentHTML("beforeend", `<div class="psub-fit">
+      <label>Zoom <input type="range" class="psub-zoom" min="0.6" max="1.8" step="0.02" value="${p._fit.z}"></label>
+      <div class="nudge"><button type="button" class="btn btn-outline btn-sm" data-pnudge="0,-2">↑</button><button type="button" class="btn btn-outline btn-sm" data-pnudge="0,2">↓</button><button type="button" class="btn btn-outline btn-sm" data-pnudge="-2,0">←</button><button type="button" class="btn btn-outline btn-sm" data-pnudge="2,0">→</button><button type="button" class="link-btn" data-preset>Reset</button></div>
+      <span class="muted-s">Drag the archer to move them.</span></div>`);
+    psubApplyFit(p);
+  }
   const note = document.querySelector(`[data-psub="${CSS.escape(p.id)}"] .psub-note`);
   if (note) note.innerHTML = (r ? r.warnings : ["The archer couldn't be cut out of this photo. Use \"Use photo as is\" or ask for a new photo."]).map((w) => `<span class="ph-warn">⚠ ${esc(w)}</span>`).join("<br>");
 }
+function psubApplyFit(p) {
+  const f = p._fit;
+  f.z = Math.min(1.8, Math.max(0.6, f.z)); f.x = Math.min(45, Math.max(-45, f.x)); f.y = Math.min(45, Math.max(-45, f.y));
+  const box = document.querySelector(`[data-psub="${CSS.escape(p.id)}"]`);
+  const cut = box && box.querySelector(".pcard-cut");
+  if (cut) cut.style.transform = `translate(${f.x}%, ${f.y}%) scale(${f.z})`;
+  const zoom = box && box.querySelector(".psub-zoom");
+  if (zoom) zoom.value = f.z;
+}
+const psubOf = (el) => { const b = el.closest("[data-psub]"); return b && photoSubs.find((x) => x.id === b.dataset.psub); };
+$("#psub-list").addEventListener("input", (e) => {
+  if (!e.target.classList.contains("psub-zoom")) return;
+  const p = psubOf(e.target);
+  if (p && p._fit) { p._fit.z = +e.target.value; psubApplyFit(p); }
+});
+(() => {
+  let drag = null;
+  const list = $("#psub-list");
+  list.addEventListener("pointerdown", (e) => {
+    const photo = e.target.closest(".psub-card .pcard-photo");
+    const p = photo && psubOf(photo), cut = photo && photo.querySelector(".pcard-cut");
+    if (!p || !p._fit || !cut) return;
+    drag = { p, photo, sx: e.clientX, sy: e.clientY, x: p._fit.x, y: p._fit.y, w: cut.offsetWidth || 1, h: cut.offsetHeight || 1 };
+    photo.classList.add("dragging");
+    photo.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  list.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    drag.p._fit.x = drag.x + ((e.clientX - drag.sx) / drag.w) * 100;
+    drag.p._fit.y = drag.y + ((e.clientY - drag.sy) / drag.h) * 100;
+    psubApplyFit(drag.p);
+  });
+  const end = () => { if (drag) { drag.photo.classList.remove("dragging"); drag = null; } };
+  list.addEventListener("pointerup", end);
+  list.addEventListener("pointercancel", end);
+})();
+$("#psub-list").addEventListener("click", (e) => {
+  const n = e.target.closest("[data-pnudge]"), r = e.target.closest("[data-preset]");
+  if (!n && !r) return;
+  const p = psubOf(e.target);
+  if (!p || !p._fit) return;
+  if (r) p._fit = { z: 1, x: 0, y: 0 };
+  else { const [dx, dy] = n.dataset.pnudge.split(",").map(Number); p._fit.x += dx; p._fit.y += dy; }
+  psubApplyFit(p);
+});
 $("#psub-list").addEventListener("click", async (e) => {
   const ok = e.target.closest("[data-ps-ok]"), plain = e.target.closest("[data-ps-plain]"), no = e.target.closest("[data-ps-no]");
   const btn = ok || plain || no;
@@ -1643,7 +1697,9 @@ Team SPIDERx Coaches`;
     await setDoc(doc(db, "photosubs", p.id), { status: "approved", img: deleteField(), photoUrl: url, decidedBy: auth.currentUser.email, decidedAt: serverTimestamp() }, { merge: true });
     photoSubs = photoSubs.filter((x) => x.id !== p.id);
     setPhotoBadge(); renderPhotoSubs();
-    await updateArchers([a.id], { photoUrl: url, cutUrl }, `${a.firstName} ${a.lastName}'s photo is on the Our Team page${a.publicShow ? "" : " (switch them on in the Roster tab to show it)"}.`);
+    const f = p._fit || { z: 1, x: 0, y: 0 }, plainFit = f.z === 1 && !f.x && !f.y;
+    const cardFit = cutUrl && !plainFit ? { z: +f.z.toFixed(2), x: +f.x.toFixed(1), y: +f.y.toFixed(1) } : null;
+    await updateArchers([a.id], { photoUrl: url, cutUrl, cardFit }, `${a.firstName} ${a.lastName}'s photo is on the Our Team page${a.publicShow ? "" : " (switch them on in the Roster tab to show it)"}.`);
   } catch (err) {
     flash("Couldn't save: " + err.message, "err");
     btn.disabled = false;
