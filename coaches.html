@@ -24,7 +24,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#0A0A0A">
-<link rel="stylesheet" href="css/style.css?v=47">
+<link rel="stylesheet" href="css/style.css?v=48">
 </head>
 <body>
 
@@ -119,8 +119,11 @@
           <button type="button" class="chip" data-rf="shown" aria-pressed="false">Shown</button>
           <button type="button" class="chip" data-rf="hidden" aria-pressed="false">Hidden</button>
           <button type="button" class="chip" data-rf="usa" aria-pressed="false">Team USA</button>
+          <button type="button" class="chip" data-rf="photo" aria-pressed="false">Has photo</button>
+          <button type="button" class="chip" data-rf="nophoto" aria-pressed="false">No photo</button>
           <button type="button" class="chip" data-rf="member" aria-pressed="false">Membership confirmed</button>
           <button type="button" class="chip" data-rf="nomember" aria-pressed="false">Not confirmed</button>
+          <button type="button" class="chip" data-rf="waived" aria-pressed="false">Fee waived</button>
           <button type="button" class="chip" data-rf="expiring" aria-pressed="false" title="Expired, or ending in the next 30 days">Expiring / expired</button>
           <button type="button" class="chip" data-rf="family" aria-pressed="false">Families</button>
           <button type="button" class="chip" data-rf="siblings" aria-pressed="false" title="Archers who share a parent email, phone or name but aren't linked yet">Sibling suggestions</button>
@@ -385,11 +388,24 @@
     <form id="paid-form">
       <h3 id="paid-title">Confirm payment</h3>
       <p id="paid-summary" class="paid-summary"></p>
-      <label class="field"><span>Date they paid (first payment in OrgMyRange)</span><input id="paid-date" type="date" required></label>
+      <label class="field"><span id="paid-date-label">Date they paid (first payment in OrgMyRange)</span><input id="paid-date" type="date" required></label>
       <p id="paid-hint" class="paid-hint"></p>
       <label id="paid-family-wrap" class="check-line" hidden><input type="checkbox" id="paid-family" checked> <span>Use the same dates for the family: <strong id="paid-family-names"></strong></span></label>
       <label class="field"><span>Membership ends</span><input id="paid-expires" type="date" required></label>
       <p class="paid-exp-hint"><span id="paid-exp-hint"></span> <button type="button" id="paid-exp-reset" class="linkbtn linkbtn-inline" hidden>Use a year from the date paid</button></p>
+      <div id="paid-money" class="paid-money" hidden>
+        <label class="waive-line"><input type="checkbox" id="paid-waived" class="sw-input"><span class="sw-track" aria-hidden="true"></span><span><strong>Fee waived</strong><span class="muted-s">They're a member without paying the team fee.</span></span></label>
+        <div class="paid-grid">
+          <label class="field" id="paid-fee-wrap"><span>Team fee paid ($)</span><input id="paid-fee" type="number" min="0" step="0.01" inputmode="decimal" placeholder="e.g. 600"></label>
+          <label class="field" id="paid-reason-wrap" hidden><span>Reason (optional)</span><input id="paid-waive-reason" maxlength="80" placeholder="e.g. Coach's child"></label>
+          <label class="field"><span>Team plan</span><select id="paid-plan"><option value="">Not set</option><option value="yearly">Yearly</option><option value="monthly">Monthly</option></select></label>
+        </div>
+        <div class="paid-grid paid-range">
+          <label class="field"><span>Range membership ($)</span><input id="paid-range" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Leave blank if none"></label>
+          <label class="field"><span>Range plan</span><select id="paid-range-plan"><option value="">Not set</option><option value="yearly">Yearly</option><option value="monthly">Monthly</option></select></label>
+        </div>
+        <p class="muted-s">Amounts are for coaches only and never shown on the website. The family checkbox above copies the dates, plans and fee waived, not the amounts.</p>
+      </div>
       <div class="dialog-actions"><button type="button" id="paid-cancel" class="btn btn-outline">Cancel</button><button class="btn btn-red" type="submit" id="paid-ok">Save</button></div>
     </form>
   </dialog>
@@ -445,6 +461,6 @@
 </footer>
 <script>window.ELITE_ROSTER=["Andrew Xie", "Caelan Shanklin", "Cole Ware", "Connor Goehring", "Ellie Booth", "Hasan El-Abid", "Jacob Goff", "Jewel Blakey", "Joel Bonner", "Joshua Judice", "Josiah Herrington", "Khadijah El-Abid", "Kinley Harris", "Landry Blakey", "Micah Xie", "Milla Shanklin", "Miriam Randall", "Omar El-Abid", "Riley Berger", "Ryleigh Telischak", "Sofia Daily", "Teal Mazzola", "Trustin Nelson", "Vivian Wong"];window.DEFAULT_PHOTOS={"hero": "images/hero.jpg", "program-elite": "images/elite.jpg", "program-youth": "images/program.jpg", "usa-caelan-shanklin": "images/usa-caelan.webp", "usa-micah-xie": "images/usa-micah.webp", "usa-connor-goehring": "images/usa-connor.webp", "usa-jewel-blakey": "images/usa-jewel.webp", "usa-vivian-wong": "images/usa-vivian.webp", "usa-hasan-el-abid": "images/usa-hasan.webp", "elite-andrew-xie": "images/elite/andrew-xie.webp", "elite-caelan-shanklin": "images/elite/caelan-shanklin.webp", "elite-cole-ware": "images/elite/cole-ware.webp", "elite-connor-goehring": "images/elite/connor-goehring.webp", "elite-ellie-booth": "images/elite/ellie-booth.webp", "elite-hasan-el-abid": "images/elite/hasan-el-abid.webp", "elite-jacob-goff": "images/elite/jacob-goff.webp", "elite-jewel-blakey": "images/elite/jewel-blakey.webp", "elite-joel-bonner": "images/elite/joel-bonner.webp", "elite-joshua-judice": "images/elite/joshua-judice.webp", "elite-josiah-herrington": "images/elite/josiah-herrington.webp", "elite-khadijah-el-abid": "images/elite/khadijah-el-abid.webp", "elite-kinley-harris": "images/elite/kinley-harris.webp", "elite-landry-blakey": "images/elite/landry-blakey.webp", "elite-micah-xie": "images/elite/micah-xie.webp", "elite-milla-shanklin": "images/elite/milla-shanklin.webp", "elite-miriam-randall": "images/elite/miriam-randall.webp", "elite-omar-el-abid": "images/elite/omar-el-abid.webp", "elite-riley-berger": "images/elite/riley-berger.webp", "elite-ryleigh-telischak": "images/elite/ryleigh-telischak.webp", "elite-sofia-daily": "images/elite/sofia-daily.webp", "elite-teal-mazzola": "images/elite/teal-mazzola.webp", "elite-trustin-nelson": "images/elite/trustin-nelson.webp", "elite-vivian-wong": "images/elite/vivian-wong.webp"};</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script type="module" src="js/coaches.js?v=42"></script>
+<script type="module" src="js/coaches.js?v=43"></script>
 </body>
 </html>
