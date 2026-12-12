@@ -23,7 +23,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#0A0A0A">
-<link rel="stylesheet" href="css/style.css?v=52">
+<link rel="stylesheet" href="css/style.css?v=53">
 </head>
 <body>
 
@@ -86,6 +86,34 @@
     </article>
   </div>
 </section>
+<section class="section wrap ab-info" id="details">
+  <p class="eyebrow">2026–2027 season</p>
+  <h2 class="ab-h2">Team details</h2>
+  <div class="ab-details">
+    <article class="ab-card"><h3>Who can join</h3><ul>
+      <li>Archers 8 to 20 years old, every skill level, recreational to competitive.</li>
+      <li>Recurve, barebow, bowhunter and compound.</li>
+      <li><strong>Archers need their own equipment.</strong></li>
+      <li>Team SPIDERx: beginner to intermediate. Team SPIDERx Elite: archers shooting for their Black pin and up.</li></ul></article>
+    <article class="ab-card"><h3>Practice</h3><ul>
+      <li>Indoor season: <strong>Sundays 2&ndash;4 pm</strong> at Team SPIDERx.</li>
+      <li>New members take a 15-minute safety course before joining the shooting line, offered 15 minutes before practice. Any coach can set it up.</li>
+      <li>Pin shoots at least once a month, schedule permitting.</li>
+      <li>Private lessons can be booked with a coach.</li></ul></article>
+    <article class="ab-card"><h3>Membership</h3>
+      <div class="ab-price"><span>1 archer</span><strong>$30<small style="font-size:14px">/mo</small></strong></div>
+      <div class="ab-price"><span>2 archers</span><strong>$50<small style="font-size:14px">/mo</small></strong></div>
+      <div class="ab-price"><span>3+ archers</span><strong>$65<small style="font-size:14px">/mo</small></strong></div>
+      <ul><li>Covers pins and ribbons.</li><li>Not included: organization memberships, tournament entries, range fees at practice locations.</li></ul></article>
+    <article class="ab-card"><h3>Coaches &amp; contact</h3><ul>
+      <li>Our coaches are volunteers: parents and friends of Team SPIDERx. Want to help? Email Scott.</li>
+      <li>Families pitch in to set up and tear down at practices.</li>
+      <li>Main communication: the team WhatsApp group.</li>
+      <li>Head Coach Scott Booth: <a href="mailto:scott@texarchery.com">scott@texarchery.com</a></li>
+      <li>Coach Joe Xie: <a href="mailto:Josephxie979@yahoo.com">Josephxie979@yahoo.com</a></li></ul></article>
+  </div>
+  <p class="ab-packet">Full policies, waiver, photo release and code of conduct: <a href="docs/Team-SPIDERx-Registration-2026-2027.pdf" data-packet target="_blank" rel="noopener">2026–2027 registration packet (PDF)</a></p>
+</section>
 <section class="wrap ab-cta-wrap">
   <div class="ab-cta">
     <img src="images/result-2.jpg" alt="" loading="lazy">
@@ -119,6 +147,6 @@
     </div>
   </div>
 </footer>
-<script src="js/photos.js?v=2" defer></script>
+<script>fetch("https://firestore.googleapis.com/v1/projects/teamspiderx-e6648/databases/(default)/documents/site/packet").then((r) => r.ok ? r.json() : null).then((d) => { const u = d && d.fields && d.fields.url && d.fields.url.stringValue; if (u) document.querySelectorAll("[data-packet]").forEach((l) => { l.href = u; }); }).catch(() => {});</script>
 </body>
 </html>
