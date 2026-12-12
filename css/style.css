@@ -850,3 +850,9 @@ tr.ev-past td{opacity:.55}
 .ph-rule-req strong { color: #F5B942; }
 .ph-donts { grid-template-columns: repeat(6, 1fr); }
 @media (max-width: 900px) { .ph-donts { grid-template-columns: repeat(2, 1fr); } }
+/* Coaches: fix a pin report before approving */
+.pin-edit { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; background: #0F0F0F; border: 1px solid var(--line); padding: 14px; }
+.pin-edit-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.pin-edit-row [hidden] { display: none; }
+.pin-edit-result { margin: 0; font-size: 14px; }
+@media (max-width: 700px) { .pin-edit-row { grid-template-columns: 1fr 1fr; } }
