@@ -2,10 +2,13 @@
 // Reads the public "site/team" document that coaches publish from the Roster tab. It holds only
 // the archers coaches switched on, with their name (as coaches chose to show it), division,
 // age class and badge. Photos come from the Elite cards and coach uploads (site/photos).
-import { pcardHTML } from "./pcard.js?v=3";
+import { pcardHTML, teamFor } from "./pcard.js?v=3";
 const BASE = "https://firestore.googleapis.com/v1/projects/teamspiderx-e6648/databases/(default)/documents/site/";
-const BADGES = ["Elite", "Gold", "Platinum"]; // order for the counts and filter buttons
-const RANK = { Platinum: 0, Gold: 1, Elite: 2 }; // order of the cards
+// Team levels, same as the player cards: Platinum Team (Gold pin), Gold Team (Silver pin), Elite Team (Black jersey), then everyone else.
+const BADGE_LEVEL = { Elite: 7, Gold: 9, Platinum: 10 };
+const TEAM_ORDER = ["platinum", "gold", "elite"];
+const TEAM_NAME = { platinum: "Platinum Team", gold: "Gold Team", elite: "Elite Team" };
+const RANK = { platinum: 0, gold: 1, elite: 2, maroon: 3 }; // order of the cards
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const norm = (v) => String(v ?? "").toLowerCase().normalize("NFD").replace(/[^a-z0-9 ]/g, "");
 const getDoc = (id) => fetch(BASE + id).then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -21,8 +24,9 @@ async function main() {
   // SPIDERx Elite = an Elite/Gold/Platinum badge (badges move up automatically with the Black, Silver and Gold pins).
   const archers = ((data && data.archers) || []).map((a) => {
     const top = showPins ? Math.max(lvl(a.pi), lvl(a.po)) : -1;
-    return { ...a, top, elite: BADGES.includes(a.badge) || top >= 7 };
-  }).sort((x, y) => (RANK[x.badge] ?? 3) - (RANK[y.badge] ?? 3) || y.top - x.top || x.name.localeCompare(y.name));
+    const team = teamFor(top >= 0 ? top : BADGE_LEVEL[a.badge] ?? -1);
+    return { ...a, top, team, elite: team !== "maroon" };
+  }).sort((x, y) => RANK[x.team] - RANK[y.team] || y.top - x.top || x.name.localeCompare(y.name));
   if (!archers.length) {
     root.innerHTML = `<p class="eyebrow">Our team</p><h1 class="h2">Meet Team SPIDERx</h1><p class="muted">The team list is coming soon.</p><a class="team-photo-link" href="photo.html">📷 Parents: send your archer's photo →</a>`;
     return;
@@ -47,21 +51,22 @@ async function main() {
   }
 
   const nElite = archers.filter((a) => a.elite).length;
-  const count = (b) => archers.filter((a) => a.badge === b).length;
+  const count = (t) => archers.filter((a) => a.team === t).length;
   const divisions = [...new Set(archers.map((a) => a.division).filter(Boolean))].sort();
   const stat = (n, label, cls = "") => `<div class="tstat"><span class="${cls}">${n}</span><small>${label}</small></div>`;
   const chip = (k, label, n, on) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${on}">${label} <span class="chip-n">${n}</span></button>`;
-  let filter = location.hash === "#elite" && nElite ? "elite" : "all";
+  const hashTeam = { "#elite": "elite", "#gold": "gold", "#platinum": "platinum" }[location.hash];
+  let filter = hashTeam && count(hashTeam) ? hashTeam : "all";
 
   root.innerHTML = `
     <div class="team-head">
       <div><p class="eyebrow">Our team</p><h1 class="h2">Meet Team SPIDERx</h1>
-        <p class="muted">Every archer shooting with Team SPIDERx this season${showPins ? ", with their pins" : ""}. SPIDERx Elite archers come first.</p>
+        <p class="muted">Every archer shooting with Team SPIDERx this season${showPins ? ", with their pins" : ""}. Platinum, Gold and Elite Team archers come first.</p>
         <a class="team-photo-link" href="photo.html">📷 Parents: send your archer's photo →</a></div>
-      <div class="tstats">${stat(archers.length, "archers")}${nElite ? stat(nElite, "SPIDERx Elite", "tstat-elite") : ""}</div>
+      <div class="tstats">${stat(archers.length, "archers")}${nElite ? stat(nElite, "Elite Team & up", "tstat-elite") : ""}</div>
     </div>
     <div class="team-tools">
-      <div class="chips" role="group" aria-label="Show">${chip("all", "All", archers.length, filter === "all")}${nElite ? chip("elite", "SPIDERx Elite", nElite, filter === "elite") : ""}${["Platinum", "Gold"].filter(count).map((b) => chip(b, b, count(b), false)).join("")}</div>
+      <div class="chips" role="group" aria-label="Show">${chip("all", "All", archers.length, filter === "all")}${TEAM_ORDER.filter(count).map((t) => chip(t, TEAM_NAME[t], count(t), filter === t)).join("")}</div>
       <div class="team-fields">
         ${divisions.length > 1 ? `<label>Division<select id="team-div"><option value="">All divisions</option>${divisions.map((d) => `<option>${esc(d)}</option>`).join("")}</select></label>` : ""}
         <label>Search<input id="team-q" type="search" placeholder="Archer name"></label>
@@ -69,13 +74,13 @@ async function main() {
     </div>
     <p class="sr-only" id="team-live" aria-live="polite"></p>
     <ul class="team-grid" id="team-grid"></ul>
-    <div class="team-key"><span>Card frame = the archer's highest pin${showPins ? ". Indoor and outdoor pins are in the top corner" : ""}.</span><a href="awards.html">How pins and jerseys work →</a></div>`;
+    <div class="team-key"><span>Card colours = the archer's team: Elite Team (Black jersey), Gold Team (Silver pin), Platinum Team (Gold pin)${showPins ? ". Indoor and outdoor pins are in the top corner" : ""}.</span><a href="awards.html">How pins and jerseys work →</a></div>`;
 
   const grid = document.getElementById("team-grid");
   function render() {
     const q = norm(document.getElementById("team-q").value);
     const div = (document.getElementById("team-div") || {}).value || "";
-    const list = archers.filter((a) => (filter === "all" || (filter === "elite" && a.elite) || a.badge === filter) && (!div || a.division === div) && (!q || norm(a.name).includes(q)));
+    const list = archers.filter((a) => (filter === "all" || a.team === filter) && (!div || a.division === div) && (!q || norm(a.name).includes(q)));
     grid.innerHTML = list.length ? list.map((a) => {
       const ph = photoOf(a);
       return pcardHTML({ name: a.name, sub: a.division || a.bow || "", pi: showPins ? lvl(a.pi) : -1, po: showPins ? lvl(a.po) : -1,
