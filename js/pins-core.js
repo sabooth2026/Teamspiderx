@@ -4,7 +4,7 @@
 export const PINS = [
   { name: "Purple", color: "#6B2D8F" }, { name: "Yellow", color: "#F5D90A" }, { name: "Pink", color: "#E5279B" },
   { name: "Orange", color: "#FF5A12" }, { name: "Red", color: "#D3122F" }, { name: "White", color: "#F2F2F2" },
-  { name: "Blue", color: "#0D1F8C" }, { name: "Black", color: "#111111" }, { name: "Bronze", color: "#C98A6B", elite: true },
+  { name: "Blue", color: "#0D1F8C" }, { name: "Black", color: "#111111", elite: true }, { name: "Bronze", color: "#C98A6B", elite: true },
   { name: "Silver", color: "#BFBFBF", elite: true }, { name: "Gold", color: "#D4B062", elite: true }
 ];
 export const BLACK = 7, SILVER = 9, GOLD = 10;
