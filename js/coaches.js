@@ -447,6 +447,7 @@ async function loadRoster(republish) {
   roster = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => norm(a.lastName + a.firstName).localeCompare(norm(b.lastName + b.firstName)));
   if (!loadRoster.backfilled) { loadRoster.backfilled = true; if (await backfillMembership().catch(() => false)) return loadRoster(republish); }
+  await cutMapGet().catch(() => {});
   renderRoster();
   // After an edit or removal, refresh the public copy so a changed name or a removed archer doesn't linger.
   if (republish) await publishTeam().catch(() => flash("The public team page didn't update. Try again.", "err"));
@@ -822,11 +823,16 @@ function publicName(a) {
 }
 // Roster photo status: on their card (uploaded or built-in), a parent photo waiting, or none.
 const defaultPhoto = (a) => (window.DEFAULT_PHOTOS || {})["elite-" + slug(`${a.firstName} ${a.lastName}`)];
-const hasPhoto = (a) => !!(a.photoUrl || defaultPhoto(a));
+// The new player-card image (the archer cut out of their photo), same choice as the Our Team page.
+function cutOf(a) {
+  const m = cutMapCache || {};
+  return (a.photoUrl && (a.cutUrl || m[a.photoUrl])) || m[defaultPhoto(a)] || "";
+}
+const hasPhoto = (a) => !!cutOf(a);
 let pendingPhotoIds = new Set();
 const CAM = `<svg class="cam" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/></svg>`;
 function photoThumb(a) {
-  if (hasPhoto(a)) return `<img class="rthumb rthumb-ok" src="${esc(archerPhoto(a))}" alt="" loading="lazy">`;
+  if (hasPhoto(a)) return `<span class="rthumb rthumb-ok rthumb-cut"><img src="${esc(cutOf(a))}" alt="" loading="lazy"></span>`;
   return `<span class="rthumb ${pendingPhotoIds.has(a.id) ? "rthumb-wait" : ""}">${CAM}</span>`;
 }
 function photoTag(a) {
@@ -1602,6 +1608,7 @@ async function makeAllCutouts(btn) {
     if ((done + failed) % 5 === 0) await setDoc(doc(db, "site", "cutouts"), { data: JSON.stringify(map), updatedAt: serverTimestamp() });
   }
   await setDoc(doc(db, "site", "cutouts"), { data: JSON.stringify(map), updatedAt: serverTimestamp() });
+  cutMapCache = map; renderRoster();
   return { done, failed, total: sources.length };
 }
 $("#cut-all").addEventListener("click", async (e) => {
