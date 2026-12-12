@@ -985,3 +985,6 @@ tr.ev-past td{opacity:.55}
   .ab-fan { min-height: 260px; }
   .ab-cta-in { padding: 32px 24px; }
 }
+.photo-fs { border: 1px solid var(--line); padding: 14px 16px; margin: 18px 0 0; }
+.photo-fs legend { font-family: var(--display); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 0 6px; }
+.photo-pick { cursor: pointer; }
