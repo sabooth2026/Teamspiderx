@@ -758,10 +758,10 @@ function renderRoster() {
       <td><strong>${esc(a.firstName)} ${esc(a.lastName)}</strong>${a.photoRelease === false ? ` <span class="nophoto-tag">No photo release</span>` : ""}${familyCell(a)}</td>
       <td>${memberCell(a)}</td>
       <td><span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${a.publicShow === true}" data-show="${esc(a.id)}" aria-label="Show ${esc(a.firstName)} ${esc(a.lastName)} on the public team page"><span></span></button>${a.publicShow === true ? "Shown" : "Hidden"}</span></td>
+      <td><span class="switch-wrap"><button type="button" class="switch switch-usa" role="switch" aria-checked="${a.usaTeam === true}" data-usa="${esc(a.id)}" aria-label="${esc(a.firstName)} ${esc(a.lastName)} is on Team USA"><span></span></button>${a.usaTeam === true ? `<img class="usa-star-sm" src="images/team-usa-star.webp" alt="">${esc(a.usaYear || "")}` : "No"}</span></td>
       <td class="td-photo"><span class="photo-cell"><img class="roster-thumb" src="${esc(archerPhoto(a))}" alt=""><label class="link-btn photo-up">${a.photoUrl ? "Replace" : "Upload"}<input type="file" accept="image/*" data-photo-aid="${esc(a.id)}" hidden aria-label="Upload a photo of ${esc(a.firstName)} ${esc(a.lastName)}"></label></span></td>
       <td><select class="pr-select pr-${a.photoRelease === true ? "yes" : a.photoRelease === false ? "no" : "unknown"}" data-pr="${esc(a.id)}" aria-label="Photo release for ${esc(a.firstName)} ${esc(a.lastName)}"><option value="" ${a.photoRelease == null ? "selected" : ""}>Not on file</option><option value="yes" ${a.photoRelease === true ? "selected" : ""}>Photo OK</option><option value="no" ${a.photoRelease === false ? "selected" : ""}>No photo release</option></select></td>
       <td class="td-badge"><span class="badge-pick" role="radiogroup" aria-label="Badge for ${esc(a.firstName)} ${esc(a.lastName)}">${BADGES.map((b) => `<button type="button" role="radio" class="badge-btn badge-${b.toLowerCase()}" aria-checked="${a.badge === b}" data-badge="${b}" data-aid="${esc(a.id)}">${b}</button>`).join("")}</span></td>
-      <td><span class="switch-wrap"><button type="button" class="switch switch-usa" role="switch" aria-checked="${a.usaTeam === true}" data-usa="${esc(a.id)}" aria-label="${esc(a.firstName)} ${esc(a.lastName)} is on Team USA"><span></span></button>${a.usaTeam === true ? `<img class="usa-star-sm" src="images/team-usa-star.webp" alt="">${esc(a.usaYear || "")}` : "No"}</span></td>
       <td>${esc(a.division)}</td><td>${esc(a.group)}</td>
       <td>${esc(a.parent)}</td>
       <td>${a.phone ? `<a href="tel:${esc(a.phone)}">${esc(a.phone)}</a>` : ""}</td>
@@ -838,7 +838,7 @@ $("#roster-body").addEventListener("click", (e) => {
     const fields = { usaTeam: on };
     if (on && !a.usaYear) fields.usaYear = String(new Date().getFullYear());
     return updateArchers([a.id], fields, on
-      ? `${a.firstName} ${a.lastName} is on Team USA${a.publicShow ? ": the Team USA star now shows on their Our Team card." : ". Switch them on for the team page to show it."}`
+      ? `${a.firstName} ${a.lastName} is on Team USA${a.publicShow ? ": the Team USA star now shows on their Our Team photo." : ". Switch them on for the team page to show it."}`
       : `${a.firstName} ${a.lastName}: Team USA removed.`);
   }
   const bb = e.target.closest("[data-badge]");
