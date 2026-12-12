@@ -77,7 +77,7 @@ async function main() {
     const list = archers.filter((a) => (filter === "all" || (filter === "usa" && a.usa) || (filter === "elite" && a.elite) || a.badge === filter) && (!div || a.division === div) && (!q || norm(a.name).includes(q)));
     grid.innerHTML = list.length ? list.map((a) => {
       const src = photoOf(a);
-      const detail = [a.division, a.ageClass].filter(Boolean).map(esc).join(" · ");
+      const detail = a.division ? esc(a.division) : "";
       const usaLine = a.usa && a.usa.d ? `<p class="tcard-usaline">★ Team USA · ${esc(a.usa.d)}</p>` : "";
       return `<li class="tcard${a.usa ? " tcard-usa" : ""}">
         ${src ? `<img class="tcard-photo" src="${esc(src)}" alt="" loading="lazy">` : `<div class="tcard-photo tcard-logo" aria-hidden="true"><img src="images/spider-logo.png" alt=""></div>`}

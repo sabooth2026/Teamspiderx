@@ -769,7 +769,7 @@ $("#roster-search").addEventListener("input", renderRoster);
 
 /* ---------- Public team page ----------
    Coaches pick who appears (off by default) and give each archer at most one badge.
-   Only the names, division, age class and badge of archers switched on are copied to the public
+   Only the names, division and badge of archers switched on are copied to the public
    "site/team" document; the rest of the roster never leaves the coach-only collection. */
 let teamSettings = { nameMode: "full", detail: "full", pinsShow: false, pinsBoard: true, pinsTeam: true };
 async function loadTeamSettings() {
@@ -796,7 +796,7 @@ async function publishTeam() {
     const o = { name: publicName(a), badge: BADGES.includes(a.badge) ? a.badge : "", photo: noPhoto ? "" : a.photoUrl || "", photoKey: noPhoto ? "" : "elite-" + slug(`${a.firstName} ${a.lastName}`) };
     if (noPhoto) o.noPhoto = true;
     if (a.usaTeam) o.usa = { y: a.usaYear || "", d: a.usaDivision || "" };
-    if (teamSettings.detail === "full") { o.division = a.division || ""; o.ageClass = a.ageClass || ""; }
+    if (teamSettings.detail === "full") o.division = a.division || "";
     // Pins (only when a coach switches "Show archers' pins on the website" on)
     if (teamSettings.pinsShow) {
       const pi = Number.isInteger(a.pinIndoor) ? a.pinIndoor : -1, po = Number.isInteger(a.pinOutdoor) ? a.pinOutdoor : -1;
