@@ -39,8 +39,8 @@ async function main() {
     : `<span class="tpin tpin-none"><span class="pin-empty" aria-hidden="true"></span><span><small>${label}</small>None yet</span></span>`;
   const pinRow = (a) => a.top >= 0 ? `<div class="tcard-pins">${pinCell(lvl(a.pi), "Indoor")}${pinCell(lvl(a.po), "Outdoor")}</div>` : "";
   // A photo a coach uploaded on the roster comes first; Elite / Team USA card photos next (full names only); else the spider logo.
-  const usaKey = (a) => (a.photoKey || "").replace(/^elite-/, "usa-");
-  const photoOf = (a) => a.noPhoto ? "" : a.photo || (fullNames ? (a.usa && (uploaded[usaKey(a)] || defaults[usaKey(a)])) || uploaded[a.photoKey] || defaults[a.photoKey] || "" : "");
+  // Team USA doesn't change the photo: the star is simply added on top.
+  const photoOf = (a) => a.noPhoto ? "" : a.photo || (fullNames ? uploaded[a.photoKey] || defaults[a.photoKey] || "" : "");
 
   const nElite = archers.filter((a) => a.elite).length;
   const count = (b) => archers.filter((a) => a.badge === b).length;
