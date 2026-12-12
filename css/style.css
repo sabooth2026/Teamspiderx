@@ -988,3 +988,11 @@ tr.ev-past td{opacity:.55}
 .photo-fs { border: 1px solid var(--line); padding: 14px 16px; margin: 18px 0 0; }
 .photo-fs legend { font-family: var(--display); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 0 6px; }
 .photo-pick { cursor: pointer; }
+/* Player card: team-level smoke behind the archer and the team band */
+.pcard-smoke { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; display: block; }
+.pcard-photo { background: #050505; }
+.pcard-cut img { filter: drop-shadow(0 0 14px rgba(0,0,0,.55)); }
+.pcard-team { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; text-align: center; font: italic 800 15px/1 var(--display); letter-spacing: .32em; text-transform: uppercase; padding: 6px 0 5px; color: #fff;
+  background: linear-gradient(90deg, transparent, var(--tb) 20%, var(--tb) 80%, transparent); pointer-events: none; }
+.pcard-logo { z-index: 2; }
+.pcard-full { z-index: 2; }
