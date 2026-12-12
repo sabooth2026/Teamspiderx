@@ -12,6 +12,7 @@ const getDoc = (id) => fetch(BASE + id).then((r) => (r.ok ? r.json() : null)).ca
 
 const badgeHtml = (b) => (b ? `<span class="tbadge tbadge-${b.toLowerCase()}">${esc(b)}</span>` : "");
 const usaHtml = (u) => (u ? `<span class="tbadge tbadge-usa">★ Team USA${u.y ? " " + esc(u.y) : ""}</span>` : "");
+const USA_STAR = "images/team-usa-star.webp";
 const lvl = (v) => (Number.isInteger(v) ? v : -1);
 
 async function main() {
@@ -68,7 +69,7 @@ async function main() {
     ${nUsa ? `<div class="team-usa-note" id="usa"><strong>★ ${esc(usaYear)} USA Archery Team</strong><span>${nUsa} Team SPIDERx archer${nUsa === 1 ? " was" : "s were"} named to the U.S. team.</span><button type="button" class="link-btn" data-f="usa">Show Team USA</button></div>` : ""}
     <p class="sr-only" id="team-live" aria-live="polite"></p>
     <ul class="team-grid" id="team-grid"></ul>
-    <div class="team-key">${nUsa ? `<span>${usaHtml({})} named to the USA Archery Team</span>` : ""}<span>${badgeHtml("Elite")} Black pin</span><span>${badgeHtml("Gold")} Silver pin · Gold jersey</span><span>${badgeHtml("Platinum")} Gold pin · Platinum jersey</span><a href="awards.html">How pins work →</a></div>`;
+    <div class="team-key">${nUsa ? `<span><img class="team-key-star" src="${USA_STAR}" alt=""> named to the USA Archery Team</span>` : ""}<span>${badgeHtml("Elite")} Black pin</span><span>${badgeHtml("Gold")} Silver pin · Gold jersey</span><span>${badgeHtml("Platinum")} Gold pin · Platinum jersey</span><a href="awards.html">How pins work →</a></div>`;
 
   const grid = document.getElementById("team-grid");
   function render() {
@@ -80,8 +81,8 @@ async function main() {
       const detail = a.division ? esc(a.division) : "";
       const usaLine = a.usa && a.usa.d ? `<p class="tcard-usaline">★ Team USA · ${esc(a.usa.d)}</p>` : "";
       return `<li class="tcard${a.usa ? " tcard-usa" : ""}">
-        ${src ? `<img class="tcard-photo" src="${esc(src)}" alt="" loading="lazy">` : `<div class="tcard-photo tcard-logo" aria-hidden="true"><img src="images/spider-logo.png" alt=""></div>`}
-        <div class="tcard-body"><h2 class="tcard-name">${esc(a.name)}</h2>${detail ? `<p class="tcard-detail">${detail}</p>` : ""}${usaLine}<div class="tcard-badges">${usaHtml(a.usa)}${badgeHtml(a.badge || (a.top >= 7 ? "Elite" : ""))}</div>${pinRow(a)}</div>
+        <div class="tcard-media">${src ? `<img class="tcard-photo" src="${esc(src)}" alt="" loading="lazy">` : `<div class="tcard-photo tcard-logo" aria-hidden="true"><img src="images/spider-logo.png" alt=""></div>`}${a.usa ? `<img class="tcard-usa-star" src="${USA_STAR}" alt="Team USA${a.usa.y ? " " + esc(a.usa.y) : ""}" title="Team USA${a.usa.y ? " " + esc(a.usa.y) : ""}">` : ""}</div>
+        <div class="tcard-body"><h2 class="tcard-name">${esc(a.name)}</h2>${detail ? `<p class="tcard-detail">${detail}</p>` : ""}${usaLine}<div class="tcard-badges">${badgeHtml(a.badge || (a.top >= 7 ? "Elite" : ""))}</div>${pinRow(a)}</div>
       </li>`;
     }).join("") : `<li class="muted team-empty">No archers match.</li>`;
     document.getElementById("team-live").textContent = `${list.length} archer${list.length === 1 ? "" : "s"} shown`;
