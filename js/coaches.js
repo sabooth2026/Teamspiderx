@@ -812,7 +812,7 @@ function renderRoster() {
       <td>${esc(a.division)}</td><td>${esc(a.group)}</td>
       <td>${esc(a.parent)}</td>
       <td>${a.phone ? `<a href="tel:${esc(a.phone)}">${esc(a.phone)}</a>` : ""}</td>
-      <td class="row-actions"><button class="link-btn" data-edit="${esc(a.id)}">Edit</button><button class="link-btn" data-fam-edit="${esc(a.id)}">Family</button><button class="link-btn danger" data-del="${esc(a.id)}">Remove</button></td>
+      <td class="row-actions"><button class="link-btn" data-edit="${esc(a.id)}">Edit</button><button class="link-btn" data-score="${esc(a.id)}">+ Score</button><button class="link-btn" data-fam-edit="${esc(a.id)}">Family</button><button class="link-btn danger" data-del="${esc(a.id)}">Remove</button></td>
     </tr>`).join("") : `<tr><td colspan="11" class="empty">${roster.length ? "No archers match." : "No archers yet. Import a file or add one."}</td></tr>`;
 }
 $("#roster-search").addEventListener("input", renderRoster);
@@ -978,6 +978,8 @@ for (const [sel, key] of [["#team-name-mode", "nameMode"], ["#team-detail", "det
 $("#roster-body").addEventListener("click", async (e) => {
   const fe = e.target.closest("[data-fam-edit]"), fl = e.target.closest("[data-fam-link]"), fn = e.target.closest("[data-fam-no]");
   if (fe) { const a = roster.find((x) => x.id === fe.dataset.famEdit); if (a) openFamily(a); return; }
+  const sc = e.target.closest("[data-score]");
+  if (sc) { const a = roster.find((x) => x.id === sc.dataset.score); if (a) openScore(a); return; }
   if (fl || fn) {
     const el = fl || fn;
     const a = roster.find((x) => x.id === (el.dataset.famLink || el.dataset.famNo)), b = roster.find((x) => x.id === el.dataset.famWith);
@@ -2420,6 +2422,70 @@ $("#pin-body").addEventListener("change", async (e) => {
     publishTeam().catch(() => {});
     publishPublicKeys().catch(() => {});
   } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+});
+
+/* Roster → "+ Score": a coach records a pin score for an archer, no score card needed. */
+let scoreArcher = null;
+function scorePreview() {
+  const form = $("#score-form"), f = form.elements, a = scoreArcher, program = f.program.value;
+  form.querySelector("[data-indoor]").hidden = program !== "indoor";
+  form.querySelector("[data-outdoor]").hidden = program !== "outdoor";
+  const sel = columnFor(pinChart, program, f.bow.value, f.round.value);
+  if (program === "outdoor" && sel) {
+    const keep = f.distance.value, ds = distancesFor(pinChart, sel.col);
+    f.distance.innerHTML = ds.map((d) => `<option${d === keep ? " selected" : ""}>${esc(d)}</option>`).join("");
+  }
+  const cur = lvl(a[program === "indoor" ? "pinIndoor" : "pinOutdoor"]);
+  const out = $("#score-result");
+  if (f.score.value === "") { out.innerHTML = `<span class="muted-s">${esc(a.firstName)}'s ${program} pin now: ${cur >= 0 ? PINS[cur].name : "none yet"}.</span>`; return { sel, best: -1, cur }; }
+  const best = sel ? highestPin(pinChart, sel, +f.score.value, +f.x.value || 0, program === "outdoor" ? f.distance.value : "") : -1;
+  if (!sel) out.innerHTML = `<span class="pin-warn">No pin chart for that bow and target.</span>`;
+  else if (best < 0) out.innerHTML = `<span class="pin-warn">That score doesn't reach the Purple pin on this chart.</span>`;
+  else {
+    const fast = []; for (let i = cur + 1; i < best; i++) fast.push(PINS[i].name);
+    out.innerHTML = best > cur
+      ? `<span class="pin-ok">✓ Earns the <strong>${PINS[best].name}</strong> ${program} pin</span>${fast.length ? ` <span class="pin-fast">+ fast-tracked: ${fast.join(", ")}</span>` : ""}`
+      : `<span class="pin-warn">Earns ${PINS[best].name}, but ${esc(a.firstName)} already has the ${PINS[cur].name} ${program} pin. Nothing would change.</span>`;
+  }
+  return { sel, best, cur };
+}
+async function openScore(a) {
+  scoreArcher = a;
+  await loadPinChart().catch(() => {});
+  const f = $("#score-form").elements;
+  $("#score-form").reset();
+  $("#score-title").textContent = `Add a pin score: ${a.firstName} ${a.lastName}`;
+  const bow = PIN_BOWS.find((b) => norm(a.division || "").includes(norm(b))) || "Compound";
+  f.bow.value = bow;
+  f.date.value = ymd(new Date()); f.date.max = ymd(new Date());
+  scorePreview();
+  $("#score-dialog").showModal();
+  f.score.focus();
+}
+$("#score-form").addEventListener("input", scorePreview);
+$("#score-form").addEventListener("change", scorePreview);
+$("#score-cancel").addEventListener("click", () => $("#score-dialog").close());
+$("#score-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const a = scoreArcher, f = e.target.elements, program = f.program.value;
+  const { sel, best, cur } = scorePreview();
+  if (!sel || best < 0) return flash("That score doesn't earn a pin on that chart. Check the bow, target and score.", "err");
+  if (best <= cur) return flash(`${a.firstName} already has the ${PINS[cur].name} ${program} pin, so nothing changed.`, "err");
+  const btn = $("#score-ok"); btn.disabled = true;
+  try {
+    const detail = { score: +f.score.value, x: +f.x.value || 0, bow: f.bow.value, round: program === "indoor" ? f.round.value : "", distance: program === "outdoor" ? f.distance.value : "",
+      date: f.date.value || ymd(new Date()), place: f.place.value.trim(), coachEntered: true };
+    const batch = writeBatch(db);
+    const apply = await savePins(a, program, best, pinEntries(program, cur, best, { how: "score", detail }), batch);
+    await batch.commit();
+    const note = apply();
+    $("#score-dialog").close();
+    flash(`Saved: ${a.firstName} now has the ${PINS[best].name} ${program} pin${best - cur > 1 ? ` (${best - cur} new pins)` : ""}.${note}`);
+    renderRoster();
+    publishTeam().catch(() => {});
+    publishPublicKeys().catch(() => {});
+  } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+  finally { btn.disabled = false; }
 });
 
 /* Score chart editor: saved to site/pinchart; the Awards page and the parent score check read it. */
