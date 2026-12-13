@@ -4,11 +4,14 @@
 // parent email). Tournament stats come from the public results coaches already publish. New pins and photos go
 // through the Awards and Photo pages, so a coach approves them first.
 // Coaches can open any family with ?view=<roster id> (the "Parent view" link on the Roster).
+// Anyone else (a second parent, an email the link never reaches, or the archer themselves) can make a password
+// login and "Request access"; a coach approves it on the Coaches page (access/{uid} lists their archers).
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
-  getAuth, onAuthStateChanged, sendSignInLinkToEmail, isSignInWithEmailLink, signInWithEmailLink, signOut
+  getAuth, onAuthStateChanged, sendSignInLinkToEmail, isSignInWithEmailLink, signInWithEmailLink, signOut,
+  signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, collection, query, where, getDocs, getDoc, doc, addDoc, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, collection, query, where, getDocs, getDoc, doc, addDoc, setDoc, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
 import { pcardHTML } from "./pcard.js?v=6";
 import { PINS, mergeChart, needText } from "./pins-core.js?v=3";
@@ -37,36 +40,148 @@ const isMember = (a) => ["paid", "verified", "waived"].includes(a.memberStatus);
 const expiryOf = (a) => parseYmd(a.expiresDate) || (parseYmd(a.paidDate) ? addMonths(parseYmd(a.paidDate), 12) : null);
 
 /* ---------- sign in ---------- */
+let signMode = "link", requesting = false;
+const tabsHTML = () => `<div class="pa-seg pa-signtabs" role="group" aria-label="How to sign in">
+  <button type="button" aria-pressed="${signMode === "link"}" data-signmode="link">Email me a link</button>
+  <button type="button" aria-pressed="${signMode === "password"}" data-signmode="password">Use a password</button></div>`;
 function signInView(msg) {
+  const saved = (() => { try { return localStorage.getItem(EMAIL_KEY) || ""; } catch { return ""; } })();
   root.innerHTML = `
   <div class="pa-signin">
-    <p class="eyebrow">Parents</p>
+    <p class="eyebrow">Parents &amp; archers</p>
     <h1 class="h2">Sign in to My Archers</h1>
+    ${tabsHTML()}
+    ${signMode === "link" ? `
     <p class="lead">Use the email you gave when your archer joined. We'll email you a sign-in link, so there's no password to remember.</p>
     <form id="pa-form" novalidate>
-      <label class="field"><span>Parent email</span><input type="email" name="email" autocomplete="email" required maxlength="120" value="${esc(localStorage.getItem(EMAIL_KEY) || "")}"></label>
+      <label class="field"><span>Parent email</span><input type="email" name="email" autocomplete="email" required maxlength="120" value="${esc(saved)}"></label>
       <p class="join-error" id="pa-err" role="alert" ${msg ? "" : "hidden"}>${esc(msg || "")}</p>
       <button class="btn btn-red btn-lg" type="submit" id="pa-send">Email me a sign-in link</button>
     </form>
-    <p class="muted-s">Not on the team yet? <a href="join.html">Join the team</a>. Email not working? Ask a coach to check the email on the roster.</p>
+    <p class="muted-s">The link didn't arrive? Choose <strong>Use a password</strong> above.</p>` : `
+    <p class="lead">Sign in with the email and password you set up. A coach approves each new login first.</p>
+    <form id="pa-pwform" novalidate>
+      <label class="field"><span>Email</span><input type="email" name="email" autocomplete="email" required maxlength="120" value="${esc(saved)}"></label>
+      <label class="field"><span>Password</span><input type="password" name="password" autocomplete="current-password" required></label>
+      <p class="join-error" id="pa-err" role="alert" ${msg ? "" : "hidden"}>${esc(msg || "")}</p>
+      <button class="btn btn-red btn-lg" type="submit" id="pa-send">Sign in</button>
+      <button class="link-btn" type="button" data-forgot>Forgot your password?</button>
+    </form>
+    <div class="pa-reqcta"><strong>New here, or your email isn't the one on the roster?</strong>
+      <span class="muted-s">Parents, family members and archers can ask for their own login. A coach approves it.</span>
+      <button class="btn btn-outline" type="button" data-request>Request access</button></div>`}
+    <p class="muted-s">Not on the team yet? <a href="join.html">Join the team</a>. Questions? Email iamteamspiderx@gmail.com.</p>
   </div>`;
-  $("#pa-form").addEventListener("submit", async (e) => {
+  const err = (m) => { const e = $("#pa-err"); e.textContent = m; e.hidden = false; };
+  $("#pa-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const email = e.target.elements.email.value.trim().toLowerCase();
-    const err = $("#pa-err");
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err.textContent = "Please enter your email address."; err.hidden = false; return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err("Please enter your email address.");
     $("#pa-send").disabled = true;
     try {
       await sendSignInLinkToEmail(auth, email, { url: location.origin + location.pathname, handleCodeInApp: true });
       try { localStorage.setItem(EMAIL_KEY, email); } catch { /* private mode */ }
       sentView(email);
+    } catch {
+      $("#pa-send").disabled = false;
+      err("That didn't go through. Please try again in a minute, or choose Use a password.");
+    }
+  });
+  $("#pa-pwform")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target.elements, email = f.email.value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !f.password.value) return err("Please enter your email and password.");
+    $("#pa-send").disabled = true;
+    try {
+      await signInWithEmailAndPassword(auth, email, f.password.value);
+      try { localStorage.setItem(EMAIL_KEY, email); } catch { /* */ }
     } catch (ex) {
       $("#pa-send").disabled = false;
-      err.textContent = "That didn't go through. Please try again in a minute, or email iamteamspiderx@gmail.com.";
-      err.hidden = false;
+      err(ex && ex.code === "auth/too-many-requests" ? "Too many tries. Wait a few minutes and try again."
+        : "That email and password don't match. Check them, or choose Request access if you haven't set up a login yet.");
     }
   });
 }
+// Request access: a password login plus who they are and which archer(s). A coach approves it.
+function requestView(user, msg) {
+  root.innerHTML = `
+  <div class="pa-signin pa-request">
+    <p class="eyebrow">My Archers</p>
+    <h1 class="h2">Request access</h1>
+    <p class="lead">${user ? `You're signed in as <strong>${esc(user.email)}</strong>, but no archers are linked to it yet. Tell us who you are and a coach will approve it.`
+      : "Make a login with any email, tell us who you are, and a coach will approve it. Usually within a day."}</p>
+    <form id="pa-reqform" class="pa-reqform" novalidate>
+      <label class="field"><span>Your name</span><input name="name" autocomplete="name" required maxlength="80"></label>
+      ${user ? "" : `<label class="field"><span>Email</span><input type="email" name="email" autocomplete="email" required maxlength="120"></label>
+      <label class="field"><span>Choose a password</span><input type="password" name="password" autocomplete="new-password" minlength="8" required><small class="muted-s">At least 8 characters.</small></label>
+      <label class="field"><span>Password again</span><input type="password" name="password2" autocomplete="new-password" required></label>`}
+      <fieldset class="field pa-rel"><legend>I am the archer's…</legend>
+        <label><input type="radio" name="relation" value="parent" checked> Parent or guardian</label>
+        <label><input type="radio" name="relation" value="self"> I'm the archer (myself)</label></fieldset>
+      <label class="field"><span>Archer's first and last name</span><input name="archers" required maxlength="200" placeholder="e.g. Omar El-Abid"><small class="muted-s">More than one? Separate the names with commas.</small></label>
+      <label class="field"><span>Anything the coach should know? (optional)</span><input name="note" maxlength="300" placeholder="e.g. I'm Omar's dad; Mom already has a login"></label>
+      <p class="join-error" id="pa-err" role="alert" ${msg ? "" : "hidden"}>${esc(msg || "")}</p>
+      <button class="btn btn-red btn-lg" type="submit" id="pa-send">Send to the coaches</button>
+    </form>
+    ${user ? `<button class="link-btn" type="button" data-signout>Sign out</button>` : `<button class="link-btn" type="button" data-signmode="password">Back to sign in</button>`}
+  </div>`;
+  $("#pa-reqform").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target.elements, err = (m) => { const x = $("#pa-err"); x.textContent = m; x.hidden = false; $("#pa-send").disabled = false; };
+    const name = f.name.value.trim(), archers = f.archers.value.trim(), note = f.note.value.trim(), relation = f.relation.value;
+    if (name.length < 2) return err("Please enter your name.");
+    if (archers.length < 2) return err("Please enter the archer's name.");
+    $("#pa-send").disabled = true;
+    let u = user;
+    if (!u) {
+      const email = f.email.value.trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err("Please enter your email address.");
+      if (f.password.value.length < 8) return err("Please choose a password with at least 8 characters.");
+      if (f.password.value !== f.password2.value) return err("The two passwords don't match.");
+      requesting = true;
+      try {
+        u = (await createUserWithEmailAndPassword(auth, email, f.password.value)).user;
+        try { localStorage.setItem(EMAIL_KEY, email); } catch { /* */ }
+      } catch (ex) {
+        requesting = false;
+        return err(ex && ex.code === "auth/email-already-in-use"
+          ? "That email already has a login. Go back and sign in with your password (or the emailed link). If no archers show, you'll be asked for these details again."
+          : ex && ex.code === "auth/weak-password" ? "Please choose a stronger password." : "That didn't go through. Please try again.");
+      }
+    }
+    try {
+      await setDoc(doc(db, "accessreqs", u.uid), {
+        email: String(u.email).toLowerCase(), name, relation, archers, ...(note ? { note } : {}), status: "pending", createdAt: serverTimestamp()
+      });
+      requesting = false;
+      waitingView(u, { name, archers, relation });
+    } catch {
+      requesting = false;
+      err("Your login was made, but the request didn't send. Please try again.");
+    }
+  });
+}
+function waitingView(user, r, declined) {
+  root.innerHTML = `<div class="pa-signin"><p class="eyebrow">My Archers</p>
+    <h1 class="h2">${declined ? "Not approved" : "Waiting for a coach"}</h1>
+    <p class="lead">${declined
+      ? `A coach didn't approve access for <strong>${esc(user.email)}</strong>. If that's a mistake, email iamteamspiderx@gmail.com.`
+      : `Thanks${r && r.name ? ", " + esc(String(r.name).split(" ")[0]) : ""}! Your request for <strong>${esc(r && r.archers || "your archer")}</strong> went to the coaches. Once one approves it, sign in here with <strong>${esc(user.email)}</strong> and your password.`}</p>
+    <button class="btn btn-outline" type="button" data-signout>Sign out</button></div>`;
+}
+root.addEventListener("click", async (e) => {
+  const m = e.target.closest("[data-signmode]");
+  if (m) { signMode = m.dataset.signmode; signInView(); return; }
+  if (e.target.closest("[data-request]")) { requestView(null); return; }
+  if (e.target.closest("[data-forgot]")) {
+    const email = String($("#pa-pwform")?.elements.email.value || "").trim().toLowerCase();
+    const box = $("#pa-err");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { box.textContent = "Type your email above first, then tap Forgot your password."; box.hidden = false; return; }
+    try { await sendPasswordResetEmail(auth, email); } catch { /* same message either way */ }
+    box.textContent = "If that email has a login, a reset email is on its way. Check spam too. No email? Ask a coach to reset your login.";
+    box.hidden = false;
+  }
+});
 function sentView(email) {
   root.innerHTML = `
   <div class="pa-signin">
@@ -104,7 +219,7 @@ async function finishLink() {
 }
 
 /* ---------- load the family ---------- */
-let logs = [], kids = [], results = [], chart = mergeChart(null), cutMap = {}, viewer = null, coachView = false;
+let logs = [], kids = [], results = [], chart = mergeChart(null), cutMap = {}, viewer = null, coachView = false, selfView = false;
 let cur = 0, program = "", seasonSel = "";
 // Opened organization box, the "All events" list and the year-over-year picks.
 let orgOpen = "", orgAll = true, allOpen = false, allShown = 15, yoyPick = null, yoyMode = "score";
@@ -124,10 +239,13 @@ async function loadResults() {
 // Scores the family entered themselves (tournaments without live scoring, and practice).
 async function loadLogs() {
   try {
-    const snaps = coachView
-      ? await Promise.all(kids.map((k) => getDocs(query(collection(db, "archerlog"), where("rosterId", "==", k.id)))))
-      : [await getDocs(query(collection(db, "archerlog"), where("email", "==", String(viewer.email || "").toLowerCase())))];
-    return snaps.flatMap((sn) => sn.docs.map((d) => ({ id: d.id, ...d.data() })));
+    // Each archer's entries (shared by everyone with access), plus this login's own entries.
+    const byKid = kids.map((k) => getDocs(query(collection(db, "archerlog"), where("rosterId", "==", k.id))).catch(() => null));
+    const mine = coachView ? [] : [getDocs(query(collection(db, "archerlog"), where("email", "==", String(viewer.email || "").toLowerCase()))).catch(() => null)];
+    const snaps = (await Promise.all([...byKid, ...mine])).filter(Boolean);
+    const seen = new Map();
+    snaps.forEach((sn) => sn.docs.forEach((d) => seen.set(d.id, { id: d.id, ...d.data() })));
+    return [...seen.values()];
   } catch { return []; }
 }
 async function loadSite(id) {
@@ -139,6 +257,7 @@ onAuthStateChanged(auth, async (user) => {
     if (!(await finishLink())) signInView();
     return;
   }
+  if (requesting) return;
   viewer = user;
   root.innerHTML = `<p class="muted pa-loading">Loading your archers…</p>`;
   const viewId = new URLSearchParams(location.search).get("view");
@@ -153,12 +272,29 @@ onAuthStateChanged(auth, async (user) => {
         : [a];
     } else {
       const email = String(user.email || "").toLowerCase();
-      kids = (await getDocs(query(collection(db, "roster"), where("loginEmail", "==", email)))).docs.map((d) => ({ id: d.id, ...d.data() }));
+      // 1) The roster email (email-link sign-in). 2) Archers a coach approved for this login.
+      let byEmail = [], byAccess = [], acc = null;
+      try { byEmail = (await getDocs(query(collection(db, "roster"), where("loginEmail", "==", email)))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch { /* not verified */ }
+      try { const s = await getDoc(doc(db, "access", user.uid)); acc = s.exists() ? s.data() : null; } catch { /* */ }
+      if (acc && Array.isArray(acc.rosterIds)) {
+        byAccess = (await Promise.all(acc.rosterIds.map((id) => getDoc(doc(db, "roster", id)).catch(() => null))))
+          .filter((s) => s && s.exists()).map((s) => ({ id: s.id, ...s.data() }));
+      }
+      kids = [...byEmail, ...byAccess.filter((k) => !byEmail.some((x) => x.id === k.id))];
+      // The archer's own login: no payment details.
+      selfView = !!acc && acc.relation === "self" && !byEmail.length;
     }
   } catch {
     kids = [];
   }
   kids.sort((a, b) => String(a.firstName).localeCompare(String(b.firstName)));
+  if (!kids.length && !coachView && !(await isCoach(user))) {
+    let req = null;
+    try { const s = await getDoc(doc(db, "accessreqs", user.uid)); req = s.exists() ? s.data() : null; } catch { /* */ }
+    if (req && req.status === "pending") return waitingView(user, req);
+    if (req && req.status === "declined") return waitingView(user, req, true);
+    return requestView(user);
+  }
   if (!kids.length) {
     const coach = await isCoach(user);
     root.innerHTML = `<div class="pa-signin"><p class="eyebrow">Parents</p><h1 class="h2">No archers found</h1>
@@ -526,6 +662,7 @@ function cardFor(a) {
 }
 
 function membershipBlock() {
+  if (selfView) return "";
   const members = kids.filter(isMember);
   const exp = kids.map(expiryOf).filter(Boolean).sort((x, y) => x - y)[0] || null;
   const days = exp ? Math.round((exp - today0()) / 864e5) : null;

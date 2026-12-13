@@ -511,6 +511,7 @@ async function loadRoster(republish) {
   if (republish) await publishTeam().catch(() => flash("The public team page didn't update. Try again.", "err"));
   publishPublicKeys().then(() => photoSubs.length && refreshPendingPhotos()).catch(() => {});
   if (!loadRoster.reqsDone) { loadRoster.reqsDone = true; processTourReqs().catch(() => {}); loadEventReqs().catch(() => {}); loadFamilyTournaments().catch(() => {}); }
+  loadAccess().catch(() => {});
 }
 // Tournaments parents sent from My Archers (live-scoring ones). Added to Tournaments and published to the
 // Results page (every SPIDERx archer's score) as soon as a coach opens this page.
@@ -2986,4 +2987,105 @@ $("#tourn-refresh").addEventListener("click", async (e) => {
   $("#pub-tools").hidden = true;
   note.textContent = `Done: ${ok} tournament${ok === 1 ? "" : "s"} refreshed${bad ? `, ${bad} couldn't be reached (try again later)` : ""}.`;
   btn.disabled = false;
+});
+
+/* ---------- My Archers logins: requests from any email, approved by a coach ---------- */
+// accessreqs/{uid}: what the person typed (name, email, Parent or Self, archer names). access/{uid}: the archers a coach approved.
+let accReqs = [], accOk = [], accEdit = "";
+const rosterName = (a) => `${a.firstName || ""} ${a.lastName || ""}`.trim();
+const lettersOnly = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[^a-z]/g, "");
+// Roster archers whose last name appears in what they typed (first name too ranks higher).
+function accSuggest(text) {
+  const t = lettersOnly(text);
+  return roster.filter((a) => a.lastName && t.includes(lettersOnly(a.lastName)))
+    .sort((x, y) => (t.includes(lettersOnly(y.firstName)) ? 1 : 0) - (t.includes(lettersOnly(x.firstName)) ? 1 : 0) || rosterName(x).localeCompare(rosterName(y)));
+}
+function accPicker(key, ticked, extra) {
+  const ids = [...new Set([...ticked, ...extra.map((a) => a.id)])];
+  const list = ids.map((id) => roster.find((a) => a.id === id)).filter(Boolean);
+  return `<div class="acc-pick" data-acc-pick="${esc(key)}">
+    ${list.length ? list.map((a) => `<label class="acc-chk"><input type="checkbox" value="${esc(a.id)}"${ticked.includes(a.id) ? " checked" : ""}> ${esc(rosterName(a))} <span class="muted-s">${esc(a.division || a.bow || "")}</span></label>`).join("") : `<span class="muted-s">No roster match. Pick the archer below.</span>`}
+    <label class="acc-add"><span class="sr-only">Add another archer</span><select data-acc-add="${esc(key)}"><option value="">+ Add another archer…</option>${roster.slice().sort((x, y) => rosterName(x).localeCompare(rosterName(y))).filter((a) => !ids.includes(a.id)).map((a) => `<option value="${esc(a.id)}">${esc(rosterName(a))}</option>`).join("")}</select></label>
+  </div>`;
+}
+const relText = (r) => r === "self" ? "the archer (self)" : "parent / guardian";
+async function loadAccess() {
+  const [rq, ok] = await Promise.all([
+    getDocs(query(collection(db, "accessreqs"), where("status", "==", "pending"))),
+    getDocs(collection(db, "access"))
+  ]);
+  accReqs = rq.docs.map((d) => ({ uid: d.id, ...d.data() }));
+  accOk = ok.docs.map((d) => ({ uid: d.id, ...d.data() })).sort((a, b) => String(a.name || a.email).localeCompare(String(b.name || b.email)));
+  renderAccess();
+}
+function renderAccess() {
+  $("#acc-box").hidden = !accReqs.length;
+  $("#acc-badge").textContent = accReqs.length;
+  $("#acc-badge").hidden = !accReqs.length;
+  $("#acc-list").innerHTML = accReqs.map((r) => {
+    const sug = accSuggest(r.archers);
+    const tick = sug.filter((a) => lettersOnly(r.archers).includes(lettersOnly(a.firstName))).map((a) => a.id);
+    return `<li data-acc-uid="${esc(r.uid)}"><div class="acc-who"><strong>${esc(r.name)}</strong> <span class="muted-s">${esc(r.email)} · ${relText(r.relation)}</span>
+      <div>Asking for: <strong>${esc(r.archers)}</strong></div>${r.note ? `<div class="muted-s">“${esc(r.note)}”</div>` : ""}
+      ${accPicker(r.uid, tick, sug)}</div>
+      <div class="row-actions"><button class="btn btn-red btn-sm" data-acc-ok="${esc(r.uid)}">Approve</button><button class="link-btn danger" data-acc-no="${esc(r.uid)}">Decline</button></div></li>`;
+  }).join("");
+  $("#acc-approved").hidden = !accOk.length;
+  $("#acc-count").textContent = `${accOk.length} login${accOk.length === 1 ? "" : "s"} · people whose email isn't the roster email, or extra family members`;
+  $("#acc-ok-list").innerHTML = accOk.map((g) => {
+    const names = (g.rosterIds || []).map((id) => roster.find((a) => a.id === id)).filter(Boolean).map(rosterName);
+    return `<li data-acc-uid="${esc(g.uid)}"><div class="acc-who"><strong>${esc(g.name || g.email)}</strong> <span class="muted-s">${esc(g.email)} · ${relText(g.relation)}</span>
+      <div>Sees: ${names.length ? esc(names.join(", ")) : `<span class="muted-s">no archers</span>`}</div>
+      ${accEdit === g.uid ? accPicker(g.uid, g.rosterIds || [], []) : ""}</div>
+      <div class="row-actions">${accEdit === g.uid ? `<button class="btn btn-red btn-sm" data-acc-save="${esc(g.uid)}">Save archers</button><button class="link-btn" data-acc-cancel>Cancel</button>`
+        : `<button class="link-btn" data-acc-edit="${esc(g.uid)}">Change archers</button><button class="link-btn danger" data-acc-remove="${esc(g.uid)}">Remove access</button>`}</div></li>`;
+  }).join("");
+}
+const pickedIds = (key) => [...document.querySelectorAll(`[data-acc-pick="${CSS.escape(key)}"] input[type=checkbox]:checked`)].map((i) => i.value);
+document.addEventListener("change", (ev) => {
+  const s = ev.target.closest("[data-acc-add]");
+  if (!s || !s.value) return;
+  const box = s.closest("[data-acc-pick]"), a = roster.find((x) => x.id === s.value);
+  if (!a) return;
+  const lab = document.createElement("label");
+  lab.className = "acc-chk";
+  lab.innerHTML = `<input type="checkbox" value="${esc(a.id)}" checked> ${esc(rosterName(a))}`;
+  box.insertBefore(lab, s.closest(".acc-add"));
+  s.querySelector(`option[value="${CSS.escape(a.id)}"]`)?.remove();
+  s.value = "";
+});
+document.addEventListener("click", async (ev) => {
+  const ok = ev.target.closest("[data-acc-ok]"), no = ev.target.closest("[data-acc-no]"), ed = ev.target.closest("[data-acc-edit]"),
+    sv = ev.target.closest("[data-acc-save]"), rm = ev.target.closest("[data-acc-remove]"), cn = ev.target.closest("[data-acc-cancel]");
+  if (!ok && !no && !ed && !sv && !rm && !cn) return;
+  const me = auth.currentUser.email;
+  try {
+    if (ok) {
+      const r = accReqs.find((x) => x.uid === ok.dataset.accOk), ids = pickedIds(r.uid);
+      if (!ids.length) return flash("Tick the archer(s) this login should see first.", "err");
+      await setDoc(doc(db, "access", r.uid), { email: r.email, name: r.name, relation: r.relation === "self" ? "self" : "parent", rosterIds: ids, approvedAt: serverTimestamp(), approvedBy: me });
+      await setDoc(doc(db, "accessreqs", r.uid), { status: "approved", doneAt: serverTimestamp(), doneBy: me }, { merge: true });
+      flash(`Approved ${r.name}. They can sign in on My Archers with ${r.email} and their password.`);
+    } else if (no) {
+      const r = accReqs.find((x) => x.uid === no.dataset.accNo);
+      if (!confirm(`Decline the My Archers login for ${r.name} (${r.email})?`)) return;
+      await setDoc(doc(db, "accessreqs", r.uid), { status: "declined", doneAt: serverTimestamp(), doneBy: me }, { merge: true });
+      flash(`Declined ${r.name}.`);
+    } else if (ed) { accEdit = ed.dataset.accEdit; renderAccess(); return; }
+    else if (cn) { accEdit = ""; renderAccess(); return; }
+    else if (sv) {
+      const ids = pickedIds(sv.dataset.accSave);
+      if (!ids.length) return flash("Tick at least one archer, or use Remove access.", "err");
+      await setDoc(doc(db, "access", sv.dataset.accSave), { rosterIds: ids, approvedAt: serverTimestamp(), approvedBy: me }, { merge: true });
+      accEdit = "";
+      flash("Saved.");
+    } else if (rm) {
+      const g = accOk.find((x) => x.uid === rm.dataset.accRemove);
+      if (!confirm(`Remove My Archers access for ${g.name || g.email}? They can send a new request later.`)) return;
+      await deleteDoc(doc(db, "access", g.uid));
+      await deleteDoc(doc(db, "accessreqs", g.uid)).catch(() => {});
+      flash(`Removed access for ${g.name || g.email}.`);
+    }
+  } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+  loadAccess().catch(() => {});
 });
