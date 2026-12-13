@@ -1214,3 +1214,7 @@ tr.ev-past td{opacity:.55}
 .coach-alert-item:hover { background: #E11D38; }
 .coach-alert-item strong { font-weight: 800; margin-right: 2px; }
 .nav-dot { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; margin-left: 6px; border-radius: 10px; background: #C8102E; color: #FFF; font: 700 12px/1 Inter, system-ui, sans-serif; letter-spacing: 0; vertical-align: 2px; }
+/* My Archers: chart dot tooltips (tap on phones, hover on computers) */
+.pa-chart circle, .pa-chart rect[width="12"] { cursor: pointer; }
+.pa-chart circle { stroke: rgba(0,0,0,0); stroke-width: 14px; }
+.pa-tip { position: absolute; z-index: 50; transform: translate(-50%, -100%); max-width: 280px; padding: 8px 12px; background: #000; color: #FFF; border: 1px solid #525252; font: 600 14px/1.35 Inter, system-ui, sans-serif; pointer-events: none; box-shadow: 0 6px 18px rgba(0,0,0,.5); }
