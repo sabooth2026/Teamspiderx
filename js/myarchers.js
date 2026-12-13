@@ -459,13 +459,13 @@ function yoyBlock(hist) {
         if (prev) {
           const sameShape = prev.rounds === h.rounds && prev.score != null && h.score != null;
           const d = sameShape ? h.score - prev.score : one(h.perRound - prev.perRound);
-          delta = `<span class="${d >= 0 ? "pa-up" : "pa-down"}">${d >= 0 ? "▲ +" : "▼ "}${d}${sameShape ? "" : " a round"} from ${s.years[j - 1]}</span>`;
+          delta = d === 0 ? `<span class="muted-s">Same as ${s.years[j - 1]}</span>` : `<span class="${d > 0 ? "pa-up" : "pa-down"}">${d > 0 ? "▲ +" : "▼ "}${d}${sameShape ? "" : " a round"} from ${s.years[j - 1]}</span>`;
         } else delta = `<span class="muted-s">First year</span>`;
         const t = topPct(h);
         return `<div class="pa-yoy-card${y === best && s.years.length > 1 ? " pa-yoy-best" : ""}" style="--oc:${c}">
           <span class="pa-lab">${y}${h.cat ? ` · ${esc(h.cat)}` : ""}${y === best ? " · Best" : ""}</span>
           <span><span class="pa-big">${h.score ?? "—"}</span>${outOf(h) ? ` <span class="muted-s">/ ${outOf(h)}</span>` : ""}</span>
-          <span class="muted-s">${one(h.perRound)} a round${h.xs != null && h.xs !== "" ? ` · ${h.xs} ${h.org === "asa" || h.org === "hlsr3d" ? "12s" : "X's"}` : ""}</span>
+          <span class="muted-s">${one(h.perRound)} a round${h.xs != null && h.xs !== "" && +h.xs > 0 ? ` · ${h.xs} ${h.org === "asa" || h.org === "hlsr3d" ? "12s" : "X's"}` : ""}</span>
           ${h.place ? `<span>${esc(h.place)}${t ? ` · <span class="muted-s">top ${t}%</span>` : ""}</span>` : ""}
           ${delta}</div>`;
       }).join("")}</div></div>`;
