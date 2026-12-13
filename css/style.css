@@ -1027,3 +1027,5 @@ tr.ev-past td{opacity:.55}
 .jshop-foot { margin-top: 22px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
 @media (max-width: 900px) { .jersey-shop { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 520px) { .jersey-shop { grid-template-columns: 1fr; } }
+.pin-assign { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pin-assign select { background: #0A0A0A; color: #fff; border: 1px solid #404040; padding: 6px 8px; font: 500 14px Inter, sans-serif; max-width: 220px; }
