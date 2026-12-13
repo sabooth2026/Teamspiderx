@@ -71,7 +71,7 @@ function addTightFilter() {
   if (document.body) go(); else document.addEventListener("DOMContentLoaded", go);
 }
 export function pcardHTML(a) {
-  addTightFilter();
+
   const pi = lvl(a.pi), po = lvl(a.po), top = Math.max(pi, po);
   const level = top >= 0 ? top : BADGE_LEVEL[a.badge] ?? -1;
   const team = teamFor(level), T = TEAMS[team];

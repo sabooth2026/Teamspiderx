@@ -9,7 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
-import { pcardHTML } from "./pcard.js?v=5";
+import { pcardHTML } from "./pcard.js?v=6";
 import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor } from "./pins-core.js?v=2";
 import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason } from "./results-core.js?v=6";
 
@@ -1723,7 +1723,7 @@ $("#cut-all").addEventListener("click", async (e) => {
 
 /* Photos from parents (photo.html → "photosubs"): coach checks, the site makes the Team SPIDERx card. */
 let photoSubs = [];
-const cardMaker = () => import("./card-maker.js?v=3");
+const cardMaker = () => import("./card-maker.js?v=4");
 async function refreshPendingPhotos() {
   if (!roster.length) return;
   if (!keyToRoster.size) await buildKeyMap();

@@ -204,7 +204,7 @@ export async function cutout(img, maxH = 1000) {
   const out = document.createElement("canvas");
   out.width = Math.max(1, Math.round(w * s)); out.height = Math.max(1, Math.round(h * s));
   out.getContext("2d").drawImage(person, headX - half, top, w, h, 0, 0, out.width, out.height);
-  tightenEdges(out);
+
   const warnings = [];
   if (pm.box.bottom < pm.h * 0.8) warnings.push("The archer looks small in the photo. A closer, waist-up photo will look better.");
   if (pm.box.top < pm.h * 0.02) warnings.push("The top of the head may be cut off. Leave a little space above the head.");
