@@ -106,6 +106,9 @@ async function finishLink() {
 /* ---------- load the family ---------- */
 let logs = [], kids = [], results = [], chart = mergeChart(null), cutMap = {}, viewer = null, coachView = false;
 let cur = 0, program = "", seasonSel = "";
+// Opened organization box, the "All events" list and the year-over-year picks.
+let orgOpen = "", orgAll = false, allOpen = false, allShown = 15, yoyPick = null, yoyMode = "score";
+const allF = { org: "", prog: "", season: "", sort: "new" };
 
 async function isCoach(user) {
   if (user.uid === HEAD_ADMIN_UID) return true;
@@ -269,7 +272,8 @@ function historyFor(a) {
       id: p.id, name: p.name, location: p.location || "", date: p.startDate || "", program: prog,
       score: q && q.total ? q.total : null, xs: q ? q.inner : null, innerLabel: qualSec ? qualSec.innerLabel || "Xs" : "Xs",
       org: orgOf(p), season: seasonOf(p.startDate), cat: row.cat || "", place, rank,
-      podium: !!rank && rank <= 3 && (b ? settled : true), live: p.status === "live"
+      podium: !!rank && rank <= 3 && (b ? settled : true), live: p.status === "live",
+      src: p.source || "", of: (b && b.rank && b.of) || (q && q.of) || null
     });
   }
   for (const l of logs.filter((x) => x.type === "tournament" && x.rosterId === a.id)) {
@@ -284,7 +288,8 @@ function historyFor(a) {
       id: l.id, manual: true, name: l.name, location: l.location || "", date: l.date, program: prog, org, season: seasonOf(l.date),
       score: total, xs: l.xs ?? null, rounds, rs: !split && rr.length > 1 ? rr : null, exact: !split, rmax, perRound: one(total / rounds),
       bestRound: split ? one(total / rounds) : Math.max(...rr), cat: [l.bow, l.division].filter(Boolean).join(" · "),
-      place: l.place ? `${ordinal(l.place)}${l.of ? ` of ${l.of}` : ""}` : "", rank: l.place || null, podium: !!l.place && l.place <= 3, live: false
+      place: l.place ? `${ordinal(l.place)}${l.of ? ` of ${l.of}` : ""}` : "", rank: l.place || null, podium: !!l.place && l.place <= 3, live: false,
+      src: "manual", of: l.of || null
     });
   }
   return out.sort((x, y) => (y.date || "").localeCompare(x.date || ""));
@@ -322,6 +327,159 @@ function chartSVG(pts, scale) {
     seen.add(k); return true;
   }).map((p) => `<text x="${x(p).toFixed(1)}" y="${H - 14}" fill="#A3A3A3" font-size="12" text-anchor="middle">${esc(fmtDate(parseYmd(p.date), false))}</text>`).join("");
   return `<svg class="pa-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Scores per round for each organization this season">${grid}${lines}${labels}</svg>`;
+}
+
+/* ---------- tournaments by organization, all events, year over year ---------- */
+const SRC_LABEL = { be: "Live scoring", eos: "Live scoring", eosa: "Eyes on Score", tfaa: "TFAA results", asa: "ASA results", ianseo: "Ianseo", family: "Coach approved", manual: "Manual entry" };
+const outOf = (h) => h.org === "hlsr3d" || !h.rounds ? null : h.rounds * h.rmax;
+const topPct = (h) => h.rank && h.of ? Math.max(1, Math.ceil((h.rank / h.of) * 100)) : null;
+function nameCell(h) {
+  const src = SRC_LABEL[h.src] ? `<br><span class="pa-src">${SRC_LABEL[h.src]}${h.famFix ? " · rounds by family" : ""}</span>` : "";
+  return `${h.manual ? `<strong>${esc(h.name)}</strong>` : `<a href="results.html?t=${encodeURIComponent(h.id)}">${esc(h.name)}</a>`}${h.live ? ` <span class="pa-live">Live</span>` : ""}${src}`;
+}
+function placeCell(h) {
+  if (!h.place) return "";
+  const t = topPct(h);
+  return `${esc(h.place)}${t && !/ of /.test(h.place) && h.of ? ` <span class="muted-s">of ${h.of}</span>` : ""}`;
+}
+function orgPanel(o, list, seasonLabel) {
+  const pts = list.filter((h) => h.perRound != null).slice().reverse().map((h) => ({ v: h.perRound, date: h.date, label: `${h.name}: ${h.perRound} a round` }));
+  const max = o.id === "hlsr3d" ? Math.max(...pts.map((p) => p.v), 240) : (list[0] || {}).rmax || 300;
+  return `<div class="pa-box pa-orgpanel" style="--oc:${o.color}" id="pa-orgpanel">
+    <div class="pa-chart-head"><div><h3 class="pa-h3">${esc(o.name)} · every tournament</h3>
+      <p class="muted-s">${o.id === "hlsr3d" ? "Qualifying plus finals" : `Out of ${max} per round`} · ${list.length} tournament${list.length === 1 ? "" : "s"} ${orgAll ? "in all seasons" : `in ${esc(seasonLabel)}`}</p></div>
+      <div class="pa-chips" role="group" aria-label="Which seasons">
+        <button type="button" aria-pressed="${!orgAll}" data-orgall="0">${seasonSel === "all" ? "Selected seasons" : "This season"}</button>
+        <button type="button" aria-pressed="${orgAll}" data-orgall="1">All seasons</button>
+        <button type="button" data-org="${o.id}" aria-label="Close ${esc(o.name)} list">Close</button></div></div>
+    ${lineChart(pts, max, o.color)}
+    <div class="pa-scroll"><table class="pa-table"><thead><tr><th>Date</th><th>Tournament</th><th>Division</th><th>Rounds</th><th class="num">Total</th><th class="num">${o.id === "asa" || o.id === "hlsr3d" ? "12s" : "X's"}</th><th class="num">Place</th></tr></thead><tbody>
+    ${list.map((h) => `<tr><td class="muted-s">${esc(fmtDate(parseYmd(h.date)))}</td><td>${nameCell(h)}</td><td class="muted-s">${esc(h.cat)}</td>
+      <td>${h.rs ? h.rs.join(" · ") : h.rounds > 1 ? `${h.rounds} rounds` : h.rounds ? "1 round" : "—"}</td>
+      <td class="num"><span class="pa-score">${h.score ?? "—"}</span>${outOf(h) && h.score ? ` <span class="muted-s">/ ${outOf(h)}</span>` : ""}</td>
+      <td class="num">${h.xs ?? ""}</td><td class="num${h.podium ? " pa-gold" : ""}">${placeCell(h)}</td></tr>`).join("")}
+    </tbody></table></div></div>`;
+}
+function allEventsBlock(hist) {
+  const seasons = [...new Set(hist.map((h) => h.season).filter(Boolean))].sort().reverse();
+  let list = hist.filter((h) => (!allF.org || h.org === allF.org) && (!allF.prog || h.program === allF.prog) && (!allF.season || h.season === allF.season));
+  if (allF.sort === "score") list = list.slice().sort((a, b) => (b.perRound ?? -1) / (b.rmax || 300) - (a.perRound ?? -1) / (a.rmax || 300));
+  if (allF.sort === "place") list = list.slice().sort((a, b) => (topPct(a) ?? 999) - (topPct(b) ?? 999) || (a.rank ?? 999) - (b.rank ?? 999));
+  const shown = list.slice(0, allShown);
+  const opt = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(label)}</option>`;
+  return `<section class="pa-box pa-all" id="pa-all">
+    <div class="pa-chart-head"><h2 class="pa-h2">All events</h2><button type="button" class="btn btn-outline btn-sm" data-allopen>Hide all events</button></div>
+    <div class="pa-filters">
+      <label><span class="pa-lab">Organization</span><select data-allf="org">${opt("", "All organizations", allF.org)}${ORGS.filter((o) => hist.some((h) => h.org === o.id)).map((o) => opt(o.id, o.name, allF.org)).join("")}</select></label>
+      <label><span class="pa-lab">Indoor / outdoor</span><select data-allf="prog">${opt("", "Both", allF.prog)}${opt("indoor", "Indoor", allF.prog)}${opt("outdoor", "Outdoor", allF.prog)}</select></label>
+      <label><span class="pa-lab">Season</span><select data-allf="season">${opt("", "All seasons", allF.season)}${seasons.map((x) => opt(x, x, allF.season)).join("")}</select></label>
+      <label><span class="pa-lab">Sort by</span><select data-allf="sort">${opt("new", "Newest first", allF.sort)}${opt("score", "Best score", allF.sort)}${opt("place", "Best place", allF.sort)}</select></label>
+      <span class="muted-s pa-count">Showing ${shown.length} of ${list.length} event${list.length === 1 ? "" : "s"}</span>
+    </div>
+    ${list.length ? `<div class="pa-scroll"><table class="pa-table"><thead><tr><th>Date</th><th>Tournament</th><th>Organization</th><th>Type</th><th class="num">Score</th><th class="num">Per round</th><th class="num">Place</th></tr></thead><tbody>
+    ${shown.map((h) => `<tr><td class="muted-s">${esc(fmtDate(parseYmd(h.date)))}</td><td>${nameCell(h)}</td><td><span class="pa-orgtag" style="--oc:${ORG[h.org].color}">${esc(ORG[h.org].name)}</span></td>
+      <td>${h.program === "outdoor" ? "Outdoor" : "Indoor"}</td><td class="num"><span class="pa-score">${h.score ?? "—"}</span>${outOf(h) && h.score ? ` <span class="muted-s">/ ${outOf(h)}</span>` : ""}</td>
+      <td class="num">${h.perRound ?? ""}</td><td class="num${h.podium ? " pa-gold" : ""}">${placeCell(h)}</td></tr>`).join("")}
+    </tbody></table></div>` : `<p class="muted">No events match these filters.</p>`}
+    ${list.length > shown.length ? `<button type="button" class="btn btn-outline btn-sm pa-more" data-allmore>Show ${Math.min(15, list.length - shown.length)} more</button>` : ""}
+  </section>`;
+}
+// The same event in different years: "2025 Vegas Shoot" and "2026 Vegas Shoot" are one series.
+const seriesKey = (n) => String(n || "").toLowerCase().replace(/\b(19|20)\d{2}\b/g, " ").replace(/\b\d+(st|nd|rd|th)\s+annual\b/g, " ").replace(/\bannual\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+const seriesName = (n) => String(n || "").replace(/\b(19|20)\d{2}\b/g, " ").replace(/\b\d+(st|nd|rd|th)\s+annual\b/gi, " ").replace(/\s+/g, " ").replace(/^[\s\-–:·]+|[\s\-–:·]+$/g, "").trim();
+const YOY_COLORS = ["#F472B6", "#F5B942", "#60A5FA", "#4ADE80", "#A78BFA", "#FB923C"];
+const yearOf = (h) => (parseYmd(h.date) || new Date(0)).getFullYear();
+function seriesList(hist) {
+  const map = new Map();
+  for (const h of hist) {
+    if (h.perRound == null) continue;
+    const k = seriesKey(h.name);
+    if (!k) continue;
+    if (!map.has(k)) map.set(k, { key: k, name: seriesName(h.name), org: h.org, byYear: new Map() });
+    const s = map.get(k), y = yearOf(h), prev = s.byYear.get(y);
+    // Two entries in one year (two days listed separately): keep the better one.
+    if (!prev || (h.perRound > prev.perRound)) s.byYear.set(y, h);
+  }
+  return [...map.values()].filter((s) => s.byYear.size >= 2)
+    .map((s) => ({ ...s, years: [...s.byYear.keys()].sort((a, b) => a - b) }))
+    .sort((a, b) => b.years.length - a.years.length || b.years[b.years.length - 1] - a.years[a.years.length - 1]);
+}
+function yoyChart(sel) {
+  const years = [...new Set(sel.flatMap((s) => s.years))].sort((a, b) => a - b);
+  const W = 800, H = 280, L = 56, R = 70, T = 24, B = 44;
+  const val = (h) => yoyMode === "place" ? topPct(h) : h.perRound;
+  const vals = sel.flatMap((s) => s.years.map((y) => val(s.byYear.get(y)))).filter((v) => v != null);
+  if (!vals.length) return `<p class="muted-s">No places listed for these events yet, so there's nothing to compare by place.</p>`;
+  let lo, hi;
+  if (yoyMode === "place") { lo = 0; hi = Math.min(100, Math.ceil((Math.max(...vals) + 5) / 10) * 10); }
+  else { const pad = Math.max(3, (Math.max(...vals) - Math.min(...vals)) * 0.15); lo = Math.floor((Math.min(...vals) - pad) / 5) * 5; hi = Math.ceil((Math.max(...vals) + pad) / 5) * 5; }
+  const x = (y) => years.length > 1 ? L + (years.indexOf(y) / (years.length - 1)) * (W - L - R) : (L + W - R) / 2;
+  // Place: top 1% is at the top of the chart.
+  const yy = (v) => yoyMode === "place" ? T + (v - lo) / (hi - lo) * (H - T - B) : T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const ticks = [lo, Math.round((lo + hi) / 2), hi];
+  const grid = ticks.map((v) => `<line x1="${L}" x2="${W - R}" y1="${yy(v).toFixed(1)}" y2="${yy(v).toFixed(1)}" stroke="#262626"/><text x="${L - 10}" y="${(yy(v) + 4).toFixed(1)}" fill="#A3A3A3" font-size="12" text-anchor="end">${yoyMode === "place" ? (v === 0 ? "Top" : `${v}%`) : v}</text>`).join("");
+  let marks = "";
+  const first = sel[0], seen = new Set();
+  first.years.forEach((y, i) => {
+    if (!i) return;
+    const div = (h) => String(h.cat || "").split(" · ").filter((p) => /u\d{2}|cub|youth|junior|cadet|bowman|senior|adult|master|young adult/i.test(p)).join(" ");
+    const a = div(first.byYear.get(first.years[i - 1])), b = div(first.byYear.get(y));
+    if (a && b && a !== b && !seen.has(y)) { seen.add(y); marks += `<line x1="${x(y).toFixed(1)}" x2="${x(y).toFixed(1)}" y1="${T}" y2="${H - B}" stroke="#737373" stroke-dasharray="4 5"/><text x="${(x(y) > W / 2 ? x(y) - 8 : x(y) + 8).toFixed(1)}" y="${T + 12}" fill="#D4D4D4" font-size="12" text-anchor="${x(y) > W / 2 ? "end" : "start"}">Moved to ${esc(b)}</text>`; }
+  });
+  const lines = sel.map((s, i) => {
+    const c = YOY_COLORS[i % YOY_COLORS.length], pts = s.years.map((y) => [y, val(s.byYear.get(y))]).filter((p) => p[1] != null);
+    if (!pts.length) return "";
+    const dash = i % 2 ? ` stroke-dasharray="9 6"` : "";
+    const mk = (px, py, h) => i % 2 ? `<rect x="${(px - 6).toFixed(1)}" y="${(py - 6).toFixed(1)}" width="12" height="12" fill="${c}"><title>${esc(s.name)} ${yearOf(h)}: ${h.score}${h.place ? ` · ${esc(h.place)}` : ""}</title></rect>` : `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="6" fill="${c}"><title>${esc(s.name)} ${yearOf(h)}: ${h.score}${h.place ? ` · ${esc(h.place)}` : ""}</title></circle>`;
+    const last = pts[pts.length - 1];
+    return (pts.length > 1 ? `<polyline points="${pts.map(([y, v]) => `${x(y).toFixed(1)},${yy(v).toFixed(1)}`).join(" ")}" fill="none" stroke="${c}" stroke-width="3"${dash}/>` : "")
+      + pts.map(([y, v]) => mk(x(y), yy(v), s.byYear.get(y))).join("")
+      + `<text x="${(x(last[0]) + 12).toFixed(1)}" y="${(yy(last[1]) + 4).toFixed(1)}" fill="${c}" font-size="13" font-weight="700">${yoyMode === "place" ? `top ${last[1]}%` : last[1]}</text>`;
+  }).join("");
+  const labels = years.map((y) => `<text x="${x(y).toFixed(1)}" y="${H - 16}" fill="#A3A3A3" font-size="13" text-anchor="middle">${y}</text>`).join("");
+  return `<svg class="pa-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${yoyMode === "place" ? "Place as a percentage of the field" : "Average per round"} by year for ${esc(sel.map((s) => s.name).join(" and "))}">${grid}${marks}${lines}${labels}</svg>`;
+}
+function yoyBlock(hist) {
+  const all = seriesList(hist);
+  if (!all.length) return `<section class="pa-box pa-yoy"><h2 class="pa-h2">Year over year</h2>
+    <p class="muted">Once your archer has shot the same event in two different years (like the Vegas Shoot or NFAA Indoor Nationals), it shows up here so you can see how they've grown.</p></section>`;
+  if (!yoyPick || !yoyPick.some((k) => all.some((s) => s.key === k))) {
+    const pref = all.filter((s) => s.org === "vegas" || /nfaa.*national|national.*nfaa|indoor national/.test(s.key)).map((s) => s.key);
+    yoyPick = (pref.length ? pref : all.map((s) => s.key)).slice(0, 2);
+  }
+  const sel = all.filter((s) => yoyPick.includes(s.key));
+  const cards = sel.map((s, i) => {
+    const c = YOY_COLORS[i % YOY_COLORS.length];
+    const best = s.years.reduce((m, y) => (s.byYear.get(y).perRound > s.byYear.get(m).perRound ? y : m), s.years[0]);
+    const one0 = s.byYear.get(s.years[0]);
+    return `<div class="pa-yoy-event"><div class="pa-yoy-name" style="color:${c}">${esc(s.name)} <span class="muted-s">· ${esc(ORG[s.org].name)}${outOf(one0) ? `, out of ${outOf(one0)}` : ""}</span></div>
+      <div class="pa-yoy-cards">${s.years.map((y, j) => {
+        const h = s.byYear.get(y), prev = j ? s.byYear.get(s.years[j - 1]) : null;
+        let delta = "";
+        if (prev) {
+          const sameShape = prev.rounds === h.rounds && prev.score != null && h.score != null;
+          const d = sameShape ? h.score - prev.score : one(h.perRound - prev.perRound);
+          delta = `<span class="${d >= 0 ? "pa-up" : "pa-down"}">${d >= 0 ? "▲ +" : "▼ "}${d}${sameShape ? "" : " a round"} from ${s.years[j - 1]}</span>`;
+        } else delta = `<span class="muted-s">First year</span>`;
+        const t = topPct(h);
+        return `<div class="pa-yoy-card${y === best && s.years.length > 1 ? " pa-yoy-best" : ""}" style="--oc:${c}">
+          <span class="pa-lab">${y}${h.cat ? ` · ${esc(h.cat)}` : ""}${y === best ? " · Best" : ""}</span>
+          <span><span class="pa-big">${h.score ?? "—"}</span>${outOf(h) ? ` <span class="muted-s">/ ${outOf(h)}</span>` : ""}</span>
+          <span class="muted-s">${one(h.perRound)} a round${h.xs != null && h.xs !== "" ? ` · ${h.xs} ${h.org === "asa" || h.org === "hlsr3d" ? "12s" : "X's"}` : ""}</span>
+          ${h.place ? `<span>${esc(h.place)}${t ? ` · <span class="muted-s">top ${t}%</span>` : ""}</span>` : ""}
+          ${delta}</div>`;
+      }).join("")}</div></div>`;
+  }).join("");
+  return `<section class="pa-box pa-yoy" id="pa-yoy">
+    <div class="pa-chart-head"><h2 class="pa-h2">Year over year</h2>
+      <div class="pa-chips" role="group" aria-label="Chart shows"><button type="button" aria-pressed="${yoyMode === "score"}" data-yoymode="score">Score per round</button><button type="button" aria-pressed="${yoyMode === "place"}" data-yoymode="place">Place (top %)</button></div></div>
+    <div class="pa-chips pa-yoy-pick" role="group" aria-label="Events to compare">${all.slice(0, 10).map((s) => {
+      const i = sel.indexOf(s);
+      return `<button type="button" aria-pressed="${i >= 0}" data-yoy="${esc(s.key)}">${i >= 0 ? `<i style="background:${YOY_COLORS[i % YOY_COLORS.length]}"></i>` : ""}${esc(s.name)} <small>${s.years.length} yrs</small></button>`;
+    }).join("")}</div>
+    ${sel.length ? yoyChart(sel) + cards : `<p class="muted-s">Pick an event above to compare.</p>`}
+    <p class="muted-s">Different events use different targets and arrow counts (Vegas is 30 arrows a round on a 3-spot; NFAA indoor is 60 arrows on the 5-spot), so each event is compared with its own past years. To line up different events, switch the chart to Place (top %).</p>
+  </section>`;
 }
 function pinLine(i, label, done, note) {
   const p = PINS[i];
@@ -425,13 +583,16 @@ function render() {
     // NFAA, TFAA and Vegas count X's: show the season total.
     const xsList = list.filter((h) => h.xs != null && h.xs !== "");
     const xsTotal = ["nfaa", "tfaa", "vegas", "asa", "4h", "hlsr", "hlsr3d"].includes(o.id) && xsList.length ? xsList.reduce((t, h) => t + (+h.xs || 0), 0) : null;
-    return `<div class="pa-org" style="--oc:${o.color}"><span class="pa-org-name">${esc(o.name)}</span>
+    return `<button type="button" class="pa-org pa-org-btn${orgOpen === o.id ? " is-open" : ""}" style="--oc:${o.color}" data-org="${o.id}" aria-expanded="${orgOpen === o.id}" aria-controls="pa-orgpanel"><span class="pa-org-name">${esc(o.name)}</span>
       <div class="pa-org-row"><div><span class="pa-lab">Season best</span><span class="pa-big">${best.bestRound}</span></div>
         <div><span class="pa-lab">Average</span><span class="pa-big pa-big-s">${avg}</span></div>${xsTotal != null ? `
         <div><span class="pa-lab">${o.id === "asa" || o.id === "hlsr3d" ? "Total 12s" : "Total X's"}</span><span class="pa-big pa-big-s">${xsTotal}</span></div>` : ""}</div>
-      <span class="muted-s">${o.id === "hlsr3d" ? "Qualifying plus finals, so totals can go past 240" : `Out of ${max} per round`} · best round at ${esc(best.name)} · ${totalRounds} round${totalRounds > 1 ? "s" : ""} in ${n} tournament${n > 1 ? "s" : ""}${guessed ? " · *some events only list a total, so it's split evenly" : ""}</span></div>`;
+      <span class="muted-s">${o.id === "hlsr3d" ? "Qualifying plus finals, so totals can go past 240" : `Out of ${max} per round`} · best round at ${esc(best.name)} · ${totalRounds} round${totalRounds > 1 ? "s" : ""} in ${n} tournament${n > 1 ? "s" : ""}${guessed ? " · *some events only list a total, so it's split evenly" : ""}</span>
+      <span class="pa-org-more">${orgOpen === o.id ? "Hide tournaments ▲" : "View tournaments ▼"}</span></button>`;
   }).join("");
   const podiums = mine.filter((h) => h.podium).length;
+  if (orgOpen && !ORGS.some((o) => o.id === orgOpen && scored.some((h) => h.org === o.id))) orgOpen = "";
+  const openList = orgOpen ? inProg.filter((h) => h.org === orgOpen && (orgAll || seasonSel === "all" || h.season === seasonSel)) : [];
   const stat = (lab, big, small, cls = "") => `<div class="pa-stat"><span class="pa-lab">${lab}</span><span class="pa-big">${big ?? "—"}</span><span class="muted-s ${cls}">${small}</span></div>`;
   const pre = (page) => `data-go="${page}"`;
 
@@ -450,6 +611,7 @@ function render() {
       ${seasons.length ? `<div class="pa-chips" role="group" aria-label="Season">${[...seasons, "all"].map((x) => `<button type="button" aria-pressed="${x === seasonSel}" data-season="${x}">${x === "all" ? "All seasons" : `${x} season`}</button>`).join("")}</div>` : ""}
       <p class="muted-s pa-summary">${mine.length} ${program} tournament${mine.length === 1 ? "" : "s"} · ${podiums} podium${podiums === 1 ? "" : "s"} (top 3). Scores are per round, so a 2-round (600) or 4-round (1200) event compares with a single 300.</p>
       ${orgCards ? `<div class="pa-orgs">${orgCards}</div>` : `<p class="muted">No ${program} scores${seasonSel === "all" ? "" : " this season"} yet.</p>`}
+      ${orgOpen ? orgPanel(ORG[orgOpen], openList, seasonSel === "all" ? "all seasons" : `the ${seasonSel} season`) : ""}
       <div class="pa-box">
         <div class="pa-chart-head"><h2 class="pa-h2">Progress</h2>
           <div class="pa-legend">${ORGS.filter((o) => scored.some((h) => h.org === o.id)).map((o) => `<span><i style="background:${o.color}"></i>${esc(o.name)}</span>`).join("")}</div></div>
@@ -461,7 +623,8 @@ function render() {
 
   <section class="pa-lower">
     <div class="pa-box">
-      <h2 class="pa-h2">${program === "indoor" ? "Indoor" : "Outdoor"} tournaments</h2>
+      <div class="pa-chart-head"><h2 class="pa-h2">${program === "indoor" ? "Indoor" : "Outdoor"} tournaments</h2>
+        <button type="button" class="btn ${allOpen ? "btn-outline" : "btn-red"} btn-sm" data-allopen aria-expanded="${allOpen}" aria-controls="pa-all">${allOpen ? "Hide all events" : `Show all events (${hist.length})`}</button></div>
       ${mine.length ? `<div class="pa-scroll"><table class="pa-table"><thead><tr><th>Date</th><th>Tournament</th><th>Org</th><th>Division</th><th class="num">Score</th><th class="num">Xs</th><th class="num">Place</th></tr></thead><tbody>
         ${mine.map((h) => `<tr><td class="muted-s">${esc(fmtDate(parseYmd(h.date)))}</td><td>${h.manual ? `<strong>${esc(h.name)}</strong> <span class="pa-mine">Entered by family</span>${h.location ? `<br><span class="muted-s">${esc(h.location)}</span>` : ""}${coachView ? "" : ` <button type="button" class="link-btn" data-editlog="${esc(h.id)}">Edit</button>`} <button type="button" class="link-btn danger" data-dellog="${esc(h.id)}">Delete</button>` : `<a href="results.html?t=${encodeURIComponent(h.id)}">${esc(h.name)}</a>`}${h.live ? ` <span class="pa-live">Live</span>` : ""}</td><td><span class="pa-orgtag" style="--oc:${ORG[h.org].color}">${esc(ORG[h.org].name)}</span></td><td class="muted-s">${esc(h.cat)}</td>
           <td class="num"><span class="pa-score">${h.score ?? "—"}</span>${h.rs ? `<br><span class="muted-s">${h.rs.join(" + ")}</span>${h.famFix ? `<br><span class="pa-mine">Manual entry</span>` : ""}` : h.rounds > 1 ? `<br><span class="muted-s">${h.rounds} rounds · ~${h.perRound} each</span>` : ""}${!h.manual && !coachView && h.rounds > 1 && (!h.rs || h.famFix) ? `
@@ -482,6 +645,8 @@ function render() {
       <p class="muted-s">New pins and photos go to your coach to approve first.</p>
     </div>
   </section>
+  ${allOpen ? allEventsBlock(hist) : ""}
+  ${yoyBlock(hist)}
   ${addTournamentBlock(a)}
   ${practiceBlock(a)}
   ${membershipBlock()}`;
@@ -757,8 +922,24 @@ root.addEventListener("click", async (e) => {
 });
 root.addEventListener("click", (e) => {
   const k = e.target.closest("[data-kid]"), p = e.target.closest("[data-prog]"), r = e.target.closest("[data-season]"), g = e.target.closest("[data-go]");
-  if (k) { cur = +k.dataset.kid; program = ""; seasonSel = ""; render(); }
-  else if (p) { program = p.dataset.prog; seasonSel = ""; render(); }
+  const og = e.target.closest("[data-org]"), oa = e.target.closest("[data-orgall]"), ao = e.target.closest("[data-allopen]"), am = e.target.closest("[data-allmore]"), yk = e.target.closest("[data-yoy]"), ym = e.target.closest("[data-yoymode]");
+  if (og) {
+    orgOpen = orgOpen === og.dataset.org ? "" : og.dataset.org; render();
+    if (orgOpen) $("#pa-orgpanel")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    return;
+  }
+  if (oa) { orgAll = oa.dataset.orgall === "1"; render(); return; }
+  if (ao) { allOpen = !allOpen; allShown = 15; render(); if (allOpen) $("#pa-all")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+  if (am) { allShown += 15; render(); return; }
+  if (yk) {
+    const key = yk.dataset.yoy;
+    yoyPick = yoyPick.includes(key) ? yoyPick.filter((x) => x !== key) : [...yoyPick, key].slice(-4);
+    if (!yoyPick.length) yoyPick = [key];
+    render(); return;
+  }
+  if (ym) { yoyMode = ym.dataset.yoymode; render(); return; }
+  if (k) { cur = +k.dataset.kid; program = ""; seasonSel = ""; orgOpen = ""; yoyPick = null; render(); }
+  else if (p) { program = p.dataset.prog; seasonSel = ""; orgOpen = ""; render(); }
   else if (r) { seasonSel = r.dataset.season; render(); }
   else if (g) {
     const a = kids[cur];
@@ -771,3 +952,12 @@ async function fillPacket() {
   if (packetUrl === null) packetUrl = (await loadSite("packet")).url || "";
   if (packetUrl) document.querySelectorAll("[data-packet]").forEach((l) => { l.href = packetUrl; });
 }
+
+// "All events" filters.
+root.addEventListener("change", (e) => {
+  const f = e.target.closest("[data-allf]");
+  if (!f) return;
+  allF[f.dataset.allf] = f.value; allShown = 15;
+  render();
+  root.querySelector(`[data-allf="${f.dataset.allf}"]`)?.focus();
+});
