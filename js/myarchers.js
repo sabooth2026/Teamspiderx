@@ -303,7 +303,7 @@ function membershipBlock() {
       <li>Go to "Gift Cards / Range Time / Memberships / Range Passes".</li>
       <li>Click "Buy a Range Pass or Membership" and choose "${esc(pkg)}".</li></ol>
       <p class="muted-s">Once it's paid, a coach marks it here. Questions? Email iamteamspiderx@gmail.com.</p></details>` : ""}
-    <div class="pa-links"><a href="#" data-packet target="_blank" rel="noopener">Registration packet (PDF)</a><a href="join.html">Membership prices</a><a href="mailto:iamteamspiderx@gmail.com">Contact the coaches</a></div>
+    <div class="pa-links"><a href="docs/Team-SPIDERx-Registration-2026-2027.pdf" data-packet target="_blank" rel="noopener">Registration packet (PDF)</a><a href="join.html">Membership prices</a><a href="mailto:iamteamspiderx@gmail.com">Contact the coaches</a></div>
   </section>`;
 }
 
@@ -385,5 +385,5 @@ root.addEventListener("click", (e) => {
 let packetUrl = null;
 async function fillPacket() {
   if (packetUrl === null) packetUrl = (await loadSite("packet")).url || "";
-  document.querySelectorAll("[data-packet]").forEach((l) => { if (packetUrl) l.href = packetUrl; else l.remove(); });
+  if (packetUrl) document.querySelectorAll("[data-packet]").forEach((l) => { l.href = packetUrl; });
 }
