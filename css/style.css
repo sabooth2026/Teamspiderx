@@ -1150,3 +1150,4 @@ tr.ev-past td{opacity:.55}
 .pa-plist li { display: grid; grid-template-columns: 130px 1fr 60px auto; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid #262626; }
 @media (max-width: 900px) { .pa-form, .pa-form-row { grid-template-columns: 1fr 1fr; } .pa-rounds { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 520px) { .pa-form, .pa-form-row { grid-template-columns: 1fr; } }
+.pa-mgrid-2 { grid-template-columns: repeat(2, minmax(0, 260px)); }
