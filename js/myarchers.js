@@ -448,11 +448,13 @@ function render() {
       <h2 class="pa-h2">${program === "indoor" ? "Indoor" : "Outdoor"} tournaments</h2>
       ${mine.length ? `<div class="pa-scroll"><table class="pa-table"><thead><tr><th>Date</th><th>Tournament</th><th>Org</th><th>Division</th><th class="num">Score</th><th class="num">Xs</th><th class="num">Place</th></tr></thead><tbody>
         ${mine.map((h) => `<tr><td class="muted-s">${esc(fmtDate(parseYmd(h.date)))}</td><td>${h.manual ? `<strong>${esc(h.name)}</strong> <span class="pa-mine">Entered by family</span>${h.location ? `<br><span class="muted-s">${esc(h.location)}</span>` : ""}${coachView ? "" : ` <button type="button" class="link-btn" data-editlog="${esc(h.id)}">Edit</button>`} <button type="button" class="link-btn danger" data-dellog="${esc(h.id)}">Delete</button>` : `<a href="results.html?t=${encodeURIComponent(h.id)}">${esc(h.name)}</a>`}${h.live ? ` <span class="pa-live">Live</span>` : ""}</td><td><span class="pa-orgtag" style="--oc:${ORG[h.org].color}">${esc(ORG[h.org].name)}</span></td><td class="muted-s">${esc(h.cat)}</td>
-          <td class="num"><span class="pa-score">${h.score ?? "—"}</span>${h.rs ? `<br><span class="muted-s">${h.rs.join(" + ")}${h.famFix ? " · entered by family" : ""}</span>` : h.rounds > 1 ? `<br><span class="muted-s">${h.rounds} rounds · ~${h.perRound} each</span>` : ""}${!h.manual && !coachView && h.rounds > 1 && (!h.rs || h.famFix) ? `
-            <details class="pa-rfam"><summary>${h.famFix ? "Change rounds" : "Enter round scores"}</summary>
-              <form class="pa-rfamform" data-tid="${esc(h.tid)}" data-total="${h.score}" data-n="${h.rounds}" data-date="${esc(h.date)}" data-prog="${h.program}" data-old="${esc(h.famFix || "")}">
-                ${Array.from({ length: h.rounds }, (_, i) => `<input type="number" min="0" max="720" inputmode="numeric" aria-label="Round ${i + 1}" value="${h.famFix ? h.rs[i] : ""}">`).join("")}
-                <button class="btn btn-red btn-sm" type="submit">Save</button><span class="muted-s pa-rfam-err" role="alert"></span></form></details>` : ""}</td><td class="num">${h.xs ?? ""}</td><td class="num${h.podium ? " pa-gold" : ""}">${esc(h.place)}</td></tr>`).join("")}
+          <td class="num"><span class="pa-score">${h.score ?? "—"}</span>${h.rs ? `<br><span class="muted-s">${h.rs.join(" + ")}</span>${h.famFix ? `<br><span class="pa-mine">Manual entry</span>` : ""}` : h.rounds > 1 ? `<br><span class="muted-s">${h.rounds} rounds · ~${h.perRound} each</span>` : ""}${!h.manual && !coachView && h.rounds > 1 && (!h.rs || h.famFix) ? `
+            ${(() => {
+              const form = `<form class="pa-rfamform" data-tid="${esc(h.tid)}" data-total="${h.score}" data-date="${esc(h.date)}" data-program="${h.program}" data-old="${esc(h.famFix || "")}">
+                <span class="muted-s pa-rfam-lab">Round scores:</span>${Array.from({ length: h.rounds }, (_, i) => `<input type="number" min="0" max="720" inputmode="numeric" aria-label="Round ${i + 1} score" placeholder="R${i + 1}" value="${h.famFix ? h.rs[i] : ""}">`).join("")}
+                <button class="btn btn-red btn-sm" type="submit">Save</button><span class="pa-rfam-err" role="alert"></span></form>`;
+              return h.famFix ? `<details class="pa-rfam"><summary>Change</summary>${form}</details>` : form;
+            })()}` : ""}</td><td class="num">${h.xs ?? ""}</td><td class="num${h.podium ? " pa-gold" : ""}">${esc(h.place)}</td></tr>`).join("")}
       </tbody></table></div>` : `<p class="muted">No ${program} tournaments yet.</p>`}
       <p class="muted-s">From the <a href="results.html">Results</a> page, plus any you entered below. A tournament missing? Add it below.</p>
     </div>
@@ -468,6 +470,12 @@ function render() {
   ${membershipBlock()}`;
   fillPacket();
 }
+// Scores can only be saved by a parent signed in with the emailed link (that confirms the email).
+const saveError = (ex) => ex && ex.code === "permission-denied"
+  ? (viewer && viewer.emailVerified === false
+    ? "This login can't save scores. Sign out, then sign in again with the emailed link."
+    : "That isn't allowed for this archer. Ask a coach to check the parent email on the roster.")
+  : "That didn't save. Please try again.";
 /* ---------- add a tournament ---------- */
 const BOWS = ["Compound", "Recurve", "Barebow", "Fixed Pins / Bowhunter", "Traditional", "Other"];
 const todayYmd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -545,13 +553,13 @@ root.addEventListener("submit", async (e) => {
     if (sum !== total) { err.textContent = `Those add up to ${sum}, but the total is ${total}.`; return; }
     try {
       await addDoc(collection(db, "archerlog"), {
-        rosterId: a.id, email: String(viewer.email).toLowerCase(), type: "rounds", tid: f.dataset.tid, program: f.dataset.prog,
+        rosterId: a.id, email: String(viewer.email).toLowerCase(), type: "rounds", tid: f.dataset.tid, program: f.dataset.program,
         date: /^\d{4}-\d{2}-\d{2}$/.test(f.dataset.date) ? f.dataset.date : todayYmd(), rounds: vals, createdAt: serverTimestamp()
       });
       if (f.dataset.old) await deleteDoc(doc(db, "archerlog", f.dataset.old)).catch(() => {});
       logs = await loadLogs();
       render();
-    } catch { err.textContent = "That didn't save. Please try again."; }
+    } catch (ex) { err.textContent = saveError(ex); }
     return;
   }
   if (e.target.id === "pa-find") {
@@ -586,7 +594,7 @@ root.addEventListener("submit", async (e) => {
       sentNote = `Saved ${esc(f.name.value.trim())}.`;
       program = f.program.value; seasonSel = "";
       render();
-    } catch { bad("That didn't save. Please try again."); }
+    } catch (ex) { bad(saveError(ex)); }
   }
   if (e.target.id === "pa-practice") {
     e.preventDefault();
@@ -604,7 +612,7 @@ root.addEventListener("submit", async (e) => {
       practiceOut = outOf; program = f.program.value;
       render();
       const n = $("#pa-practice-ok"); if (n) n.hidden = false;
-    } catch { bad("That didn't save. Please try again."); }
+    } catch (ex) { bad(saveError(ex)); }
   }
 });
 
