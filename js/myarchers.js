@@ -458,7 +458,8 @@ function render() {
               return h.famFix ? `<details class="pa-rfam"><summary>Change</summary>${form}</details>` : form;
             })()}` : ""}</td><td class="num">${h.xs ?? ""}</td><td class="num${h.podium ? " pa-gold" : ""}">${esc(h.place)}</td></tr>`).join("")}
       </tbody></table></div>` : `<p class="muted">No ${program} tournaments yet.</p>`}
-      <p class="muted-s">From the <a href="results.html">Results</a> page, plus any you entered below. A tournament missing? Add it below.</p>
+      <div class="pa-results-cta"><a class="btn btn-outline btn-sm" href="results.html">See all team results →</a>
+        <span class="muted-s">Scores come from the Results page, plus any you entered below. A tournament missing? Add it below.</span></div>
     </div>
     <div class="pa-box">
       <h2 class="pa-h2">Pins &amp; teams</h2>
