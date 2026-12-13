@@ -1696,6 +1696,7 @@ async function showResults(id, quiet) {
   }
   try {
     const { sections } = await computeResults(t.source, t.extId, (f, l) => !!matchRoster(f, l));
+    applyRoundFix(t, sections);
     renderSections(sections);
     await publishResults(t, sections);
   } catch (err) {
@@ -1703,7 +1704,39 @@ async function showResults(id, quiet) {
   }
 }
 
+// Some results (Eyes on Score archive) only publish each archer's total. A coach can type the round scores in;
+// they're kept on the tournament (roundFix, by archer) and added every time the results are pulled.
+function applyRoundFix(t, sections) {
+  const fix = (t && t.roundFix) || {};
+  for (const sec of sections) for (const r of sec.rows) {
+    if (r.nr && !r.rs && Array.isArray(fix[r.key])) { r.rs = fix[r.key].map((n) => [n, 0]); r.rsFix = true; }
+  }
+  return sections;
+}
+let lastSections = [];
+$("#results-body").addEventListener("submit", async (e) => {
+  const f = e.target.closest("[data-rfix]");
+  if (!f) return;
+  e.preventDefault();
+  const vals = [...f.querySelectorAll("input")].map((i) => Math.round(+i.value));
+  const total = +f.dataset.total;
+  if (vals.some((n) => !(n >= 0))) return flash("Enter a score for every round.", "err");
+  const sum = vals.reduce((a, b) => a + b, 0);
+  if (sum !== total) return flash(`Those rounds add up to ${sum}, but the total is ${total}. Check them and try again.`, "err");
+  const t = tournaments.find((x) => x.id === currentResults);
+  if (!t) return;
+  t.roundFix = { ...(t.roundFix || {}), [f.dataset.rfix]: vals };
+  try {
+    await setDoc(doc(db, "tournaments", t.id), { roundFix: t.roundFix }, { merge: true });
+    for (const sec of lastSections) for (const r of sec.rows) if (r.key === f.dataset.rfix) { r.rs = null; r.rsFix = false; }
+    applyRoundFix(t, lastSections);
+    renderSections(lastSections);
+    await publishResults(t, lastSections);
+    flash(`Saved: ${vals.join(" + ")}. My Archers now uses the real round scores.`);
+  } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+});
 function renderSections(sections) {
+    lastSections = sections;
     const any = sections.some((s) => s.rows.length);
     $("#results-body").innerHTML = !any
       ? `<p class="empty">No SPIDERx archers found in this tournament. Names are matched against your roster.</p>`
@@ -1714,7 +1747,8 @@ function renderSections(sections) {
           <tbody>${s.rows.sort((a, b) => (a.rank || 999) - (b.rank || 999)).map((r) => `
             <tr><td><strong>${esc(r.name)}</strong></td><td>${esc(r.cat)}</td>
             <td>${r.finish ? `<strong>${esc(r.finish)}</strong> <span class="muted-s">of ${r.of}</span>` : r.rank ? `<span class="rank${r.rank <= 3 ? " rank-" + r.rank : ""}">${r.rank}</span> <span class="muted-s">of ${r.of}</span>` : "—"}</td>
-            <td><strong>${r.arrows ? r.total : "—"}</strong>${r.rs ? `<div class="muted-s">${r.rs.map((x) => x[0]).join(" + ")}</div>` : r.nr ? `<div class="muted-s">${r.nr} rounds</div>` : ""}</td><td>${r.inner}</td><td>${r.finish ? "—" : r.tens}</td><td>${r.finish ? "—" : r.arrows}</td><td>${esc(r.target)}</td></tr>`).join("")}
+            <td><strong>${r.arrows ? r.total : "—"}</strong>${r.rs ? `<div class="muted-s">${r.rs.map((x) => x[0]).join(" + ")}${r.rsFix ? " · entered by coach" : ""}</div>` : r.nr ? `<div class="muted-s">${r.nr} rounds</div>` : ""}${r.nr && !s.bracket ? `
+              <form class="rfix" data-rfix="${esc(r.key)}" data-total="${r.total}">${Array.from({ length: r.nr }, (_, i) => `<input type="number" min="0" max="720" inputmode="numeric" aria-label="Round ${i + 1}" value="${r.rs ? (r.rs[i] || [""])[0] : ""}">`).join("")}<button class="link-btn" type="submit">${r.rs ? "Update" : "Save rounds"}</button></form>` : ""}</td><td>${r.inner}</td><td>${r.finish ? "—" : r.tens}</td><td>${r.finish ? "—" : r.arrows}</td><td>${esc(r.target)}</td></tr>`).join("")}
           </tbody></table></div>`).join("");
     $("#results-updated").textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
 }
@@ -2788,6 +2822,7 @@ $("#tourn-refresh").addEventListener("click", async (e) => {
     note.textContent = `Refreshing ${i + 1} of ${tournaments.length}: ${t.name}…`;
     try {
       const { sections } = await computeResults(t.source, t.extId, (f, l) => !!matchRoster(f, l));
+      applyRoundFix(t, sections);
       await publishResults(t, sections);
       ok++;
     } catch { bad++; }

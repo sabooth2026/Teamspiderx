@@ -401,9 +401,13 @@ function render() {
     const avg = one(list.reduce((t, h) => t + h.perRound * h.rounds, 0) / totalRounds);
     const max = best.rmax;
     const guessed = list.some((h) => !h.exact);
+    // NFAA, TFAA and Vegas count X's: show the season total.
+    const xsList = list.filter((h) => h.xs != null && h.xs !== "");
+    const xsTotal = ["nfaa", "tfaa", "vegas"].includes(o.id) && xsList.length ? xsList.reduce((t, h) => t + (+h.xs || 0), 0) : null;
     return `<div class="pa-org" style="--oc:${o.color}"><span class="pa-org-name">${esc(o.name)}</span>
       <div class="pa-org-row"><div><span class="pa-lab">Season best</span><span class="pa-big">${best.bestRound}</span></div>
-        <div><span class="pa-lab">Average</span><span class="pa-big pa-big-s">${avg}</span></div></div>
+        <div><span class="pa-lab">Average</span><span class="pa-big pa-big-s">${avg}</span></div>${xsTotal != null ? `
+        <div><span class="pa-lab">Total X's</span><span class="pa-big pa-big-s">${xsTotal}</span></div>` : ""}</div>
       <span class="muted-s">Out of ${max} per round · best round at ${esc(best.name)} · ${totalRounds} round${totalRounds > 1 ? "s" : ""} in ${n} tournament${n > 1 ? "s" : ""}${guessed ? " · *some events only list a total, so it's split evenly" : ""}</span></div>`;
   }).join("");
   const podiums = mine.filter((h) => h.podium).length;
