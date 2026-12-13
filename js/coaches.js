@@ -73,7 +73,7 @@ $("#forgot").addEventListener("click", async () => {
   try { await sendPasswordResetEmail(auth, email); flash("Password reset email sent."); }
   catch (err) { flash(friendlyAuthError(err), "err"); }
 });
-$("#signout").addEventListener("click", () => signOut(auth));
+$("#signout").addEventListener("click", () => { try { localStorage.removeItem("spx-coach"); } catch { /* */ } signOut(auth); });
 $("#resend").addEventListener("click", async () => {
   try { await sendEmailVerification(auth.currentUser); flash("Verification email sent."); } catch (err) { flash(err.message, "err"); }
 });
@@ -104,7 +104,10 @@ onAuthStateChanged(auth, async (user) => {
   $("#who").textContent = user.email + (isAdmin() ? " · Head admin" : "");
   $$(".admin-only").forEach((el) => (el.hidden = !isAdmin()));
   showView("app-view");
+  // This browser belongs to a coach: show the waiting count on the "Coaches" menu link on every page.
+  try { localStorage.setItem("spx-coach", "1"); } catch { /* */ }
   openTab(location.hash.replace("#", "") || "roster");
+  if ((location.hash.replace("#", "") || "roster") !== "roster") { loadAccess().catch(() => {}); loadEventReqs().catch(() => {}); loadFamilyTournaments().catch(() => {}); }
   if (location.hash !== "#signups") loadSignups().catch(() => {}); // fills the "Sign-ups" count on the tab
   if (location.hash !== "#pins") loadPinCount().catch(() => {});
   if (location.hash !== "#photos") loadPhotoSubs(false).catch(() => {});
@@ -3088,4 +3091,33 @@ document.addEventListener("click", async (ev) => {
     }
   } catch (err) { flash("Couldn't save: " + err.message, "err"); }
   loadAccess().catch(() => {});
+});
+
+/* ---------- "Waiting for you" bar at the top of the dashboard (every tab) ---------- */
+// Reads the counts already on the tab badges, so it stays in step with each list.
+const ALERTS = [
+  ["acc-badge", "My Archers login request", "My Archers login requests", "roster", "#acc-box"],
+  ["signup-badge", "sign-up", "sign-ups", "signups", ""],
+  ["pin-badge", "pin report", "pin reports", "pins", ""],
+  ["photo-badge", "photo", "photos", "photos", ""],
+  ["famt-badge", "tournament from families", "tournaments from families", "tournaments", "#famt-box"],
+  ["evreq-badge", "event from parents", "events from parents", "events", "#evreq-box"]
+];
+function updateCoachAlert() {
+  const items = ALERTS.map(([id, one, many, tab, box]) => {
+    const b = document.getElementById(id), n = b && !b.hidden ? parseInt(b.textContent, 10) || 0 : 0;
+    return n ? `<button type="button" class="coach-alert-item" data-alert-tab="${tab}" data-alert-box="${box}"><strong>${n}</strong> ${n === 1 ? one : many}</button>` : "";
+  }).filter(Boolean);
+  const bar = $("#coach-alert");
+  bar.hidden = !items.length;
+  bar.innerHTML = items.length ? `<span class="coach-alert-lab">Waiting for you</span>${items.join("")}` : "";
+}
+const alertObs = new MutationObserver(() => updateCoachAlert());
+ALERTS.forEach(([id]) => { const b = document.getElementById(id); if (b) alertObs.observe(b, { attributes: true, attributeFilter: ["hidden"], childList: true, characterData: true, subtree: true }); });
+$("#coach-alert").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-alert-tab]");
+  if (!b) return;
+  openTab(b.dataset.alertTab);
+  const box = b.dataset.alertBox;
+  setTimeout(() => { (box && document.querySelector(box) && !document.querySelector(box).hidden ? document.querySelector(box) : document.getElementById("panel-" + b.dataset.alertTab))?.scrollIntoView({ behavior: "smooth", block: "start" }); }, 700);
 });
