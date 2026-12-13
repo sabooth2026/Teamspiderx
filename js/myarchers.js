@@ -591,7 +591,7 @@ function render() {
       <span class="pa-org-more">${orgOpen === o.id ? "Hide tournaments ▲" : "View tournaments ▼"}</span></button>`;
   }).join("");
   const podiums = mine.filter((h) => h.podium).length;
-  if (orgOpen && !ORGS.some((o) => o.id === orgOpen && scored.some((h) => h.org === o.id))) orgOpen = "";
+  if (orgOpen && orgOpen !== "practice" && !ORGS.some((o) => o.id === orgOpen && scored.some((h) => h.org === o.id))) orgOpen = "";
   const openList = orgOpen ? inProg.filter((h) => h.org === orgOpen && (orgAll || seasonSel === "all" || h.season === seasonSel)) : [];
   const stat = (lab, big, small, cls = "") => `<div class="pa-stat"><span class="pa-lab">${lab}</span><span class="pa-big">${big ?? "—"}</span><span class="muted-s ${cls}">${small}</span></div>`;
   const pre = (page) => `data-go="${page}"`;
@@ -610,8 +610,9 @@ function render() {
       <div class="pa-seg" role="group" aria-label="Indoor or outdoor">${progs.map((p) => `<button type="button" aria-pressed="${p === program}" data-prog="${p}">${p === "indoor" ? "Indoor" : "Outdoor"}<small>${hist.filter((h) => h.program === p).length}</small></button>`).join("")}</div>
       ${seasons.length ? `<div class="pa-chips" role="group" aria-label="Season">${[...seasons, "all"].map((x) => `<button type="button" aria-pressed="${x === seasonSel}" data-season="${x}">${x === "all" ? "All seasons" : `${x} season`}</button>`).join("")}</div>` : ""}
       <p class="muted-s pa-summary">${mine.length} ${program} tournament${mine.length === 1 ? "" : "s"} · ${podiums} podium${podiums === 1 ? "" : "s"} (top 3). Scores are per round, so a 2-round (600) or 4-round (1200) event compares with a single 300.</p>
-      ${orgCards ? `<div class="pa-orgs">${orgCards}</div>` : `<p class="muted">No ${program} scores${seasonSel === "all" ? "" : " this season"} yet.</p>`}
-      ${orgOpen ? orgPanel(ORG[orgOpen], openList, seasonSel === "all" ? "all seasons" : `the ${seasonSel} season`) : ""}
+      ${orgCards ? "" : `<p class="muted">No ${program} tournament scores${seasonSel === "all" ? "" : " this season"} yet.</p>`}
+      <div class="pa-orgs">${orgCards}${practiceCard(a)}</div>
+      ${orgOpen === "practice" ? practicePanel(a) : orgOpen ? orgPanel(ORG[orgOpen], openList, seasonSel === "all" ? "all seasons" : `the ${seasonSel} season`) : ""}
       <div class="pa-box">
         <div class="pa-chart-head"><h2 class="pa-h2">Progress</h2>
           <div class="pa-legend">${ORGS.filter((o) => scored.some((h) => h.org === o.id)).map((o) => `<span><i style="background:${o.color}"></i>${esc(o.name)}</span>`).join("")}</div></div>
@@ -813,17 +814,20 @@ root.addEventListener("submit", async (e) => {
   if (e.target.id === "pa-practice") {
     e.preventDefault();
     const f = e.target.elements, err = $("#pa-practice-err");
-    const score = Math.round(+f.score.value), outOf = Math.round(+f.outOf.value);
+    const score = Math.round(+f.score.value), outOf = Math.round(+f.outOf.value), face = FACE[f.face.value];
+    const xs = f.xs.value === "" ? null : Math.round(+f.xs.value);
     const bad = (m) => { err.textContent = m; err.hidden = false; };
     if (!f.date.value) return bad("Please enter the date.");
     if (f.score.value === "" || !(score >= 0) || score > outOf) return bad(`Please enter a score from 0 to ${outOf}.`);
+    if (!face) return bad("Please pick the target face.");
+    if (xs != null && !(xs >= 0 && xs <= 200)) return bad("X's should be a number from 0 to 200.");
     try {
       await addDoc(collection(db, "archerlog"), {
-        rosterId: a.id, email: String(viewer.email).toLowerCase(), type: "practice", program: f.program.value, date: f.date.value,
-        location: f.location.value.trim(), score, outOf, createdAt: serverTimestamp()
+        rosterId: a.id, email: String(viewer.email).toLowerCase(), type: "practice", program: face.program, date: f.date.value,
+        location: f.location.value.trim(), score, outOf, face: face.id, ...(xs != null ? { xs } : {}), createdAt: serverTimestamp()
       });
       logs = await loadLogs();
-      practiceOut = outOf; program = f.program.value;
+      practiceKey = `${face.id}|${outOf}`; program = face.program; orgOpen = "practice";
       render();
       const n = $("#pa-practice-ok"); if (n) n.hidden = false;
     } catch (ex) { bad(saveError(ex)); }
@@ -831,39 +835,101 @@ root.addEventListener("submit", async (e) => {
 });
 
 /* ---------- practice scores ---------- */
-let practiceOut = 0;
-function practiceBlock(a) {
+// Target faces a family can practice on. The face also says indoor or outdoor.
+const FACES = [
+  { id: "vegas", name: "Vegas", hint: "3-spot", program: "indoor", out: 300 },
+  { id: "fita18", name: "FITA", hint: "indoor 40 cm", program: "indoor", out: 300 },
+  { id: "nfaa5", name: "NFAA", hint: "5-spot", program: "indoor", out: 300 },
+  { id: "ringer", name: "Ringer", hint: "Texas Ringer", program: "indoor", out: 420 },
+  { id: "fita", name: "FITA", hint: "outdoor 122 cm", program: "outdoor", out: 720 },
+  { id: "nfaa", name: "NFAA", hint: "outdoor", program: "outdoor", out: 560 },
+  { id: "otarget", name: "Outdoor Target", hint: "", program: "outdoor", out: 720 },
+  { id: "ofield", name: "Outdoor Field", hint: "", program: "outdoor", out: 560 }
+];
+const FACE = Object.fromEntries(FACES.map((f) => [f.id, f]));
+const PRACTICE_OUTS = [150, 280, 300, 330, 360, 420, 560, 600, 720];
+const PRACTICE_COLOR = "#FF2D2D";
+let practiceKey = "";
+// Practice scores for this archer and program, grouped by target face (and "out of", if a face was shot more than one way).
+function practiceGroups(a) {
   const all = logs.filter((l) => l.type === "practice" && l.rosterId === a.id && l.program === program)
     .sort((x, y) => String(x.date).localeCompare(String(y.date)));
-  const outs = [...new Set(all.map((l) => l.outOf))].sort((x, y) => all.filter((l) => l.outOf === y).length - all.filter((l) => l.outOf === x).length);
-  if (!outs.includes(practiceOut)) practiceOut = outs[0] || (program === "outdoor" ? 360 : 300);
-  const pts = all.filter((l) => l.outOf === practiceOut);
-  const sc = pts.map((l) => l.score);
+  const map = new Map();
+  for (const l of all) {
+    const k = `${FACE[l.face] ? l.face : ""}|${l.outOf}`;
+    if (!map.has(k)) map.set(k, { key: k, face: FACE[l.face] || null, outOf: l.outOf, list: [] });
+    map.get(k).list.push(l);
+  }
+  const groups = [...map.values()].sort((x, y) => y.list.length - x.list.length);
+  for (const g of groups) {
+    const twoWays = groups.filter((h) => h.face === g.face).length > 1;
+    g.label = g.face ? `${g.face.name}${g.face.hint ? ` (${g.face.hint})` : ""}${twoWays || g.outOf !== g.face.out ? ` · out of ${g.outOf}` : ""}` : `Face not set · out of ${g.outOf}`;
+    g.short = g.face ? g.face.name + (twoWays ? ` · ${g.outOf}` : "") : `Not set · ${g.outOf}`;
+    const sc = g.list.map((l) => l.score);
+    g.best = Math.max(...sc); g.avg = one(sc.reduce((t, n) => t + n, 0) / sc.length);
+  }
+  if (!groups.some((g) => g.key === practiceKey)) practiceKey = (groups[0] || {}).key || "";
+  return { all, groups, sel: groups.find((g) => g.key === practiceKey) || null };
+}
+function practiceCard(a) {
+  const { all, sel } = practiceGroups(a), open = orgOpen === "practice";
+  return `<button type="button" class="pa-org pa-org-btn${open ? " is-open" : ""}" style="--oc:${PRACTICE_COLOR}" data-org="practice" aria-expanded="${open}" aria-controls="pa-orgpanel"><span class="pa-org-name">Practice</span>
+    ${sel ? `<div class="pa-org-row"><div><span class="pa-lab">Best</span><span class="pa-big">${sel.best}</span></div>
+      <div><span class="pa-lab">Average</span><span class="pa-big pa-big-s">${sel.avg}</span></div></div>
+      <span class="muted-s">${esc(sel.label)} · out of ${sel.outOf} · ${all.length} practice score${all.length === 1 ? "" : "s"}</span>`
+    : `<span class="pa-big">—</span><span class="muted-s">No ${program} practice scores yet</span>`}
+    <span class="pa-org-more">${open ? "Hide practice ▲" : sel ? "View practice ▼" : "Add a practice score ▼"}</span></button>`;
+}
+function practicePanel(a) {
+  const { groups, sel } = practiceGroups(a);
   const avg = (arr) => arr.length ? one(arr.reduce((t, n) => t + n, 0) / arr.length) : null;
-  const last5 = avg(sc.slice(-5)), prev5 = avg(sc.slice(-10, -5));
-  const trend = last5 != null && prev5 != null ? one(last5 - prev5) : null;
-  const stat = (lab, big, small, cls = "") => `<div class="pa-stat"><span class="pa-lab">${lab}</span><span class="pa-big">${big ?? "—"}</span><span class="muted-s ${cls}">${small}</span></div>`;
-  return `<section class="pa-box pa-practice" aria-labelledby="pa-pr-h">
-    <div class="pa-chart-head"><h2 class="pa-h2" id="pa-pr-h">${program === "indoor" ? "Indoor" : "Outdoor"} practice</h2>
-      ${outs.length > 1 ? `<div class="pa-chips" role="group" aria-label="Round">${outs.map((o) => `<button type="button" aria-pressed="${o === practiceOut}" data-pout="${o}">Out of ${o}</button>`).join("")}</div>` : ""}</div>
-    ${pts.length ? `<div class="pa-stats">
-      ${stat("Best", Math.max(...sc), `out of ${practiceOut}`)}
-      ${stat("Average", avg(sc), `${sc.length} practice${sc.length > 1 ? "s" : ""}`)}
+  let body = `<p class="muted">No ${program} practice scores yet.${coachView ? "" : " Add one below and watch the chart grow."}</p>`;
+  if (sel) {
+    const pts = sel.list, sc = pts.map((l) => l.score);
+    const last5 = avg(sc.slice(-5)), prev5 = avg(sc.slice(-10, -5));
+    const trend = last5 != null && prev5 != null ? one(last5 - prev5) : null;
+    const xs = pts.filter((l) => Number.isInteger(l.xs));
+    const stat = (lab, big, small, cls = "") => `<div class="pa-stat"><span class="pa-lab">${lab}</span><span class="pa-big">${big ?? "—"}</span><span class="muted-s ${cls}">${small}</span></div>`;
+    body = `<div class="pa-stats">
+      ${stat("Best", sel.best, `out of ${sel.outOf}`)}
+      ${stat("Average", sel.avg, `${sc.length} practice${sc.length > 1 ? "s" : ""}${xs.length ? ` · ${avg(xs.map((l) => l.xs))} X's avg` : ""}`)}
       ${stat("Last 5", last5, trend == null ? "average of the latest 5" : `${trend >= 0 ? "+" : ""}${trend} vs the 5 before`, trend > 0 ? "pa-ok" : "")}
       ${stat("Latest", sc[sc.length - 1], esc(fmtDate(parseYmd(pts[pts.length - 1].date))))}
     </div>
-    ${lineChart(pts.map((l) => ({ date: l.date, v: l.score, label: `${fmtDate(parseYmd(l.date))}${l.location ? ` · ${l.location}` : ""}: ${l.score}` })), practiceOut, "#FF2D2D")}
-    <details class="pa-how"><summary>All ${pts.length} practice scores</summary><ul class="pa-plist">${pts.slice().reverse().map((l) => `<li><span>${esc(fmtDate(parseYmd(l.date)))}</span><span class="muted-s">${esc(l.location || "")}</span><strong>${l.score}</strong>${coachView ? "" : `<button type="button" class="link-btn danger" data-dellog="${esc(l.id)}">Delete</button>`}</li>`).join("")}</ul></details>`
-    : `<p class="muted">No ${program} practice scores yet.${coachView ? "" : " Add one below and watch the chart grow."}</p>`}
-    ${coachView ? "" : `<form id="pa-practice" class="pa-form pa-form-row" novalidate>
+    ${lineChart(pts.map((l) => ({ date: l.date, v: l.score, label: `${fmtDate(parseYmd(l.date))}${l.location ? ` · ${l.location}` : ""}: ${l.score}` })), sel.outOf, PRACTICE_COLOR)}
+    <div class="pa-scroll"><table class="pa-table"><thead><tr><th>Date</th><th>Target face</th><th>Location</th><th class="num">Score</th><th class="num">X's</th>${coachView ? "" : "<th><span class=\"sr-only\">Delete</span></th>"}</tr></thead><tbody>
+    ${pts.slice().reverse().map((l) => `<tr><td class="muted-s">${esc(fmtDate(parseYmd(l.date)))}</td><td>${esc(sel.short)}</td><td class="muted-s">${esc(l.location || "")}</td>
+      <td class="num"><span class="pa-score">${l.score}</span> <span class="muted-s">/ ${l.outOf}</span></td><td class="num">${Number.isInteger(l.xs) ? l.xs : ""}</td>
+      ${coachView ? "" : `<td class="num"><button type="button" class="link-btn danger" data-dellog="${esc(l.id)}">Delete</button></td>`}</tr>`).join("")}
+    </tbody></table></div>`;
+  }
+  return `<div class="pa-box pa-orgpanel" style="--oc:${PRACTICE_COLOR}" id="pa-orgpanel">
+    <div class="pa-chart-head"><div><h3 class="pa-h3">${program === "indoor" ? "Indoor" : "Outdoor"} practice</h3>
+      <p class="muted-s">Progress for each target face${sel ? ` · ${esc(sel.label)}` : ""}</p></div>
+      <div class="pa-chips" role="group" aria-label="Target face">${groups.map((g) => `<button type="button" aria-pressed="${g.key === practiceKey}" data-pface="${esc(g.key)}">${esc(g.short)} <small>${g.list.length}</small></button>`).join("")}
+        <button type="button" data-org="practice" aria-label="Close practice">Close</button></div></div>
+    ${body}
+    ${coachView ? "" : `<a class="btn btn-outline btn-sm pa-more" href="#pa-practice">Add a practice score ↓</a>`}
+  </div>`;
+}
+// The add form stays near the bottom of the page.
+function practiceBlock(a) {
+  if (coachView) return "";
+  const def = FACES.find((f) => f.program === program) || FACES[0];
+  const opts = (prog) => FACES.filter((f) => f.program === prog).map((f) => `<option value="${f.id}"${f === def ? " selected" : ""}>${esc(f.name)}${f.hint ? ` (${esc(f.hint)})` : ""}</option>`).join("");
+  return `<section class="pa-box pa-practice" aria-labelledby="pa-pr-h">
+    <div class="pa-chart-head"><h2 class="pa-h2" id="pa-pr-h">Add a practice score</h2>
+      <button type="button" class="link-btn" data-org="practice">See practice progress ↑</button></div>
+    <form id="pa-practice" class="pa-form pa-form-row pa-form-practice" novalidate>
       <label class="field"><span>Date</span><input name="date" type="date" required value="${todayYmd()}" max="${todayYmd()}"></label>
-      <label class="field"><span>Indoor or outdoor</span><select name="program">${["indoor", "outdoor"].map((v) => `<option value="${v}"${v === program ? " selected" : ""}>${v === "indoor" ? "Indoor" : "Outdoor"}</option>`).join("")}</select></label>
+      <label class="field"><span>Target face</span><select name="face"><optgroup label="Indoor">${opts("indoor")}</optgroup><optgroup label="Outdoor">${opts("outdoor")}</optgroup></select></label>
       <label class="field"><span>Location</span><input name="location" maxlength="120" placeholder="e.g. Texas Archery"></label>
       <label class="field"><span>Score</span><input name="score" type="number" min="0" max="1440" inputmode="numeric" required></label>
-      <label class="field"><span>Out of</span><select name="outOf">${[300, 330, 360, 420, 600, 720].map((o) => `<option value="${o}"${o === practiceOut ? " selected" : ""}>${o}</option>`).join("")}</select></label>
+      <label class="field"><span>Out of</span><select name="outOf">${PRACTICE_OUTS.map((o) => `<option value="${o}"${o === def.out ? " selected" : ""}>${o}</option>`).join("")}</select></label>
+      <label class="field"><span>X's (optional)</span><input name="xs" type="number" min="0" max="200" inputmode="numeric"></label>
       <button class="btn btn-red" type="submit">Add practice score</button>
       <p class="join-error pa-wide" id="pa-practice-err" role="alert" hidden></p>
-      <p class="pa-sent pa-wide" id="pa-practice-ok" role="status" hidden>Saved.</p></form>`}
+      <p class="pa-sent pa-wide" id="pa-practice-ok" role="status" hidden>Saved.</p></form>
   </section>`;
 }
 function lineChart(pts, max, color) {
@@ -883,7 +949,7 @@ function lineChart(pts, max, color) {
 }
 
 root.addEventListener("click", async (e) => {
-  const am = e.target.closest("[data-addmode]"), st = e.target.closest("[data-sendt]"), dl = e.target.closest("[data-dellog]"), po = e.target.closest("[data-pout]");
+  const am = e.target.closest("[data-addmode]"), st = e.target.closest("[data-sendt]"), dl = e.target.closest("[data-dellog]"), po = e.target.closest("[data-pface]");
   if (am) { addMode = am.dataset.addmode; sentNote = ""; editingId = null; render(); return; }
   if (e.target.closest("[data-canceledit]")) { editingId = null; render(); return; }
   const ed = e.target.closest("[data-editlog]");
@@ -900,7 +966,7 @@ root.addEventListener("click", async (e) => {
     $("#pa-manual").scrollIntoView({ behavior: "smooth", block: "center" });
     return;
   }
-  if (po) { practiceOut = +po.dataset.pout; render(); return; }
+  if (po) { practiceKey = po.dataset.pface; render(); return; }
   if (dl) {
     if (!confirm("Delete this score?")) return;
     try { await deleteDoc(doc(db, "archerlog", dl.dataset.dellog)); logs = logs.filter((l) => l.id !== dl.dataset.dellog); render(); } catch { alert("That didn't delete. Please try again."); }
@@ -955,6 +1021,11 @@ async function fillPacket() {
 
 // "All events" filters.
 root.addEventListener("change", (e) => {
+  if (e.target.name === "face" && e.target.form && e.target.form.id === "pa-practice") {
+    const face = FACE[e.target.value];
+    if (face) e.target.form.elements.outOf.value = String(face.out);
+    return;
+  }
   const f = e.target.closest("[data-allf]");
   if (!f) return;
   allF[f.dataset.allf] = f.value; allShown = 15;
