@@ -1118,3 +1118,16 @@ tr.ev-past td{opacity:.55}
   .pa-card { max-width: 300px; }
   .pa-stats, .pa-mgrid { grid-template-columns: repeat(2, 1fr); }
 }
+.pa-orgs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.pa-org { background: #141414; border: 1px solid #262626; border-top: 4px solid var(--oc); padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pa-org-empty { opacity: .6; }
+.pa-org-name { font: 800 20px/1 var(--display); text-transform: uppercase; letter-spacing: .04em; color: var(--oc); }
+.pa-org-row { display: flex; gap: 22px; }
+.pa-org-row > div { display: flex; flex-direction: column; }
+.pa-big-s { font-size: 32px; color: #D4D4D4; }
+.pa-summary { margin: 0; }
+.pa-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: #D4D4D4; }
+.pa-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.pa-orgtag { display: inline-block; border-left: 3px solid var(--oc); padding-left: 8px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+@media (max-width: 900px) { .pa-orgs { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 520px) { .pa-orgs { grid-template-columns: 1fr; } }
