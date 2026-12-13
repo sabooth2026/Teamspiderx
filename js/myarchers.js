@@ -200,15 +200,15 @@ function orgOf(p) {
 }
 // Points in ONE round for each organization. Indoor: USA Archery, NFAA, Vegas and TFAA are 300 (30 arrows,
 // or 60 on a 5-point NFAA face); Lancaster is 330 (X = 11); Texas Ringer is 420 (60 arrows, X = 7).
-// Outdoor rounds are 720 (72 arrows). Two rounds = 600, four = 1200, and so on.
+// Outdoor: a 720 (72 arrows) is two 360 halves. Two rounds = 600, four = 1200, and so on.
 function roundMax(org, program) {
-  if (program === "outdoor") return 720;
+  if (program === "outdoor") return 360;
   return { lancaster: 330, ringer: 420 }[org] || 300;
 }
 function roundsIn(row, org, program) {
   if (Array.isArray(row.rs) && row.rs.length) return row.rs.length;
   if (row.nr > 1) return row.nr;
-  if (row.arrows > 1) return Math.max(1, Math.round(row.arrows / (program === "outdoor" ? 72 : org === "ringer" || org === "nfaa" ? 60 : 30)));
+  if (row.arrows > 1) return Math.max(1, Math.round(row.arrows / (program === "outdoor" ? 36 : org === "ringer" || org === "nfaa" ? 60 : 30)));
   return Math.max(1, Math.ceil(row.total / roundMax(org, program)));
 }
 // Season: August 1 to July 31 (the indoor season runs through the winter).
@@ -365,7 +365,7 @@ function render() {
   if (seasonSel !== "all" && !seasons.includes(seasonSel)) seasonSel = seasons[0] || "all";
   const mine = inProg.filter((h) => seasonSel === "all" || h.season === seasonSel);
   const scored = mine.filter((h) => h.perRound != null).slice().reverse();
-  const scale = program === "outdoor" ? 720 : 300;
+  const scale = program === "outdoor" ? 360 : 300;
   const orgCards = ORGS.filter((o) => o.id !== "other" || scored.some((h) => h.org === "other")).map((o) => {
     const list = scored.filter((h) => h.org === o.id);
     const n = mine.filter((h) => h.org === o.id).length;
