@@ -206,6 +206,8 @@ function roundMax(org, program) {
   return { lancaster: 330, ringer: 420 }[org] || 300;
 }
 function roundsIn(row, org, program) {
+  if (Array.isArray(row.rs) && row.rs.length) return row.rs.length;
+  if (row.nr > 1) return row.nr;
   if (row.arrows > 1) return Math.max(1, Math.round(row.arrows / (program === "outdoor" ? 72 : org === "ringer" || org === "nfaa" ? 60 : 30)));
   return Math.max(1, Math.ceil(row.total / roundMax(org, program)));
 }
@@ -227,8 +229,11 @@ function historyFor(a) {
     const row = q || b;
     const prog = programOf(p, row), org = orgOf(p);
     const rounds = q && q.total ? roundsIn(q, org, prog) : 0;
+    // Real round scores when the results have them (USA Archery on Between Ends); otherwise the total split evenly.
+    const rs = q && Array.isArray(q.rs) && q.rs.length ? q.rs.map((x) => +x[0] || 0) : null;
     out.push({
-      rounds, rmax: roundMax(org, prog), perRound: rounds ? one(q.total / rounds) : null,
+      rounds, rs, exact: !!rs || rounds === 1, rmax: roundMax(org, prog), perRound: rounds ? one(q.total / rounds) : null,
+      bestRound: rs ? Math.max(...rs) : rounds ? one(q.total / rounds) : null,
       id: p.id, name: p.name, location: p.location || "", date: p.startDate || "", program: prog,
       score: q && q.total ? q.total : null, xs: q ? q.inner : null, innerLabel: qualSec ? qualSec.innerLabel || "Xs" : "Xs",
       org: orgOf(p), season: seasonOf(p.startDate), cat: row.cat || "", place, rank,
@@ -260,7 +265,7 @@ function chartSVG(pts, scale) {
     const mine = pts.filter((p) => p.org === o.id);
     if (!mine.length) return "";
     const line = mine.length > 1 ? `<polyline points="${mine.map((p) => `${x(p).toFixed(1)},${y(val(p)).toFixed(1)}`).join(" ")}" fill="none" stroke="${o.color}" stroke-width="3"/>` : "";
-    const dots = mine.map((p) => `<circle cx="${x(p).toFixed(1)}" cy="${y(val(p)).toFixed(1)}" r="6" fill="${o.color}" stroke="#141414" stroke-width="2"><title>${esc(o.name)} · ${esc(p.name)}: ${p.score}${p.rounds > 1 ? ` (${p.rounds} rounds, ${p.perRound} per round)` : ""}</title></circle>`).join("");
+    const dots = mine.map((p) => `<circle cx="${x(p).toFixed(1)}" cy="${y(val(p)).toFixed(1)}" r="6" fill="${o.color}" stroke="#141414" stroke-width="2"><title>${esc(o.name)} · ${esc(p.name)}: ${p.score}${p.rs ? ` (rounds ${p.rs.join(" + ")})` : p.rounds > 1 ? ` (${p.rounds} rounds, about ${p.perRound} each)` : ""}</title></circle>`).join("");
     return line + dots;
   }).join("");
   const seen = new Set();
@@ -365,13 +370,16 @@ function render() {
     const list = scored.filter((h) => h.org === o.id);
     const n = mine.filter((h) => h.org === o.id).length;
     if (!list.length) return `<div class="pa-org pa-org-empty" style="--oc:${o.color}"><span class="pa-org-name">${esc(o.name)}</span><span class="pa-big">—</span><span class="muted-s">${n ? `${n} tournament${n > 1 ? "s" : ""}, no score yet` : "No tournaments yet"}</span></div>`;
-    const best = list.reduce((m, h) => (h.perRound > m.perRound ? h : m), list[0]);
-    const avg = one(list.reduce((t, h) => t + h.perRound, 0) / list.length);
+    // Season best = the best single round; average = every round shot this season.
+    const best = list.reduce((m, h) => (h.bestRound > m.bestRound ? h : m), list[0]);
+    const totalRounds = list.reduce((t, h) => t + h.rounds, 0);
+    const avg = one(list.reduce((t, h) => t + h.perRound * h.rounds, 0) / totalRounds);
     const max = best.rmax;
+    const guessed = list.some((h) => !h.exact);
     return `<div class="pa-org" style="--oc:${o.color}"><span class="pa-org-name">${esc(o.name)}</span>
-      <div class="pa-org-row"><div><span class="pa-lab">Season best</span><span class="pa-big">${best.perRound}</span></div>
+      <div class="pa-org-row"><div><span class="pa-lab">Season best</span><span class="pa-big">${best.bestRound}</span></div>
         <div><span class="pa-lab">Average</span><span class="pa-big pa-big-s">${avg}</span></div></div>
-      <span class="muted-s">Out of ${max} per round${best.rounds > 1 ? ` · best was ${best.score}/${max * best.rounds} (${best.rounds} rounds)` : ""} · ${n} tournament${n > 1 ? "s" : ""}</span></div>`;
+      <span class="muted-s">Out of ${max} per round · best round at ${esc(best.name)} · ${totalRounds} round${totalRounds > 1 ? "s" : ""} in ${n} tournament${n > 1 ? "s" : ""}${guessed ? " · *some events only list a total, so it's split evenly" : ""}</span></div>`;
   }).join("");
   const podiums = mine.filter((h) => h.podium).length;
   const stat = (lab, big, small, cls = "") => `<div class="pa-stat"><span class="pa-lab">${lab}</span><span class="pa-big">${big ?? "—"}</span><span class="muted-s ${cls}">${small}</span></div>`;
@@ -406,7 +414,7 @@ function render() {
       <h2 class="pa-h2">${program === "indoor" ? "Indoor" : "Outdoor"} tournaments</h2>
       ${mine.length ? `<div class="pa-scroll"><table class="pa-table"><thead><tr><th>Date</th><th>Tournament</th><th>Org</th><th>Division</th><th class="num">Score</th><th class="num">Xs</th><th class="num">Place</th></tr></thead><tbody>
         ${mine.map((h) => `<tr><td class="muted-s">${esc(fmtDate(parseYmd(h.date)))}</td><td><a href="results.html?t=${encodeURIComponent(h.id)}">${esc(h.name)}</a>${h.live ? ` <span class="pa-live">Live</span>` : ""}</td><td><span class="pa-orgtag" style="--oc:${ORG[h.org].color}">${esc(ORG[h.org].name)}</span></td><td class="muted-s">${esc(h.cat)}</td>
-          <td class="num"><span class="pa-score">${h.score ?? "—"}</span>${h.rounds > 1 ? `<br><span class="muted-s">${h.perRound}/round</span>` : ""}</td><td class="num">${h.xs ?? ""}</td><td class="num${h.podium ? " pa-gold" : ""}">${esc(h.place)}</td></tr>`).join("")}
+          <td class="num"><span class="pa-score">${h.score ?? "—"}</span>${h.rs ? `<br><span class="muted-s">${h.rs.join(" + ")}</span>` : h.rounds > 1 ? `<br><span class="muted-s">${h.rounds} rounds · ~${h.perRound} each</span>` : ""}</td><td class="num">${h.xs ?? ""}</td><td class="num${h.podium ? " pa-gold" : ""}">${esc(h.place)}</td></tr>`).join("")}
       </tbody></table></div>` : `<p class="muted">No ${program} tournaments yet. Results show up here once your coach adds the tournament.</p>`}
       <p class="muted-s">From the results coaches publish on the <a href="results.html">Results</a> page. A tournament missing? Email the coaches.</p>
     </div>

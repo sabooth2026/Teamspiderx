@@ -11,7 +11,7 @@ import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://ww
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
 import { pcardHTML } from "./pcard.js?v=6";
 import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor } from "./pins-core.js?v=2";
-import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason } from "./results-core.js?v=6";
+import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason } from "./results-core.js?v=7";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -1684,7 +1684,7 @@ function renderSections(sections) {
           <tbody>${s.rows.sort((a, b) => (a.rank || 999) - (b.rank || 999)).map((r) => `
             <tr><td><strong>${esc(r.name)}</strong></td><td>${esc(r.cat)}</td>
             <td>${r.finish ? `<strong>${esc(r.finish)}</strong> <span class="muted-s">of ${r.of}</span>` : r.rank ? `<span class="rank${r.rank <= 3 ? " rank-" + r.rank : ""}">${r.rank}</span> <span class="muted-s">of ${r.of}</span>` : "—"}</td>
-            <td><strong>${r.arrows ? r.total : "—"}</strong></td><td>${r.inner}</td><td>${r.finish ? "—" : r.tens}</td><td>${r.finish ? "—" : r.arrows}</td><td>${esc(r.target)}</td></tr>`).join("")}
+            <td><strong>${r.arrows ? r.total : "—"}</strong>${r.rs ? `<div class="muted-s">${r.rs.map((x) => x[0]).join(" + ")}</div>` : r.nr ? `<div class="muted-s">${r.nr} rounds</div>` : ""}</td><td>${r.inner}</td><td>${r.finish ? "—" : r.tens}</td><td>${r.finish ? "—" : r.arrows}</td><td>${esc(r.target)}</td></tr>`).join("")}
           </tbody></table></div>`).join("");
     $("#results-updated").textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
 }
@@ -2748,3 +2748,21 @@ $("#pay-remind").addEventListener("click", () => {
   $("#remind-dialog").showModal();
 });
 $("#remind-close").addEventListener("click", () => $("#remind-dialog").close());
+
+// Pull every tournament again and update its public copy (picks up round-by-round scores).
+$("#tourn-refresh").addEventListener("click", async (e) => {
+  const btn = e.currentTarget, note = $("#tourn-refresh-note");
+  btn.disabled = true;
+  let ok = 0, bad = 0;
+  for (const [i, t] of tournaments.entries()) {
+    note.textContent = `Refreshing ${i + 1} of ${tournaments.length}: ${t.name}…`;
+    try {
+      const { sections } = await computeResults(t.source, t.extId, (f, l) => !!matchRoster(f, l));
+      await publishResults(t, sections);
+      ok++;
+    } catch { bad++; }
+  }
+  $("#pub-tools").hidden = true;
+  note.textContent = `Done: ${ok} tournament${ok === 1 ? "" : "s"} refreshed${bad ? `, ${bad} couldn't be reached (try again later)` : ""}.`;
+  btn.disabled = false;
+});

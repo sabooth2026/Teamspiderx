@@ -105,6 +105,16 @@ export async function computeBe(extId, isOurs) {
     // Team events and anything else without per-archer arrow scores.
     if (!(e.cgs || []).length) continue;
     const scores = (sc && sc.ars) || {};
+    // USA Archery shoots are usually 2 or 4 rounds of 30 arrows (300 each). The arrow string runs through every
+    // round in order, so split it evenly into the event's rounds (rds) and score each one: rs = [[score, Xs], …].
+    const nR = Math.max(1, +e.rds || 1);
+    const roundsOf = (str) => {
+      if (nR < 2 || !str) return null;
+      const size = Math.round(str.length / nR);
+      const out = [];
+      for (let i = 0; i < nR; i++) { const q = scoreString(str.slice(i * size, (i + 1) * size)); if (q.arrows) out.push([q.total, q.inner]); }
+      return out.length ? out : null;
+    };
     const all = Object.values(scores).join("");
     const innerLabel = all.includes("a") && !all.includes("X") ? "11s" : "Xs";
     const rows = [];
@@ -115,7 +125,8 @@ export async function computeBe(extId, isOurs) {
         const key = `${ev.id}:${x.aid}`;
         if (!isOurs(x.r.fnm, x.r.lnm, key)) continue;
         const rank = x.s.arrows ? ranked.findIndex((y) => y.aid === x.aid) + 1 : null;
-        rows.push({ name: `${x.r.fnm} ${x.r.lnm}`, cat: cg.nm, target: (x.r.tgt || []).join(", "), ...x.s, rank, of: field.length, key });
+        const rs = roundsOf(scores[x.aid]);
+        rows.push({ name: `${x.r.fnm} ${x.r.lnm}`, cat: cg.nm, target: (x.r.tgt || []).join(", "), ...x.s, rank, of: field.length, key, ...(rs ? { rs } : {}) });
       }
     }
     sections.push({ name: e.enm || ev.event_name, rows, innerLabel });
@@ -165,7 +176,11 @@ export async function computeEosArchive(extId, isOurs) {
       const key = nameKey(first, last);
       if (!isOurs(first, last, key)) continue;
       const tc = e.tieCounts || [];
-      const base = { name, cat: g.label || "", target: ((e.bales || [])[0] || {}).bale || "", total: e.total || 0, inner: tc[0] || 0, tens: tc[1] || 0, arrows: e.total ? 1 : 0, key };
+      const nr = Math.max(1, +((ev.format || {}).rounds) || 1);
+      const days = (e.days || []).filter((x) => x.total);
+      const rs = nr > 1 && days.length === nr ? days.map((x) => [x.total, (x.tieCounts || [])[0] || 0]) : null;
+      const base = { name, cat: g.label || "", target: ((e.bales || [])[0] || {}).bale || "", total: e.total || 0, inner: tc[0] || 0, tens: tc[1] || 0, arrows: e.total ? 1 : 0, key,
+        ...(rs ? { rs } : nr > 1 ? { nr } : {}) };
       qual.push({ ...base, rank: e.place || null, of });
       const el = e.elimination;
       if (ev.hasEliminations && el && (e.finalPlace || el.roundReached)) {
@@ -261,5 +276,5 @@ export function computeResults(source, extId, isOurs) {
 
 // What the public sees: names, categories, places and scores only (no targets, no roster details).
 export function publicRows(rows) {
-  return rows.map((r) => ({ name: r.name, cat: r.cat, total: r.total, inner: r.inner, tens: r.tens, arrows: r.arrows, rank: r.rank, of: r.of, ...(r.finish ? { finish: r.finish } : {}) }));
+  return rows.map((r) => ({ name: r.name, cat: r.cat, total: r.total, inner: r.inner, tens: r.tens, arrows: r.arrows, rank: r.rank, of: r.of, ...(r.finish ? { finish: r.finish } : {}), ...(r.rs ? { rs: r.rs } : {}), ...(r.nr ? { nr: r.nr } : {}) }));
 }
