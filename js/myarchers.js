@@ -12,7 +12,7 @@ import { getFirestore, collection, query, where, getDocs, getDoc, doc, addDoc, d
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
 import { pcardHTML } from "./pcard.js?v=6";
 import { PINS, mergeChart, needText } from "./pins-core.js?v=3";
-import { BE_API, eosGet } from "./results-core.js?v=8";
+import { BE_API, eosGet } from "./results-core.js?v=9";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -205,13 +205,13 @@ const ORGS = [
 const ORG = Object.fromEntries(ORGS.map((o) => [o.id, o]));
 function orgOf(p) {
   const n = String(p.name || "");
-  if (p.org && ORG[p.org]) return p.org;
   if (/\bhlsr\b|houston livestock|rodeo/i.test(n)) return /3-?d/i.test(n) ? "hlsr3d" : "hlsr";
   if (/\b4-?h\b/i.test(n)) return "4h";
   if (p.source === "asa" || /\basa\b/i.test(n)) return "asa";
   if (/vegas/i.test(n)) return "vegas";
   if (/lancaster/i.test(n)) return "lancaster";
   if (/ringer/i.test(n)) return "ringer";
+  if (p.org && ORG[p.org]) return p.org;
   if (p.source === "tfaa" || /\btfaa\b|texas field/i.test(n)) return "tfaa";
   if (/\bnfaa\b|sectional|shooter'?s? school/i.test(n)) return "nfaa";
   if (p.source === "be" || /usa archery|joad|usat|nationals|aggie|jod/i.test(n)) return "usa";

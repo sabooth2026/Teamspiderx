@@ -11,7 +11,7 @@ import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://ww
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
 import { pcardHTML } from "./pcard.js?v=6";
 import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor } from "./pins-core.js?v=2";
-import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason, parseAsaLink, asaMenus } from "./results-core.js?v=8";
+import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason, parseAsaLink, asaMenus, parseIanseoLink, computeIanseo } from "./results-core.js?v=9";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -1506,7 +1506,7 @@ async function loadTournaments() {
     <li class="tourn-item">
       <button class="tourn-open" data-open="${esc(t.id)}">
         <span class="tourn-name">${esc(t.name)}</span>
-        <span class="tourn-meta">${esc(t.startDate || "")} · ${esc(t.location || "")} · ${{ be: "Between Ends", eosa: "Eyes on Score (archive)", eos: "Eyes on Score", tfaa: "Texas Field Archery", asa: "ASA" }[t.source] || ""}</span>
+        <span class="tourn-meta">${esc(t.startDate || "")} · ${esc(t.location || "")} · ${{ be: "Between Ends", eosa: "Eyes on Score (archive)", eos: "Eyes on Score", tfaa: "Texas Field Archery", asa: "ASA", ianseo: "Ianseo" }[t.source] || ""}</span>
       </button>
       <button class="link-btn danger" data-tdel="${esc(t.id)}">Remove</button>
     </li>`).join("") : `<li class="empty">No tournaments yet. Add one above.</li>`;
@@ -1518,6 +1518,7 @@ $("#tourn-form").addEventListener("submit", async (e) => {
   const input = $("#tourn-input").value.trim();
   if (src === "eos") return addEosFromInput(input);
   if (src === "asa") return addAsaFromInput(input);
+  if (src === "ianseo") return addIanseoFromInput(input);
   const m = input.match(/tournament\/(\d+)/) || input.match(/^(\d+)$/);
   let tid = m && m[1];
   try {
@@ -1589,6 +1590,21 @@ const fmtRange = (a, b) => {
   if (y1 === y2 && m1 === m2) return `${A.toLocaleDateString("en-US", { month: "short" })} ${A.getDate()}–${B.getDate()}, ${y1}`;
   return `${A.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${fmtDay(b)}`;
 };
+// Ianseo: paste the competition link (ianseo.net/Details.php?toId=…). Name, place and dates come from Ianseo.
+async function addIanseoFromInput(input) {
+  const id = parseIanseoLink(input);
+  if (!id) return flash("Paste the Ianseo competition link (it has toId= in it).", "err");
+  try {
+    flash("Reading the competition from Ianseo…");
+    const { meta } = await computeIanseo(id, () => false);
+    await setDoc(doc(db, "tournaments", "ianseo-" + id), { source: "ianseo", extId: id, name: meta.name, location: meta.location,
+      startDate: meta.startDate, endDate: meta.endDate, organizer: meta.organizer || "", addedBy: auth.currentUser.email, addedAt: serverTimestamp() });
+    $("#tourn-input").value = "";
+    flash(`Added ${meta.name}. Pulling every division…`);
+    await loadTournaments();
+    showResults("ianseo-" + id);
+  } catch (err) { flash("Couldn't reach Ianseo: " + err.message, "err"); }
+}
 // ASA: paste the asaarchery.com event-scores link (Year + Tournament chosen there); give the first day of the event.
 async function addAsaFromInput(input) {
   const p = parseAsaLink(input);
@@ -1619,7 +1635,8 @@ async function addAsaFromInput(input) {
 function onSourceChange() {
   const isA = $("#tourn-source").value === "asa";
   $("#tourn-asa-date").hidden = !isA;
-  $("#tourn-input").placeholder = isA ? "Paste the asaarchery.com event-scores link" : "Paste a tournament link or ID, or type its name";
+  const isI = $("#tourn-source").value === "ianseo";
+  $("#tourn-input").placeholder = isA ? "Paste the asaarchery.com event-scores link" : isI ? "Paste the ianseo.net competition link" : "Paste a tournament link or ID, or type its name";
   const isT = $("#tourn-source").value === "tfaa";
   $("#tourn-input").hidden = isT;
   $("#tourn-input").required = !isT;
@@ -1867,6 +1884,7 @@ async function publishResults(t, sections) {
     startDate: t.startDate || "", endDate: t.endDate || "",
     onHome: prev ? prev.onHome !== false : true, status: (prev && prev.status) || "auto",
     season: t.season || (prev && prev.season) || "", groupOverride: (prev && prev.groupOverride) || "",
+    ...(t.organizer && /\bNFAA|Field Archery Association/i.test(t.organizer) ? { org: "nfaa" } : {}),
     sections: withRows.map((s) => ({ name: s.name, innerLabel: s.innerLabel, bracket: !!s.bracket, rows: publicRows(s.rows) })),
     keys: [...new Set(withRows.flatMap((s) => s.rows.map((r) => r.key)))],
     updated: new Date().toISOString()

@@ -300,8 +300,32 @@ export async function asaMenus(year) {
   const d = await eosGet(`/asa/event${year ? `?year=${encodeURIComponent(year)}` : ""}`);
   return d.menus || {};
 }
+// Ianseo (ianseo.net): every individual qualification list of a competition, read through our relay.
+// Names there are "LASTNAME Firstname"; each round column (e.g. Fri, Sat) is a round; X = X count.
+const titleCase = (s) => String(s || "").toLowerCase().replace(/(^|[\s'-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+export async function computeIanseo(extId, isOurs) {
+  const d = await eosGet(`/ianseo/event?id=${encodeURIComponent(extId)}`);
+  const rows = [];
+  for (const c of d.classes || []) {
+    for (const r of c.rows || []) {
+      const first = titleCase(String(r.first || "").split(/\s+/)[0] || ""), last = titleCase(r.last || "");
+      const key = nameKey(first, last);
+      if (!isOurs(first, last, key)) continue;
+      const rr = (r.rounds || []).filter((n) => n != null);
+      rows.push({ name: `${first} ${last}`.trim(), cat: c.name, target: "", total: r.total || 0, inner: r.x ?? 0, tens: r.tens ?? 0, arrows: r.total ? 1 : 0,
+        rank: r.rank || null, of: c.rows.length, key, ...(rr.length > 1 ? { rs: rr.map((n) => [n, 0]) } : {}) });
+    }
+  }
+  return { meta: { name: d.name || "Ianseo competition", location: d.location || "", startDate: d.startDate || "", endDate: d.endDate || "", organizer: d.organizer || "" },
+    sections: [{ name: "Qualification", rows, innerLabel: "Xs" }] };
+}
+export function parseIanseoLink(link) {
+  const m = /toId=(\d+)/i.exec(link) || /TourData\/\d{4}\/(\d+)\//i.exec(link) || /^(\d{3,7})$/.exec(String(link).trim());
+  return m ? m[1] : null;
+}
 export function computeResults(source, extId, isOurs) {
   if (source === "asa") return computeAsa(extId, isOurs);
+  if (source === "ianseo") return computeIanseo(extId, isOurs);
   if (source === "eosa") return computeEosArchive(extId, isOurs);
   if (source === "tfaa") return computeTfaa(extId, isOurs);
   return source === "eos" ? computeEos(extId, isOurs) : computeBe(extId, isOurs);
