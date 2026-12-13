@@ -8,7 +8,7 @@ const TABLE_LIMIT = 10;
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const SOURCE = { be: "Between Ends", eos: "Eyes on Score", eosa: "Eyes on Score", tfaa: "Texas Field Archery" };
+const SOURCE = { be: "Between Ends", eos: "Eyes on Score", eosa: "Eyes on Score", tfaa: "Texas Field Archery", family: "Entered by family, approved by a coach" };
 
 function ordinal(n) {
   const s = ["th", "st", "nd", "rd"], v = n % 100;

@@ -510,7 +510,7 @@ async function loadRoster(republish) {
   // After an edit or removal, refresh the public copy so a changed name or a removed archer doesn't linger.
   if (republish) await publishTeam().catch(() => flash("The public team page didn't update. Try again.", "err"));
   publishPublicKeys().then(() => photoSubs.length && refreshPendingPhotos()).catch(() => {});
-  if (!loadRoster.reqsDone) { loadRoster.reqsDone = true; processTourReqs().catch(() => {}); loadEventReqs().catch(() => {}); }
+  if (!loadRoster.reqsDone) { loadRoster.reqsDone = true; processTourReqs().catch(() => {}); loadEventReqs().catch(() => {}); loadFamilyTournaments().catch(() => {}); }
 }
 // Tournaments parents sent from My Archers (live-scoring ones). Added to Tournaments and published to the
 // Results page (every SPIDERx archer's score) as soon as a coach opens this page.
@@ -1437,8 +1437,61 @@ $("#export-roster").addEventListener("click", () => {
 /* ---------------- Tournaments ---------------- */
 let tournaments = [];
 
+/* Tournaments families entered themselves on My Archers (archerlog, type "tournament").
+   Approve = publish that archer's score on the public Results page (results/fam-<entry id>).
+   Keep private = take it off this list (the family still sees it). Reviewed ids live in site/famreviewed. */
+let famEntries = [], famReviewed = [];
+async function loadFamilyTournaments() {
+  const [snap, rev, pub] = await Promise.all([
+    getDocs(query(collection(db, "archerlog"), where("type", "==", "tournament"))),
+    getDoc(doc(db, "site", "famreviewed")).catch(() => null),
+    getDocs(collection(db, "results")).catch(() => null)
+  ]);
+  famReviewed = (rev && rev.exists() && rev.data().ids) || [];
+  const published = new Set(pub ? pub.docs.map((d) => d.id) : []);
+  famEntries = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+    .filter((l) => !published.has("fam-" + l.id) && !famReviewed.includes(l.id))
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  $("#famt-box").hidden = !famEntries.length;
+  $("#famt-badge").textContent = famEntries.length;
+  $("#famt-badge").hidden = !famEntries.length;
+  const who = (l) => { const a = roster.find((r) => r.id === l.rosterId); return a ? `${a.firstName} ${a.lastName}` : "An archer"; };
+  const total = (l) => (l.rounds || []).reduce((t, n) => t + (+n || 0), 0);
+  $("#famt-list").innerHTML = famEntries.map((l) => `<li>
+    <div><strong>${esc(who(l))}</strong> · ${esc(l.name)} <span class="muted-s">${esc(fmtDate(parseYmd(l.date) || new Date()))}${l.location ? " · " + esc(l.location) : ""}</span>
+      <div class="muted-s">${esc([l.program === "outdoor" ? "Outdoor" : "Indoor", l.bow, l.division].filter(Boolean).join(" · "))} · Score <strong>${total(l)}</strong>${(l.rounds || []).length > 1 ? ` (${l.rounds.join(" + ")})` : ""}${l.xs != null ? ` · ${l.xs} X's` : ""}${l.place ? ` · ${ordinal(l.place)}${l.of ? ` of ${l.of}` : ""} place` : ""}</div></div>
+    <div class="row-actions"><button class="btn btn-red btn-sm" data-famt-ok="${esc(l.id)}">Approve</button><button class="link-btn" data-famt-no="${esc(l.id)}">Keep private</button></div></li>`).join("");
+}
+$("#famt-list").addEventListener("click", async (ev) => {
+  const ok = ev.target.closest("[data-famt-ok]"), no = ev.target.closest("[data-famt-no]");
+  const l = famEntries.find((x) => x.id === (ok || no || {}).dataset?.[ok ? "famtOk" : "famtNo"]);
+  if (!l) return;
+  try {
+    if (no) {
+      famReviewed = [...new Set([...famReviewed, l.id])].slice(-2000);
+      await setDoc(doc(db, "site", "famreviewed"), { ids: famReviewed, updatedAt: serverTimestamp() });
+      flash("Kept private. The family still sees it on My Archers.");
+    } else {
+      const a = roster.find((r) => r.id === l.rosterId);
+      const rr = (l.rounds || []).map(Number);
+      const tot = rr.reduce((t, n) => t + n, 0);
+      const row = { name: a ? `${a.firstName} ${a.lastName}` : "SPIDERx archer", cat: [l.bow, l.division].filter(Boolean).join(" · "),
+        total: tot, inner: l.xs ?? 0, tens: 0, arrows: 1, rank: l.place || null, of: l.of || null, ...(rr.length > 1 ? { rs: rr.map((n) => [n, 0]) } : {}) };
+      const payload = {
+        v: 1, id: "fam-" + l.id, source: "family", extId: l.id, name: l.name, location: l.location || "", startDate: l.date, endDate: l.date,
+        onHome: false, status: "final", season: "", groupOverride: "", org: l.org || "",
+        sections: [{ name: "Scores (entered by family, approved by a coach)", innerLabel: "Xs", bracket: false, rows: [row] }],
+        keys: [a ? nameKey(a.firstName, a.lastName) : l.rosterId], updated: new Date().toISOString()
+      };
+      await setDoc(doc(db, "results", "fam-" + l.id), { data: JSON.stringify(payload), updatedAt: serverTimestamp() });
+      flash(`Approved: ${row.name} · ${l.name} is on the Results page.`);
+    }
+  } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+  loadFamilyTournaments().catch(() => {});
+});
 async function loadTournaments() {
   if (!roster.length) await loadRoster();
+  loadFamilyTournaments().catch(() => {});
   const snap = await getDocs(query(collection(db, "tournaments"), orderBy("startDate", "desc")));
   tournaments = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   $("#tourn-list").innerHTML = tournaments.length ? tournaments.map((t) => `
