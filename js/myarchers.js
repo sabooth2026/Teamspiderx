@@ -330,7 +330,7 @@ function programOf(p, row) {
   if (orgOf(p) === "hlsr") return "indoor";
   if (p.org === "hlsr3d" || p.source === "asa" || /\basa\b|3-?d/i.test(n)) return "outdoor";
   // Texas Ringer is always an indoor round (60 arrows, out of 420), even in August.
-  if (/indoor|vegas|tfaa|lancaster|ringer/i.test(n)) return "indoor";
+  if (/indoor|vegas|tfaa|lancaster|ringer|sywab/i.test(n) || p.org === "sywab") return "indoor";
   if (/outdoor|target|field|3-?d|usat|720|gator cup|showdown|buckeye/i.test(n)) return "outdoor";
   if (row && row.arrows > 1) return row.arrows % 72 === 0 ? "outdoor" : "indoor";
   const d = parseYmd(p.startDate);
@@ -344,6 +344,7 @@ const ORGS = [
   { id: "lancaster", name: "Lancaster", color: "#4ADE80" },
   { id: "ringer", name: "Texas Ringer", color: "#FF5A5A" },
   { id: "tfaa", name: "TFAA", color: "#A78BFA" },
+  { id: "sywab", name: "SYWAB", color: "#2DD4BF" },
   { id: "asa", name: "ASA", color: "#FB923C" },
   { id: "4h", name: "4-H", color: "#34D399" },
   { id: "hlsr", name: "HLSR Target", color: "#38BDF8" },
@@ -359,6 +360,8 @@ function orgOf(p) {
   if (/vegas/i.test(n)) return "vegas";
   if (/lancaster/i.test(n)) return "lancaster";
   if (/ringer/i.test(n)) return "ringer";
+  // SYWAB: Shoot Your Way Across the Bayou (Louisiana Field Archery indoor league, NFAA 5-spot, out of 300).
+  if (p.org === "sywab" || /\bsywab\b|across the bayou/i.test(n)) return "sywab";
   if (p.org && ORG[p.org]) return p.org;
   if (p.source === "tfaa" || /\btfaa\b|texas field/i.test(n)) return "tfaa";
   if (/\bnfaa\b|sectional|shooter'?s? school/i.test(n)) return "nfaa";
@@ -379,7 +382,7 @@ function roundsIn(row, org, program) {
   if (row.nr > 1) return row.nr;
   // 3D shoots (ASA / HLSR 3D) list one total per round; never guess extra rounds from a high total.
   if (org === "asa" || org === "hlsr3d") return 1;
-  if (row.arrows > 1) return Math.max(1, Math.round(row.arrows / (program === "outdoor" ? 36 : org === "ringer" || org === "nfaa" ? 60 : 30)));
+  if (row.arrows > 1) return Math.max(1, Math.round(row.arrows / (program === "outdoor" ? 36 : org === "ringer" || org === "nfaa" || org === "sywab" ? 60 : 30)));
   return Math.max(1, Math.ceil(row.total / roundMax(org, program)));
 }
 // Season: August 1 to July 31 (the indoor season runs through the winter).
@@ -726,7 +729,7 @@ function render() {
     const guessed = list.some((h) => !h.exact);
     // NFAA, TFAA and Vegas count X's: show the season total.
     const xsList = list.filter((h) => h.xs != null && h.xs !== "");
-    const xsTotal = ["nfaa", "tfaa", "vegas", "asa", "4h", "hlsr", "hlsr3d"].includes(o.id) && xsList.length ? xsList.reduce((t, h) => t + (+h.xs || 0), 0) : null;
+    const xsTotal = ["nfaa", "tfaa", "sywab", "vegas", "asa", "4h", "hlsr", "hlsr3d"].includes(o.id) && xsList.length ? xsList.reduce((t, h) => t + (+h.xs || 0), 0) : null;
     return `<button type="button" class="pa-org pa-org-btn${orgOpen === o.id ? " is-open" : ""}" style="--oc:${o.color}" data-org="${o.id}" aria-expanded="${orgOpen === o.id}" aria-controls="pa-orgpanel"><span class="pa-org-name">${esc(o.name)}</span>
       <div class="pa-org-row"><div><span class="pa-lab">Season best</span><span class="pa-big">${best.bestRound}</span></div>
         <div><span class="pa-lab">Average</span><span class="pa-big pa-big-s">${avg}</span></div>${xsTotal != null ? `
