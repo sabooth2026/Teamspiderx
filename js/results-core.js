@@ -268,7 +268,40 @@ export async function computeTfaa(extId, isOurs) {
 }
 
 // source: "be" = Between Ends, "eos" = Eyes on Score (live system), "eosa" = Eyes on Score archive, "tfaa" = Texas Field Archery.
+// ASA Pro/Am (asaarchery.com event scores, one table per class, read through our relay).
+// extId = "<year>-<tournament id>-<event>" (event e.g. "pro-am"). Each row: total / 12s and each round's score / 12s.
+export async function computeAsa(extId, isOurs) {
+  const [year, tournament, ...ev] = String(extId).split("-");
+  const d = await eosGet(`/asa/event?year=${encodeURIComponent(year)}&tournament=${encodeURIComponent(tournament)}&event=${encodeURIComponent(ev.join("-"))}`);
+  const rows = [];
+  for (const c of d.classes || []) {
+    for (const r of c.rows || []) {
+      const parts = String(r.name || "").trim().split(/\s+/);
+      const first = parts[0] || "", last = parts.length > 1 ? parts[parts.length - 1] : "";
+      const key = nameKey(first, last);
+      if (!isOurs(first, last, key)) continue;
+      const rs = (r.rounds || []).length > 1 ? r.rounds.map((x) => [x[0], x[1]]) : null;
+      rows.push({ name: `${first} ${last}`.trim(), cat: c.name, target: "", total: r.total || 0, inner: r.x || 0, tens: 0, arrows: r.total ? 1 : 0,
+        rank: r.rank || null, of: c.rows.length, key, ...(rs ? { rs } : {}) });
+    }
+  }
+  const t = d.tournament || {};
+  return { meta: { name: `${year} ASA ${t.name || "Pro/Am"}`.trim(), location: "", startDate: "", endDate: "" },
+    sections: [{ name: "ASA scores by class", rows, innerLabel: "12s" }] };
+}
+// Read an ASA scores link: ?filter[year]=2026&filter[tournament_id]=114&filter[event_template_alias]=pro-am
+export function parseAsaLink(link) {
+  let u; try { u = new URL(link); } catch { return null; }
+  if (!/asaarchery\.com$/i.test(u.hostname)) return null;
+  const g = (k) => u.searchParams.get(`filter[${k}]`) || "";
+  return { year: g("year"), tournament: g("tournament_id"), event: g("event_template_alias") };
+}
+export async function asaMenus(year) {
+  const d = await eosGet(`/asa/event${year ? `?year=${encodeURIComponent(year)}` : ""}`);
+  return d.menus || {};
+}
 export function computeResults(source, extId, isOurs) {
+  if (source === "asa") return computeAsa(extId, isOurs);
   if (source === "eosa") return computeEosArchive(extId, isOurs);
   if (source === "tfaa") return computeTfaa(extId, isOurs);
   return source === "eos" ? computeEos(extId, isOurs) : computeBe(extId, isOurs);

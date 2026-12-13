@@ -11,7 +11,7 @@ import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://ww
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
 import { pcardHTML } from "./pcard.js?v=6";
 import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor } from "./pins-core.js?v=2";
-import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason } from "./results-core.js?v=7";
+import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason, parseAsaLink, asaMenus } from "./results-core.js?v=8";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -1506,7 +1506,7 @@ async function loadTournaments() {
     <li class="tourn-item">
       <button class="tourn-open" data-open="${esc(t.id)}">
         <span class="tourn-name">${esc(t.name)}</span>
-        <span class="tourn-meta">${esc(t.startDate || "")} · ${esc(t.location || "")} · ${{ be: "Between Ends", eosa: "Eyes on Score (archive)", eos: "Eyes on Score", tfaa: "Texas Field Archery" }[t.source] || ""}</span>
+        <span class="tourn-meta">${esc(t.startDate || "")} · ${esc(t.location || "")} · ${{ be: "Between Ends", eosa: "Eyes on Score (archive)", eos: "Eyes on Score", tfaa: "Texas Field Archery", asa: "ASA" }[t.source] || ""}</span>
       </button>
       <button class="link-btn danger" data-tdel="${esc(t.id)}">Remove</button>
     </li>`).join("") : `<li class="empty">No tournaments yet. Add one above.</li>`;
@@ -1517,6 +1517,7 @@ $("#tourn-form").addEventListener("submit", async (e) => {
   const src = $("#tourn-source").value;
   const input = $("#tourn-input").value.trim();
   if (src === "eos") return addEosFromInput(input);
+  if (src === "asa") return addAsaFromInput(input);
   const m = input.match(/tournament\/(\d+)/) || input.match(/^(\d+)$/);
   let tid = m && m[1];
   try {
@@ -1588,7 +1589,37 @@ const fmtRange = (a, b) => {
   if (y1 === y2 && m1 === m2) return `${A.toLocaleDateString("en-US", { month: "short" })} ${A.getDate()}–${B.getDate()}, ${y1}`;
   return `${A.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${fmtDay(b)}`;
 };
+// ASA: paste the asaarchery.com event-scores link (Year + Tournament chosen there); give the first day of the event.
+async function addAsaFromInput(input) {
+  const p = parseAsaLink(input);
+  if (!p) return flash("Paste the link from asaarchery.com/scores/event-scores (pick the Year and Tournament there first).", "err");
+  const date = $("#tourn-asa-date").value;
+  if (!date) { $("#tourn-asa-date").focus(); return flash("Pick the first day of the ASA event (the ASA page doesn't list dates).", "err"); }
+  try {
+    let { year, tournament, event } = p;
+    if (!tournament) {
+      const m = await asaMenus(year);
+      tournament = ((m.tournaments || []).find((t) => t.selected) || (m.tournaments || [])[0] || {}).id;
+      year = year || ((m.years || []).find((y) => y.selected) || {}).id || date.slice(0, 4);
+      event = event || ((m.events || []).find((e) => e.selected) || {}).id || "pro-am";
+    }
+    if (!tournament) return flash("Couldn't read the tournament from that link.", "err");
+    year = year || date.slice(0, 4); event = event || "pro-am";
+    const m = await asaMenus(year);
+    const tn = ((m.tournaments || []).find((t) => t.id === String(tournament)) || {}).name || "Pro/Am";
+    const extId = `${year}-${tournament}-${event}`, id = "asa-" + extId;
+    await setDoc(doc(db, "tournaments", id), { source: "asa", extId, name: `${year} ASA ${tn}${event !== "pro-am" ? " (" + event.replace(/-/g, " ") + ")" : ""}`,
+      location: "", startDate: date, endDate: "", addedBy: auth.currentUser.email, addedAt: serverTimestamp() });
+    $("#tourn-input").value = ""; $("#tourn-asa-date").value = "";
+    flash(`Added ${year} ASA ${tn}. Pulling every class…`);
+    await loadTournaments();
+    showResults(id);
+  } catch (err) { flash("Couldn't reach ASA: " + err.message, "err"); }
+}
 function onSourceChange() {
+  const isA = $("#tourn-source").value === "asa";
+  $("#tourn-asa-date").hidden = !isA;
+  $("#tourn-input").placeholder = isA ? "Paste the asaarchery.com event-scores link" : "Paste a tournament link or ID, or type its name";
   const isT = $("#tourn-source").value === "tfaa";
   $("#tourn-input").hidden = isT;
   $("#tourn-input").required = !isT;

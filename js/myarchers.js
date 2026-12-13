@@ -12,7 +12,7 @@ import { getFirestore, collection, query, where, getDocs, getDoc, doc, addDoc, d
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
 import { pcardHTML } from "./pcard.js?v=6";
 import { PINS, mergeChart, needText } from "./pins-core.js?v=3";
-import { BE_API, eosGet } from "./results-core.js?v=7";
+import { BE_API, eosGet } from "./results-core.js?v=8";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -181,6 +181,7 @@ document.addEventListener("click", (e) => {
 function programOf(p, row) {
   const n = `${p.name || ""} ${p.source === "tfaa" ? "tfaa" : ""}`;
   if (p.venue === "indoor" || p.venue === "outdoor") return p.venue;
+  if (p.source === "asa" || /\basa\b|3-?d/i.test(n)) return "outdoor";
   if (/indoor|vegas|tfaa|lancaster/i.test(n)) return "indoor";
   if (/outdoor|target|field|3-?d|usat|720|gator cup|showdown|buckeye/i.test(n)) return "outdoor";
   if (row && row.arrows > 1) return row.arrows % 72 === 0 ? "outdoor" : "indoor";
@@ -195,12 +196,14 @@ const ORGS = [
   { id: "lancaster", name: "Lancaster", color: "#4ADE80" },
   { id: "ringer", name: "Texas Ringer", color: "#FF5A5A" },
   { id: "tfaa", name: "TFAA", color: "#A78BFA" },
+  { id: "asa", name: "ASA", color: "#FB923C" },
   { id: "other", name: "Other", color: "#D4D4D4" }
 ];
 const ORG = Object.fromEntries(ORGS.map((o) => [o.id, o]));
 function orgOf(p) {
   const n = String(p.name || "");
   if (p.org && ORG[p.org]) return p.org;
+  if (p.source === "asa" || /\basa\b/i.test(n)) return "asa";
   if (/vegas/i.test(n)) return "vegas";
   if (/lancaster/i.test(n)) return "lancaster";
   if (/ringer/i.test(n)) return "ringer";
@@ -213,6 +216,7 @@ function orgOf(p) {
 // or 60 on a 5-point NFAA face); Lancaster is 330 (X = 11); Texas Ringer is 420 (60 arrows, X = 7).
 // Outdoor: a 720 (72 arrows) is two 360 halves. Two rounds = 600, four = 1200, and so on.
 function roundMax(org, program) {
+  if (org === "asa") return 240; // ASA 3D: 20 targets, 12 points top
   if (program === "outdoor") return 360;
   return { lancaster: 330, ringer: 420 }[org] || 300;
 }
@@ -410,11 +414,11 @@ function render() {
     const guessed = list.some((h) => !h.exact);
     // NFAA, TFAA and Vegas count X's: show the season total.
     const xsList = list.filter((h) => h.xs != null && h.xs !== "");
-    const xsTotal = ["nfaa", "tfaa", "vegas"].includes(o.id) && xsList.length ? xsList.reduce((t, h) => t + (+h.xs || 0), 0) : null;
+    const xsTotal = ["nfaa", "tfaa", "vegas", "asa"].includes(o.id) && xsList.length ? xsList.reduce((t, h) => t + (+h.xs || 0), 0) : null;
     return `<div class="pa-org" style="--oc:${o.color}"><span class="pa-org-name">${esc(o.name)}</span>
       <div class="pa-org-row"><div><span class="pa-lab">Season best</span><span class="pa-big">${best.bestRound}</span></div>
         <div><span class="pa-lab">Average</span><span class="pa-big pa-big-s">${avg}</span></div>${xsTotal != null ? `
-        <div><span class="pa-lab">Total X's</span><span class="pa-big pa-big-s">${xsTotal}</span></div>` : ""}</div>
+        <div><span class="pa-lab">${o.id === "asa" ? "Total 12s" : "Total X's"}</span><span class="pa-big pa-big-s">${xsTotal}</span></div>` : ""}</div>
       <span class="muted-s">Out of ${max} per round · best round at ${esc(best.name)} · ${totalRounds} round${totalRounds > 1 ? "s" : ""} in ${n} tournament${n > 1 ? "s" : ""}${guessed ? " · *some events only list a total, so it's split evenly" : ""}</span></div>`;
   }).join("");
   const podiums = mine.filter((h) => h.podium).length;
