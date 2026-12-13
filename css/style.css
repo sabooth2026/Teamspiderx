@@ -1207,3 +1207,10 @@ tr.ev-past td{opacity:.55}
 .acc-approved { border: 1px solid #262626; padding: 12px 16px; margin: 0 0 18px; }
 .acc-approved summary { cursor: pointer; }
 .acc-approved .evreq-list li { border-top-color: #262626; }
+/* Coaches: "Waiting for you" bar and the count on the Coaches menu link */
+.coach-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 18px; padding: 12px 14px; background: #2A0A0E; border: 1px solid #C8102E; }
+.coach-alert-lab { font: 800 18px var(--display); text-transform: uppercase; letter-spacing: .06em; color: #FFF; margin-right: 6px; }
+.coach-alert-item { min-height: 40px; padding: 6px 14px; background: #C8102E; color: #FFF; border: 0; font: 600 15px Inter, system-ui, sans-serif; cursor: pointer; }
+.coach-alert-item:hover { background: #E11D38; }
+.coach-alert-item strong { font-weight: 800; margin-right: 2px; }
+.nav-dot { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; margin-left: 6px; border-radius: 10px; background: #C8102E; color: #FFF; font: 700 12px/1 Inter, system-ui, sans-serif; letter-spacing: 0; vertical-align: 2px; }
