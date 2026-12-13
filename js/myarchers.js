@@ -365,8 +365,9 @@ function membershipBlock() {
   return `<section class="pa-box pa-member" aria-labelledby="pa-mem-h">
     <div class="pa-member-head"><div><p class="eyebrow">Family</p><h2 class="pa-h2" id="pa-mem-h">Membership</h2></div>
       ${waived ? "" : `<a class="btn ${needsPay ? "btn-red" : "btn-outline"}" href="${ORGMYRANGE}" target="_blank" rel="noopener">${members.length ? "Renew" : "Pay"} in OrgMyRange ↗</a>`}</div>
-    <div class="pa-mgrid pa-mgrid-2">
+    <div class="pa-mgrid pa-mgrid-3">
       <div><span class="pa-lab">Status</span><strong class="${scls}">${esc(status)}</strong><span class="muted-s">${esc(kids.map((a) => a.firstName).join(" and "))}</span></div>
+      <div><span class="pa-lab">Team SPIDERx</span><strong>${waived ? "Waived" : team ? money(team) + per(plan) : "—"}</strong><span class="muted-s">${waived ? "" : esc(pkg)}</span></div>
       <div><span class="pa-lab">${days != null && days < 0 ? "Ended" : "Renews"}</span><strong class="${days != null && days <= 30 ? "pa-warn" : ""}">${exp ? fmtDate(exp) : "—"}</strong><span class="muted-s">${days == null ? "" : days < 0 ? `${-days} days ago` : days === 0 ? "Today" : `In ${days} days`}</span></div>
     </div>
     ${needsPay && !waived ? `<details class="pa-how"><summary>How to pay in OrgMyRange</summary><ol>
