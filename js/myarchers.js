@@ -176,12 +176,15 @@ function programOf(p, row) {
   const d = parseYmd(p.startDate);
   return d && d.getMonth() >= 3 && d.getMonth() <= 9 ? "outdoor" : "indoor";
 }
-// Points the round is out of (for grouping scores on the chart).
-function maxOf(row) {
-  if (row.arrows > 1) return row.arrows * 10;
-  const t = row.total;
-  return t <= 300 ? 300 : t <= 360 ? 360 : t <= 600 ? 600 : t <= 720 ? 720 : 1440;
+// Which scores belong on the same chart line: the same round. Between Ends gives the arrow count
+// (60 arrows = a 600 round); TFAA league shoots are 300 rounds; anything else is grouped by the tournament's
+// name without the year and numbers ("Texas Ringer"), so different rounds never get mixed.
+function roundOf(p, row) {
+  if (row.arrows > 1) return String(row.arrows * 10);
+  if (p.source === "tfaa") return "300";
+  return String(p.name || "Other").replace(/\b(19|20)\d\d\b/g, "").replace(/[-#]?\s*\d+\s*$/, "").replace(/\s+/g, " ").trim() || "Other";
 }
+const roundLabel = (r) => /^\d+$/.test(r) ? `${r} rounds` : r;
 function historyFor(a) {
   const key = nameKey(`${a.firstName}${a.lastName}`);
   const out = [];
@@ -198,7 +201,7 @@ function historyFor(a) {
     out.push({
       id: p.id, name: p.name, location: p.location || "", date: p.startDate || "", program: programOf(p, row),
       score: q && q.total ? q.total : null, xs: q ? q.inner : null, innerLabel: qualSec ? qualSec.innerLabel || "Xs" : "Xs",
-      max: q && q.total ? maxOf(q) : null, cat: row.cat || "", place, rank,
+      max: q && q.total ? roundOf(p, q) : null, cat: row.cat || "", place, rank,
       podium: !!rank && rank <= 3 && (b ? settled : true), live: p.status === "live"
     });
   }
@@ -223,7 +226,7 @@ function chartSVG(pts, max) {
   const dots = pts.map((p, i) => `<circle cx="${x(p, i).toFixed(1)}" cy="${y(p.score).toFixed(1)}" r="5" fill="#FF2D2D"><title>${esc(p.name)}: ${p.score}</title></circle>`).join("");
   const labels = pts.map((p, i) => (i === 0 || i === pts.length - 1 || pts.length <= 6) ? `<text x="${x(p, i).toFixed(1)}" y="${H - 14}" fill="#A3A3A3" font-size="12" text-anchor="middle">${esc(fmtDate(parseYmd(p.date), false))}</text>` : "").join("");
   const first = pts[0].score, last = pts[pts.length - 1].score;
-  return `<svg class="pa-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Scores out of ${max}, from ${first} to ${last}">${grid}<polyline points="${line}" fill="none" stroke="#FF2D2D" stroke-width="3"/>${dots}${labels}</svg>`;
+  return `<svg class="pa-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Scores from ${first} to ${last}">${grid}<polyline points="${line}" fill="none" stroke="#FF2D2D" stroke-width="3"/>${dots}${labels}</svg>`;
 }
 function pinLine(i, label, done, note) {
   const p = PINS[i];
@@ -311,9 +314,10 @@ function render() {
   if (!program) program = (hist[0] || {}).program || (lvl(a.pinOutdoor) > lvl(a.pinIndoor) ? "outdoor" : "indoor");
   const mine = hist.filter((h) => h.program === program);
   const scored = mine.filter((h) => h.score);
-  const rounds = [...new Set(scored.map((h) => h.max))].sort((x, y) => scored.filter((h) => h.max === y).length - scored.filter((h) => h.max === x).length || x - y);
-  if (!rounds.includes(+roundSel)) roundSel = rounds[0] || "";
-  const pts = scored.filter((h) => h.max === +roundSel).slice().reverse();
+  const rounds = [...new Set(scored.map((h) => h.max))].sort((x, y) => scored.filter((h) => h.max === y).length - scored.filter((h) => h.max === x).length || String(x).localeCompare(String(y)));
+  if (!rounds.includes(roundSel)) roundSel = rounds[0] || "";
+  const pts = scored.filter((h) => h.max === roundSel).slice().reverse();
+  const outOf = /^\d+$/.test(roundSel) ? +roundSel : 0;
   const best = pts.length ? Math.max(...pts.map((p) => p.score)) : null;
   const bestAt = pts.find((p) => p.score === best);
   const avg = pts.length ? Math.round(pts.reduce((n, p) => n + p.score, 0) / pts.length) : null;
@@ -335,15 +339,15 @@ function render() {
     <div class="pa-right">
       <div class="pa-seg" role="group" aria-label="Indoor or outdoor">${progs.map((p) => `<button type="button" aria-pressed="${p === program}" data-prog="${p}">${p === "indoor" ? "Indoor" : "Outdoor"}<small>${hist.filter((h) => h.program === p).length}</small></button>`).join("")}</div>
       <div class="pa-stats">
-        ${stat("Best score", best, bestAt ? `${esc(fmtDate(parseYmd(bestAt.date)))}${roundSel ? ` · out of ${roundSel}` : ""}` : "No scores yet")}
+        ${stat("Best score", best, bestAt ? `${esc(fmtDate(parseYmd(bestAt.date)))}${outOf ? ` · out of ${outOf}` : ` · ${esc(roundSel)}`}` : "No scores yet")}
         ${stat("Average", avg, gain != null ? `${gain >= 0 ? "+" : ""}${gain} from first to latest` : pts.length ? "1 tournament so far" : "", gain > 0 ? "pa-ok" : "")}
         ${stat("Tournaments", mine.length, program === "indoor" ? "Indoor" : "Outdoor")}
         ${stat("Podiums", podiums, "Top 3 finishes")}
       </div>
       <div class="pa-box">
         <div class="pa-chart-head"><h2 class="pa-h2">Progress</h2>
-          ${rounds.length > 1 ? `<div class="pa-chips" role="group" aria-label="Round">${rounds.map((r) => `<button type="button" aria-pressed="${r === +roundSel}" data-round="${r}">${r} rounds</button>`).join("")}</div>` : roundSel ? `<span class="muted-s">Scores out of ${roundSel}</span>` : ""}</div>
-        ${chartSVG(pts, +roundSel || 300)}
+          ${rounds.length > 1 ? `<div class="pa-chips" role="group" aria-label="Round">${rounds.map((r) => `<button type="button" aria-pressed="${r === roundSel}" data-round="${esc(r)}">${esc(roundLabel(r))}</button>`).join("")}</div>` : roundSel ? `<span class="muted-s">${esc(outOf ? `Scores out of ${outOf}` : roundSel)}</span>` : ""}</div>
+        ${chartSVG(pts, outOf || Infinity)}
       </div>
     </div>
   </section>
