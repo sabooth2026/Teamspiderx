@@ -510,6 +510,36 @@ async function loadRoster(republish) {
   // After an edit or removal, refresh the public copy so a changed name or a removed archer doesn't linger.
   if (republish) await publishTeam().catch(() => flash("The public team page didn't update. Try again.", "err"));
   publishPublicKeys().then(() => photoSubs.length && refreshPendingPhotos()).catch(() => {});
+  if (!loadRoster.reqsDone) { loadRoster.reqsDone = true; processTourReqs().catch(() => {}); }
+}
+// Tournaments parents sent from My Archers (live-scoring ones). Added to Tournaments and published to the
+// Results page (every SPIDERx archer's score) as soon as a coach opens this page.
+async function processTourReqs() {
+  const snap = await getDocs(query(collection(db, "tourreqs"), where("status", "==", "pending")));
+  if (snap.empty) return;
+  const tsnap = await getDocs(collection(db, "tournaments"));
+  const have = new Set(tsnap.docs.map((d) => d.id));
+  const added = [];
+  for (const d of snap.docs) {
+    const r = d.data(), id = `${r.source}-${r.extId}`;
+    if (!["be", "eos", "eosa"].includes(r.source) || !/^\d+$/.test(String(r.extId))) { await setDoc(d.ref, { status: "rejected" }, { merge: true }); continue; }
+    if (have.has(id)) { await setDoc(d.ref, { status: "exists", doneAt: serverTimestamp() }, { merge: true }); continue; }
+    try {
+      const { meta, sections } = await computeResults(r.source, r.extId, (f, l) => !!matchRoster(f, l));
+      const t = { id, source: r.source, extId: String(r.extId), name: (meta && meta.name) || r.name, location: (meta && meta.location) || r.location || "",
+        startDate: (meta && meta.startDate) || r.startDate || "", endDate: (meta && meta.endDate) || "" };
+      await setDoc(doc(db, "tournaments", id), { source: t.source, extId: t.extId, name: t.name, location: t.location, startDate: t.startDate, endDate: t.endDate,
+        addedBy: "parent: " + (r.email || ""), addedAt: serverTimestamp() });
+      await publishResults(t, sections);
+      await setDoc(d.ref, { status: "added", doneAt: serverTimestamp() }, { merge: true });
+      have.add(id); added.push(t.name);
+    } catch { /* leave it pending; try again next time */ }
+  }
+  $("#pub-tools").hidden = true;
+  if (added.length) {
+    flash(`Added ${added.length} tournament${added.length > 1 ? "s" : ""} parents sent: ${added.join(", ")}. Results are on the public Results page.`);
+    if (tournaments.length) loadTournaments();
+  }
 }
 
 // Sign-ups marked Paid/Verified before the Membership column existed never wrote the membership onto the

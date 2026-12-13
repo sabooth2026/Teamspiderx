@@ -8,10 +8,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 import {
   getAuth, onAuthStateChanged, sendSignInLinkToEmail, isSignInWithEmailLink, signInWithEmailLink, signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, collection, query, where, getDocs, getDoc, doc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, collection, query, where, getDocs, getDoc, doc, addDoc, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
 import { pcardHTML } from "./pcard.js?v=6";
 import { PINS, mergeChart, needText } from "./pins-core.js?v=3";
+import { BE_API, eosGet } from "./results-core.js?v=7";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -103,7 +104,7 @@ async function finishLink() {
 }
 
 /* ---------- load the family ---------- */
-let kids = [], results = [], chart = mergeChart(null), cutMap = {}, viewer = null, coachView = false;
+let logs = [], kids = [], results = [], chart = mergeChart(null), cutMap = {}, viewer = null, coachView = false;
 let cur = 0, program = "", seasonSel = "";
 
 async function isCoach(user) {
@@ -115,6 +116,15 @@ async function loadResults() {
     const j = await (await fetch(RESULTS_URL)).json();
     return (j.documents || []).map((d) => { try { return JSON.parse(d.fields.data.stringValue); } catch { return null; } })
       .filter((p) => p && Array.isArray(p.sections));
+  } catch { return []; }
+}
+// Scores the family entered themselves (tournaments without live scoring, and practice).
+async function loadLogs() {
+  try {
+    const snaps = coachView
+      ? await Promise.all(kids.map((k) => getDocs(query(collection(db, "archerlog"), where("rosterId", "==", k.id)))))
+      : [await getDocs(query(collection(db, "archerlog"), where("email", "==", String(viewer.email || "").toLowerCase())))];
+    return snaps.flatMap((sn) => sn.docs.map((d) => ({ id: d.id, ...d.data() })));
   } catch { return []; }
 }
 async function loadSite(id) {
@@ -154,7 +164,8 @@ onAuthStateChanged(auth, async (user) => {
       <button class="btn btn-outline" type="button" data-signout>Sign out</button></div>`;
     return;
   }
-  const [res, pc, cm] = await Promise.all([loadResults(), loadSite("pinchart"), loadSite("cutouts")]);
+  const [res, pc, cm, lg] = await Promise.all([loadResults(), loadSite("pinchart"), loadSite("cutouts"), loadLogs()]);
+  logs = lg;
   results = res;
   try { chart = mergeChart(pc.json ? JSON.parse(pc.json) : null); } catch { chart = mergeChart(null); }
   try { cutMap = cm.data ? JSON.parse(cm.data) : {}; } catch { cutMap = {}; }
@@ -238,6 +249,21 @@ function historyFor(a) {
       score: q && q.total ? q.total : null, xs: q ? q.inner : null, innerLabel: qualSec ? qualSec.innerLabel || "Xs" : "Xs",
       org: orgOf(p), season: seasonOf(p.startDate), cat: row.cat || "", place, rank,
       podium: !!rank && rank <= 3 && (b ? settled : true), live: p.status === "live"
+    });
+  }
+  for (const l of logs.filter((x) => x.type === "tournament" && x.rosterId === a.id)) {
+    const rr = (l.rounds || []).map(Number).filter((n) => Number.isFinite(n) && n > 0);
+    if (!rr.length) continue;
+    const total = rr.reduce((t, n) => t + n, 0), org = ORG[l.org] ? l.org : "other", prog = l.program === "outdoor" ? "outdoor" : "indoor";
+    const rmax = roundMax(org, prog);
+    // One box with a multi-round total (566 for a 600): count the rounds from the total.
+    const split = rr.length === 1 && total > rmax;
+    const rounds = split ? Math.ceil(total / rmax) : rr.length;
+    out.push({
+      id: l.id, manual: true, name: l.name, location: l.location || "", date: l.date, program: prog, org, season: seasonOf(l.date),
+      score: total, xs: null, rounds, rs: !split && rr.length > 1 ? rr : null, exact: !split, rmax, perRound: one(total / rounds),
+      bestRound: split ? one(total / rounds) : Math.max(...rr), cat: [l.bow, l.division].filter(Boolean).join(" · "),
+      place: l.place ? `${ordinal(l.place)}${l.of ? ` of ${l.of}` : ""}` : "", rank: l.place || null, podium: !!l.place && l.place <= 3, live: false
     });
   }
   return out.sort((x, y) => (y.date || "").localeCompare(x.date || ""));
@@ -366,7 +392,7 @@ function render() {
   const mine = inProg.filter((h) => seasonSel === "all" || h.season === seasonSel);
   const scored = mine.filter((h) => h.perRound != null).slice().reverse();
   const scale = program === "outdoor" ? 360 : 300;
-  const orgCards = ORGS.filter((o) => o.id !== "other" || scored.some((h) => h.org === "other")).map((o) => {
+  const orgCards = ORGS.filter((o) => scored.some((h) => h.org === o.id)).map((o) => {
     const list = scored.filter((h) => h.org === o.id);
     const n = mine.filter((h) => h.org === o.id).length;
     if (!list.length) return `<div class="pa-org pa-org-empty" style="--oc:${o.color}"><span class="pa-org-name">${esc(o.name)}</span><span class="pa-big">—</span><span class="muted-s">${n ? `${n} tournament${n > 1 ? "s" : ""}, no score yet` : "No tournaments yet"}</span></div>`;
@@ -399,7 +425,7 @@ function render() {
       <div class="pa-seg" role="group" aria-label="Indoor or outdoor">${progs.map((p) => `<button type="button" aria-pressed="${p === program}" data-prog="${p}">${p === "indoor" ? "Indoor" : "Outdoor"}<small>${hist.filter((h) => h.program === p).length}</small></button>`).join("")}</div>
       ${seasons.length ? `<div class="pa-chips" role="group" aria-label="Season">${[...seasons, "all"].map((x) => `<button type="button" aria-pressed="${x === seasonSel}" data-season="${x}">${x === "all" ? "All seasons" : `${x} season`}</button>`).join("")}</div>` : ""}
       <p class="muted-s pa-summary">${mine.length} ${program} tournament${mine.length === 1 ? "" : "s"} · ${podiums} podium${podiums === 1 ? "" : "s"} (top 3). Scores are per round, so a 2-round (600) or 4-round (1200) event compares with a single 300.</p>
-      <div class="pa-orgs">${orgCards}</div>
+      ${orgCards ? `<div class="pa-orgs">${orgCards}</div>` : `<p class="muted">No ${program} scores${seasonSel === "all" ? "" : " this season"} yet.</p>`}
       <div class="pa-box">
         <div class="pa-chart-head"><h2 class="pa-h2">Progress</h2>
           <div class="pa-legend">${ORGS.filter((o) => scored.some((h) => h.org === o.id)).map((o) => `<span><i style="background:${o.color}"></i>${esc(o.name)}</span>`).join("")}</div></div>
@@ -413,10 +439,10 @@ function render() {
     <div class="pa-box">
       <h2 class="pa-h2">${program === "indoor" ? "Indoor" : "Outdoor"} tournaments</h2>
       ${mine.length ? `<div class="pa-scroll"><table class="pa-table"><thead><tr><th>Date</th><th>Tournament</th><th>Org</th><th>Division</th><th class="num">Score</th><th class="num">Xs</th><th class="num">Place</th></tr></thead><tbody>
-        ${mine.map((h) => `<tr><td class="muted-s">${esc(fmtDate(parseYmd(h.date)))}</td><td><a href="results.html?t=${encodeURIComponent(h.id)}">${esc(h.name)}</a>${h.live ? ` <span class="pa-live">Live</span>` : ""}</td><td><span class="pa-orgtag" style="--oc:${ORG[h.org].color}">${esc(ORG[h.org].name)}</span></td><td class="muted-s">${esc(h.cat)}</td>
+        ${mine.map((h) => `<tr><td class="muted-s">${esc(fmtDate(parseYmd(h.date)))}</td><td>${h.manual ? `<strong>${esc(h.name)}</strong> <span class="pa-mine">Entered by family</span>${h.location ? `<br><span class="muted-s">${esc(h.location)}</span>` : ""} <button type="button" class="link-btn danger" data-dellog="${esc(h.id)}">Delete</button>` : `<a href="results.html?t=${encodeURIComponent(h.id)}">${esc(h.name)}</a>`}${h.live ? ` <span class="pa-live">Live</span>` : ""}</td><td><span class="pa-orgtag" style="--oc:${ORG[h.org].color}">${esc(ORG[h.org].name)}</span></td><td class="muted-s">${esc(h.cat)}</td>
           <td class="num"><span class="pa-score">${h.score ?? "—"}</span>${h.rs ? `<br><span class="muted-s">${h.rs.join(" + ")}</span>` : h.rounds > 1 ? `<br><span class="muted-s">${h.rounds} rounds · ~${h.perRound} each</span>` : ""}</td><td class="num">${h.xs ?? ""}</td><td class="num${h.podium ? " pa-gold" : ""}">${esc(h.place)}</td></tr>`).join("")}
-      </tbody></table></div>` : `<p class="muted">No ${program} tournaments yet. Results show up here once your coach adds the tournament.</p>`}
-      <p class="muted-s">From the results coaches publish on the <a href="results.html">Results</a> page. A tournament missing? Email the coaches.</p>
+      </tbody></table></div>` : `<p class="muted">No ${program} tournaments yet.</p>`}
+      <p class="muted-s">From the <a href="results.html">Results</a> page, plus any you entered below. A tournament missing? Add it below.</p>
     </div>
     <div class="pa-box">
       <h2 class="pa-h2">Pins &amp; teams</h2>
@@ -425,9 +451,204 @@ function render() {
       <p class="muted-s">New pins and photos go to your coach to approve first.</p>
     </div>
   </section>
+  ${addTournamentBlock(a)}
+  ${practiceBlock(a)}
   ${membershipBlock()}`;
   fillPacket();
 }
+/* ---------- add a tournament ---------- */
+const BOWS = ["Compound", "Recurve", "Barebow", "Fixed Pins / Bowhunter", "Traditional", "Other"];
+const todayYmd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+let addMode = "find", found = [], sentNote = "";
+function addTournamentBlock(a) {
+  if (coachView) return `<section class="pa-box"><h2 class="pa-h2">Add a tournament</h2><p class="muted-s">Parents can send a tournament with live scoring (it's added to Tournaments and the public Results page when a coach next opens the Coaches page) or enter scores themselves.</p></section>`;
+  const opt = (v, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(v)}</option>`;
+  return `<section class="pa-box pa-add" aria-labelledby="pa-add-h">
+    <h2 class="pa-h2" id="pa-add-h">Add a tournament</h2>
+    <div class="pa-seg pa-seg-s" role="group" aria-label="How to add">
+      <button type="button" aria-pressed="${addMode === "find"}" data-addmode="find">Find it (live scoring)</button>
+      <button type="button" aria-pressed="${addMode === "manual"}" data-addmode="manual">No live scoring? Enter it</button></div>
+    ${sentNote ? `<p class="pa-sent" role="status">${sentNote}</p>` : ""}
+    ${addMode === "find" ? `
+      <p class="muted-s">Search Between Ends and Eyes on Score. When you pick one, it goes to the coaches' Tournaments list and the public Results page, and every SPIDERx archer's score is pulled in, not just ${esc(a.firstName)}'s.</p>
+      <form id="pa-find" class="pa-findform" novalidate>
+        <label class="field"><span>Tournament name or results link</span><input name="q" required maxlength="200" placeholder="e.g. JOAD Indoor Nationals"></label>
+        <button class="btn btn-red" type="submit" id="pa-find-go">Search</button></form>
+      <ul class="pa-found" id="pa-found">${found.map((t, i) => `<li><div><strong>${esc(t.name)}</strong><span class="muted-s">${esc(t.startDate)}${t.location ? ` · ${esc(t.location)}` : ""} · ${esc(t.label)}</span></div><button type="button" class="btn btn-outline btn-sm" data-sendt="${i}">Add this one</button></li>`).join("")}</ul>`
+    : `
+      <p class="muted-s">For shoots without live scoring. Only your family and the coaches see these.</p>
+      <form id="pa-manual" class="pa-form" novalidate>
+        <label class="field pa-wide"><span>Tournament name</span><input name="name" required maxlength="120"></label>
+        <label class="field"><span>Date</span><input name="date" type="date" required max="${todayYmd()}"></label>
+        <label class="field"><span>Location</span><input name="location" maxlength="120" placeholder="City or range"></label>
+        <label class="field"><span>Indoor or outdoor</span><select name="program">${["indoor", "outdoor"].map((v) => `<option value="${v}"${v === program ? " selected" : ""}>${v === "indoor" ? "Indoor" : "Outdoor"}</option>`).join("")}</select></label>
+        <label class="field"><span>Organization</span><select name="org">${ORGS.map((o) => `<option value="${o.id}">${esc(o.name)}</option>`).join("")}</select></label>
+        <label class="field"><span>Bow type</span><select name="bow">${BOWS.map((b) => opt(b, /recurve/i.test(a.bow || "") ? "Recurve" : /barebow/i.test(a.bow || "") ? "Barebow" : /fixed|hunter/i.test(a.bow || "") ? "Fixed Pins / Bowhunter" : "Compound")).join("")}</select></label>
+        <label class="field"><span>Division</span><input name="division" maxlength="60" placeholder="e.g. U15 Male"></label>
+        <fieldset class="pa-rounds pa-wide"><legend>Score for each round (leave extra boxes empty)</legend>
+          ${[1, 2, 3, 4].map((n) => `<label class="field"><span>Round ${n}</span><input name="r${n}" type="number" inputmode="numeric" min="0" max="1440"${n === 1 ? " required" : ""}></label>`).join("")}</fieldset>
+        <label class="field"><span>Place</span><input name="place" type="number" min="1" max="999" inputmode="numeric"></label>
+        <label class="field"><span>Out of how many archers (optional)</span><input name="of" type="number" min="1" max="9999" inputmode="numeric"></label>
+        <p class="join-error pa-wide" id="pa-manual-err" role="alert" hidden></p>
+        <button class="btn btn-red pa-wide" type="submit">Save tournament</button></form>`}
+  </section>`;
+}
+async function findTournaments(q) {
+  const out = [];
+  const be = q.match(/betweenends\.com\/[^\s]*?(\d{3,})/i) || q.match(/tournament\/(\d+)/i);
+  const eos = q.match(/(?:register|tournaments?|scoreboard|live)\/(\d+)/i);
+  const nq = q.toLowerCase();
+  await Promise.all([
+    (async () => {
+      try {
+        const list = await (await fetch(`${BE_API}/tournaments/`)).json();
+        list.filter((t) => be ? String(t.id) === be[1] : String(t.tournament_name || "").toLowerCase().includes(nq))
+          .forEach((t) => out.push({ source: "be", extId: String(t.id), name: t.tournament_name, startDate: t.start_date || "", location: t.location || "", label: "Between Ends" }));
+      } catch { /* */ }
+    })(),
+    (async () => {
+      if (be) return;
+      try {
+        for (const status of ["live", "completed"]) {
+          const d = await eosGet(`/tournaments/public?status=${status}&search=${encodeURIComponent(eos ? "" : q)}&page=1&limit=20`).catch(() => null);
+          (d && d.items || []).filter((t) => !eos || String(t.id) === eos[1])
+            .forEach((t) => out.push({ source: t.source === "archive" ? "eosa" : "eos", extId: String(t.id), name: t.tournamentName, startDate: String(t.startDate || "").slice(0, 10), location: t.venue || t.clubName || "", label: t.source === "archive" ? "Eyes on Score (archive)" : "Eyes on Score" }));
+        }
+      } catch { /* */ }
+    })()
+  ]);
+  const seen = new Set();
+  return out.filter((t) => { const k = t.source + t.extId; if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((x, y) => (y.startDate || "").localeCompare(x.startDate || "")).slice(0, 15);
+}
+root.addEventListener("submit", async (e) => {
+  const a = kids[cur];
+  if (e.target.id === "pa-find") {
+    e.preventDefault();
+    const q = e.target.elements.q.value.trim();
+    if (q.length < 3) return;
+    $("#pa-find-go").disabled = true; $("#pa-find-go").textContent = "Searching…";
+    found = await findTournaments(q);
+    sentNote = found.length ? "" : "No live-scoring tournament matched. Try fewer words, or enter it yourself.";
+    render();
+  }
+  if (e.target.id === "pa-manual") {
+    e.preventDefault();
+    const f = e.target.elements, err = $("#pa-manual-err");
+    const int = (v) => (v === "" ? null : Math.round(+v));
+    const rounds = [f.r1, f.r2, f.r3, f.r4].map((x) => int(x.value)).filter((n) => n != null && n >= 0);
+    const bad = (m) => { err.textContent = m; err.hidden = false; };
+    if (!f.name.value.trim()) return bad("Please enter the tournament name.");
+    if (!f.date.value) return bad("Please enter the date.");
+    if (!rounds.length || rounds.some((n) => n > 1440)) return bad("Please enter a score for at least one round.");
+    const place = int(f.place.value), of = int(f.of.value);
+    try {
+      await addDoc(collection(db, "archerlog"), {
+        rosterId: a.id, email: String(viewer.email).toLowerCase(), type: "tournament", program: f.program.value, date: f.date.value,
+        location: f.location.value.trim(), name: f.name.value.trim(), org: f.org.value, bow: f.bow.value, division: f.division.value.trim(),
+        rounds, ...(place ? { place } : {}), ...(of ? { of } : {}), createdAt: serverTimestamp()
+      });
+      logs = await loadLogs();
+      sentNote = `Saved ${esc(f.name.value.trim())}.`;
+      program = f.program.value; seasonSel = "";
+      render();
+    } catch { bad("That didn't save. Please try again."); }
+  }
+  if (e.target.id === "pa-practice") {
+    e.preventDefault();
+    const f = e.target.elements, err = $("#pa-practice-err");
+    const score = Math.round(+f.score.value), outOf = Math.round(+f.outOf.value);
+    const bad = (m) => { err.textContent = m; err.hidden = false; };
+    if (!f.date.value) return bad("Please enter the date.");
+    if (f.score.value === "" || !(score >= 0) || score > outOf) return bad(`Please enter a score from 0 to ${outOf}.`);
+    try {
+      await addDoc(collection(db, "archerlog"), {
+        rosterId: a.id, email: String(viewer.email).toLowerCase(), type: "practice", program: f.program.value, date: f.date.value,
+        location: f.location.value.trim(), score, outOf, createdAt: serverTimestamp()
+      });
+      logs = await loadLogs();
+      practiceOut = outOf; program = f.program.value;
+      render();
+      const n = $("#pa-practice-ok"); if (n) n.hidden = false;
+    } catch { bad("That didn't save. Please try again."); }
+  }
+});
+
+/* ---------- practice scores ---------- */
+let practiceOut = 0;
+function practiceBlock(a) {
+  const all = logs.filter((l) => l.type === "practice" && l.rosterId === a.id && l.program === program)
+    .sort((x, y) => String(x.date).localeCompare(String(y.date)));
+  const outs = [...new Set(all.map((l) => l.outOf))].sort((x, y) => all.filter((l) => l.outOf === y).length - all.filter((l) => l.outOf === x).length);
+  if (!outs.includes(practiceOut)) practiceOut = outs[0] || (program === "outdoor" ? 360 : 300);
+  const pts = all.filter((l) => l.outOf === practiceOut);
+  const sc = pts.map((l) => l.score);
+  const avg = (arr) => arr.length ? one(arr.reduce((t, n) => t + n, 0) / arr.length) : null;
+  const last5 = avg(sc.slice(-5)), prev5 = avg(sc.slice(-10, -5));
+  const trend = last5 != null && prev5 != null ? one(last5 - prev5) : null;
+  const stat = (lab, big, small, cls = "") => `<div class="pa-stat"><span class="pa-lab">${lab}</span><span class="pa-big">${big ?? "—"}</span><span class="muted-s ${cls}">${small}</span></div>`;
+  return `<section class="pa-box pa-practice" aria-labelledby="pa-pr-h">
+    <div class="pa-chart-head"><h2 class="pa-h2" id="pa-pr-h">${program === "indoor" ? "Indoor" : "Outdoor"} practice</h2>
+      ${outs.length > 1 ? `<div class="pa-chips" role="group" aria-label="Round">${outs.map((o) => `<button type="button" aria-pressed="${o === practiceOut}" data-pout="${o}">Out of ${o}</button>`).join("")}</div>` : ""}</div>
+    ${pts.length ? `<div class="pa-stats">
+      ${stat("Best", Math.max(...sc), `out of ${practiceOut}`)}
+      ${stat("Average", avg(sc), `${sc.length} practice${sc.length > 1 ? "s" : ""}`)}
+      ${stat("Last 5", last5, trend == null ? "average of the latest 5" : `${trend >= 0 ? "+" : ""}${trend} vs the 5 before`, trend > 0 ? "pa-ok" : "")}
+      ${stat("Latest", sc[sc.length - 1], esc(fmtDate(parseYmd(pts[pts.length - 1].date))))}
+    </div>
+    ${lineChart(pts.map((l) => ({ date: l.date, v: l.score, label: `${fmtDate(parseYmd(l.date))}${l.location ? ` · ${l.location}` : ""}: ${l.score}` })), practiceOut, "#FF2D2D")}
+    <details class="pa-how"><summary>All ${pts.length} practice scores</summary><ul class="pa-plist">${pts.slice().reverse().map((l) => `<li><span>${esc(fmtDate(parseYmd(l.date)))}</span><span class="muted-s">${esc(l.location || "")}</span><strong>${l.score}</strong>${coachView ? "" : `<button type="button" class="link-btn danger" data-dellog="${esc(l.id)}">Delete</button>`}</li>`).join("")}</ul></details>`
+    : `<p class="muted">No ${program} practice scores yet.${coachView ? "" : " Add one below and watch the chart grow."}</p>`}
+    ${coachView ? "" : `<form id="pa-practice" class="pa-form pa-form-row" novalidate>
+      <label class="field"><span>Date</span><input name="date" type="date" required value="${todayYmd()}" max="${todayYmd()}"></label>
+      <label class="field"><span>Indoor or outdoor</span><select name="program">${["indoor", "outdoor"].map((v) => `<option value="${v}"${v === program ? " selected" : ""}>${v === "indoor" ? "Indoor" : "Outdoor"}</option>`).join("")}</select></label>
+      <label class="field"><span>Location</span><input name="location" maxlength="120" placeholder="e.g. Texas Archery"></label>
+      <label class="field"><span>Score</span><input name="score" type="number" min="0" max="1440" inputmode="numeric" required></label>
+      <label class="field"><span>Out of</span><select name="outOf">${[300, 330, 360, 420, 600, 720].map((o) => `<option value="${o}"${o === practiceOut ? " selected" : ""}>${o}</option>`).join("")}</select></label>
+      <button class="btn btn-red" type="submit">Add practice score</button>
+      <p class="join-error pa-wide" id="pa-practice-err" role="alert" hidden></p>
+      <p class="pa-sent pa-wide" id="pa-practice-ok" role="status" hidden>Saved.</p></form>`}
+  </section>`;
+}
+function lineChart(pts, max, color) {
+  if (pts.length < 2) return "";
+  const W = 760, H = 220, L = 50, R = 20, T = 16, B = 36;
+  const vs = pts.map((p) => p.v);
+  let lo = Math.min(...vs), hi = Math.max(...vs);
+  const pad = Math.max(3, (hi - lo) * 0.15);
+  lo = Math.max(0, Math.floor((lo - pad) / 5) * 5); hi = Math.min(max, Math.ceil((hi + pad) / 5) * 5);
+  if (hi <= lo) hi = lo + 10;
+  const x = (i) => L + i * (W - L - R) / (pts.length - 1);
+  const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const grid = [lo, Math.round((lo + hi) / 2), hi].map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#262626"/><text x="${L - 10}" y="${(y(v) + 4).toFixed(1)}" fill="#A3A3A3" font-size="12" text-anchor="end">${v}</text>`).join("");
+  const step = Math.ceil(pts.length / 8);
+  const labels = pts.map((p, i) => (i % step === 0 || i === pts.length - 1) ? `<text x="${x(i).toFixed(1)}" y="${H - 12}" fill="#A3A3A3" font-size="12" text-anchor="middle">${esc(fmtDate(parseYmd(p.date), false))}</text>` : "").join("");
+  return `<svg class="pa-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Practice scores from ${vs[0]} to ${vs[vs.length - 1]}">${grid}<polyline points="${pts.map((p, i) => `${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ")}" fill="none" stroke="${color}" stroke-width="3"/>${pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="5" fill="${color}"><title>${esc(p.label)}</title></circle>`).join("")}${labels}</svg>`;
+}
+
+root.addEventListener("click", async (e) => {
+  const am = e.target.closest("[data-addmode]"), st = e.target.closest("[data-sendt]"), dl = e.target.closest("[data-dellog]"), po = e.target.closest("[data-pout]");
+  if (am) { addMode = am.dataset.addmode; sentNote = ""; render(); return; }
+  if (po) { practiceOut = +po.dataset.pout; render(); return; }
+  if (dl) {
+    if (!confirm("Delete this score?")) return;
+    try { await deleteDoc(doc(db, "archerlog", dl.dataset.dellog)); logs = logs.filter((l) => l.id !== dl.dataset.dellog); render(); } catch { alert("That didn't delete. Please try again."); }
+    return;
+  }
+  if (st) {
+    const t = found[+st.dataset.sendt], a = kids[cur];
+    st.disabled = true;
+    try {
+      await addDoc(collection(db, "tourreqs"), {
+        source: t.source, extId: t.extId, name: String(t.name || "").slice(0, 200), startDate: t.startDate || "", location: String(t.location || "").slice(0, 200),
+        rosterId: a.id, email: String(viewer.email).toLowerCase(), status: "pending", createdAt: serverTimestamp()
+      });
+      sentNote = `Thanks! <strong>${esc(t.name)}</strong> was sent to the coaches. It's added to the Results page, with every SPIDERx archer's score, the next time a coach opens the Coaches page.`;
+      found = [];
+    } catch { sentNote = "That didn't send. Please try again."; }
+    render();
+  }
+});
 root.addEventListener("click", (e) => {
   const k = e.target.closest("[data-kid]"), p = e.target.closest("[data-prog]"), r = e.target.closest("[data-season]"), g = e.target.closest("[data-go]");
   if (k) { cur = +k.dataset.kid; program = ""; seasonSel = ""; render(); }
