@@ -229,6 +229,8 @@ function roundMax(org, program) {
 function roundsIn(row, org, program) {
   if (Array.isArray(row.rs) && row.rs.length) return row.rs.length;
   if (row.nr > 1) return row.nr;
+  // 3D shoots (ASA / HLSR 3D) list one total per round; never guess extra rounds from a high total.
+  if (org === "asa" || org === "hlsr3d") return 1;
   if (row.arrows > 1) return Math.max(1, Math.round(row.arrows / (program === "outdoor" ? 36 : org === "ringer" || org === "nfaa" ? 60 : 30)));
   return Math.max(1, Math.ceil(row.total / roundMax(org, program)));
 }
