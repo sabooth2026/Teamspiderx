@@ -10,7 +10,7 @@ import {
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
 import { pcardHTML } from "./pcard.js?v=6";
-import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor } from "./pins-core.js?v=2";
+import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor, INDOOR_DISTANCES, indoorDistLabel, isTenYards, TEN_YARD_MAX } from "./pins-core.js?v=4";
 import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason, parseAsaLink, asaMenus, parseIanseoLink, computeIanseo } from "./results-core.js?v=9";
 
 const app = initializeApp(firebaseConfig);
@@ -2501,7 +2501,8 @@ $("#pin-filter").addEventListener("click", (e) => {
   if (c) { pinView = c.dataset.pv; renderPins(); }
 });
 const claimTime = (c) => (c.createdAt && c.createdAt.toDate ? c.createdAt.toDate() : new Date(0));
-const roundText = (c) => [c.program === "indoor" ? "Indoor" : "Outdoor", c.bow, c.program === "indoor" ? c.round : c.distance].filter(Boolean).join(" · ");
+const roundText = (c) => [c.program === "indoor" ? "Indoor" : "Outdoor", c.bow, c.program === "indoor" ? c.round : c.distance, c.program === "indoor" ? (indoorDistLabel(c.distance) || "distance not given") : ""].filter(Boolean).join(" · ");
+const idistOpts = (cur) => INDOOR_DISTANCES.map(([v, l]) => `<option value="${v}"${v === (cur || "20 yd") ? " selected" : ""}>${l}</option>`).join("");
 function claimSel(c) {
   const [key, col] = String(c.col || "").split(":");
   return pinChart[key] ? { key, col: +col } : null;
@@ -2550,6 +2551,7 @@ function claimCard(c) {
   const when = claimTime(c);
   const yearAgo = new Date(); yearAgo.setFullYear(yearAgo.getFullYear() - 1);
   const old = c.date && new Date(c.date + "T12:00") < yearAgo ? `<div class="pin-warn">Shot more than a year ago (${esc(c.date)}). OK while everyone catches up.</div>` : "";
+  const noDist = c.program === "indoor" && !c.distance && c.status === "pending" ? `<div class="pin-warn">⚠ Distance not given. Purple–Red can be shot at 10 yards; White and up need 20 yards. Tap <strong>Edit</strong> to set it.</div>` : "";
   const already = a && cur >= c.toPin && c.status === "pending" ? `<div class="muted-s">Already recorded: ${esc(a.firstName)} has the ${pinName(cur)} ${c.program} pin.</div>` : "";
   const elite = c.status === "pending" && c.toPin >= 7 && cur < 7 && a && Math.max(cur, lvl(a[c.program === "indoor" ? "pinOutdoor" : "pinIndoor"])) < 7
     ? `<div class="pin-elite">★ Black pin: approving makes ${esc(a.firstName)} SPIDERx Elite. The Elite badge switches on and the Black jersey unlocks. Remember the website photo.</div>` : "";
@@ -2566,7 +2568,7 @@ function claimCard(c) {
   return `<div class="pin-claim">
     <div><div class="pin-claim-name">${esc(c.first)} ${esc(c.last)}</div><div class="muted-s">${when.getTime() ? ago(when) : ""}${c.contact ? " · " + esc(c.contact) : ""}</div></div>
     <div class="pin-claim-pins">${pinDot(c.toPin, 40)}<div><div class="pin-claim-pin">${PINS[c.toPin].name} · ${c.program}</div>${fast.length ? `<div class="pin-fast">+ Fast-tracked: ${fast.map((i) => PINS[i].name).join(", ")}</div>` : ""}</div></div>
-    ${pinEditing === c.id ? claimEditForm(c) : `<div><div class="pin-claim-score">${esc(c.score)}${c.x ? ` · ${esc(c.x)}X` : ""} <span class="muted-s">${esc(roundText(c))}</span></div><div class="muted-s">${esc(c.place || "")}${c.date ? " · " + esc(c.date) : ""}</div>${c.editedBy ? `<div class="muted-s">✎ Fixed by ${esc(c.editedBy.split("@")[0])}${c.original ? ` (parent sent: ${esc(c.original)})` : ""}</div>` : ""}<div>${check}</div>${cardLine(c)}${old}${already}${elite}</div>`}
+    ${pinEditing === c.id ? claimEditForm(c) : `<div><div class="pin-claim-score">${esc(c.score)}${c.x ? ` · ${esc(c.x)}X` : ""} <span class="muted-s">${esc(roundText(c))}</span></div><div class="muted-s">${esc(c.place || "")}${c.date ? " · " + esc(c.date) : ""}</div>${c.editedBy ? `<div class="muted-s">✎ Fixed by ${esc(c.editedBy.split("@")[0])}${c.original ? ` (parent sent: ${esc(c.original)})` : ""}</div>` : ""}<div>${check}</div>${noDist}${cardLine(c)}${old}${already}${elite}</div>`}
     <div class="pin-claim-actions">${pinEditing === c.id ? "" : actions}</div></div>`;
 }
 
@@ -2587,6 +2589,7 @@ function claimEditForm(c) {
       <label class="field"><span>Program</span><select name="program">${opt("indoor", program, "Indoor")}${opt("outdoor", program, "Outdoor")}</select></label>
       <label class="field"><span>Bow</span><select name="bow">${PIN_BOWS.map((b) => opt(b, c.bow)).join("")}</select></label>
       <label class="field" data-indoor ${program === "indoor" ? "" : "hidden"}><span>Target face</span><select name="round">${opt("FITA 40cm", c.round || "FITA 40cm", "FITA 40cm")}${opt("NFAA", c.round, "NFAA (5-spot)")}</select></label>
+      <label class="field" data-indoor2 ${program === "indoor" ? "" : "hidden"}><span>Distance</span><select name="idist">${idistOpts(c.program === "indoor" ? c.distance : "")}</select></label>
       <label class="field" data-outdoor ${program === "outdoor" ? "" : "hidden"}><span>Distance</span><select name="distance">${dists.map((d) => opt(d, c.distance)).join("")}</select></label>
     </div>
     <div class="pin-edit-row">
@@ -2604,6 +2607,7 @@ function editPreview(form) {
   const c = pinClaims.find((x) => x.id === form.dataset.pinForm);
   const f = form.elements, program = f.program.value;
   form.querySelector("[data-indoor]").hidden = program !== "indoor";
+  form.querySelector("[data-indoor2]").hidden = program !== "indoor";
   form.querySelector("[data-outdoor]").hidden = program !== "outdoor";
   const sel = editSel(f);
   if (program === "outdoor" && sel) {
@@ -2612,14 +2616,15 @@ function editPreview(form) {
   }
   const a = claimArcher(c);
   const cur = a ? lvl(a[program === "indoor" ? "pinIndoor" : "pinOutdoor"]) : -1;
-  const best = highestPin(pinChart, sel, +f.score.value, +f.x.value || 0, program === "outdoor" ? f.distance.value : "");
+  const best = highestPin(pinChart, sel, +f.score.value, +f.x.value || 0, program === "outdoor" ? f.distance.value : f.idist.value);
   const out = form.querySelector(".pin-edit-result");
   if (!sel) { out.innerHTML = `<span class="pin-warn">No pin chart for that bow and target.</span>`; return { sel, best: -1, cur }; }
   if (best < 0) { out.innerHTML = `<span class="pin-warn">That score doesn't reach the Purple pin on this chart.</span>`; return { sel, best, cur }; }
   const fast = []; for (let i = cur + 1; i < best; i++) fast.push(PINS[i].name);
-  out.innerHTML = best > cur
+  const capped = isTenYards(sel, program === "outdoor" ? "" : f.idist.value) && best === TEN_YARD_MAX ? ` <span class="muted-s">(Red is the highest pin at 10 yards)</span>` : "";
+  out.innerHTML = (best > cur
     ? `<span class="pin-ok">✓ Earns the <strong>${PINS[best].name}</strong> ${program} pin</span>${fast.length ? ` <span class="pin-fast">+ fast-tracked: ${fast.join(", ")}</span>` : ""}`
-    : `<span class="pin-warn">Earns ${PINS[best].name}, but ${a ? esc(a.firstName) : "the archer"} already has the ${PINS[cur].name} ${program} pin.</span>`;
+    : `<span class="pin-warn">Earns ${PINS[best].name}, but ${a ? esc(a.firstName) : "the archer"} already has the ${PINS[cur].name} ${program} pin.</span>`) + capped;
   return { sel, best, cur };
 }
 $("#pin-body").addEventListener("input", (e) => { const form = e.target.closest("[data-pin-form]"); if (form) editPreview(form); });
@@ -2634,7 +2639,7 @@ $("#pin-body").addEventListener("submit", async (e) => {
   if (!sel || best < 0) return flash("Fix the score or target first: it doesn't earn a pin on that chart.", "err");
   const fix = {
     program, bow: f.bow.value, col: `${sel.key}:${sel.col}`, score: +f.score.value, x: +f.x.value || 0,
-    round: program === "indoor" ? f.round.value : "", distance: program === "outdoor" ? f.distance.value : "",
+    round: program === "indoor" ? f.round.value : "", distance: program === "outdoor" ? f.distance.value : f.idist.value,
     date: f.date.value || c.date, place: f.place.value.trim() || c.place,
     fromPin: cur, toPin: best, editedBy: auth.currentUser.email, editedAt: serverTimestamp()
   };
@@ -2813,6 +2818,7 @@ let scoreArcher = null;
 function scorePreview() {
   const form = $("#score-form"), f = form.elements, a = scoreArcher, program = f.program.value;
   form.querySelector("[data-indoor]").hidden = program !== "indoor";
+  form.querySelector("[data-indoor2]").hidden = program !== "indoor";
   form.querySelector("[data-outdoor]").hidden = program !== "outdoor";
   const sel = columnFor(pinChart, program, f.bow.value, f.round.value);
   if (program === "outdoor" && sel) {
@@ -2822,7 +2828,7 @@ function scorePreview() {
   const cur = lvl(a[program === "indoor" ? "pinIndoor" : "pinOutdoor"]);
   const out = $("#score-result");
   if (f.score.value === "") { out.innerHTML = `<span class="muted-s">${esc(a.firstName)}'s ${program} pin now: ${cur >= 0 ? PINS[cur].name : "none yet"}.</span>`; return { sel, best: -1, cur }; }
-  const best = sel ? highestPin(pinChart, sel, +f.score.value, +f.x.value || 0, program === "outdoor" ? f.distance.value : "") : -1;
+  const best = sel ? highestPin(pinChart, sel, +f.score.value, +f.x.value || 0, program === "outdoor" ? f.distance.value : f.idist.value) : -1;
   if (!sel) out.innerHTML = `<span class="pin-warn">No pin chart for that bow and target.</span>`;
   else if (best < 0) out.innerHTML = `<span class="pin-warn">That score doesn't reach the Purple pin on this chart.</span>`;
   else {
@@ -2857,7 +2863,7 @@ $("#score-form").addEventListener("submit", async (e) => {
   if (best <= cur) return flash(`${a.firstName} already has the ${PINS[cur].name} ${program} pin, so nothing changed.`, "err");
   const btn = $("#score-ok"); btn.disabled = true;
   try {
-    const detail = { score: +f.score.value, x: +f.x.value || 0, bow: f.bow.value, round: program === "indoor" ? f.round.value : "", distance: program === "outdoor" ? f.distance.value : "",
+    const detail = { score: +f.score.value, x: +f.x.value || 0, bow: f.bow.value, round: program === "indoor" ? f.round.value : "", distance: program === "outdoor" ? f.distance.value : f.idist.value,
       date: f.date.value || ymd(new Date()), place: f.place.value.trim(), coachEntered: true };
     const batch = writeBatch(db);
     const apply = await savePins(a, program, best, pinEntries(program, cur, best, { how: "score", detail }), batch);

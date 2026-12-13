@@ -5,7 +5,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, collection, addDoc, doc, getDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
-import { PINS, CHART_KEYS, mergeChart, fmtReq, columnFor, distancesFor, highestPin, needText, jerseyFor } from "./pins-core.js?v=3";
+import { PINS, CHART_KEYS, mergeChart, fmtReq, columnFor, distancesFor, highestPin, needText, jerseyFor, isTenYards, indoorDistLabel, TEN_YARD_MAX } from "./pins-core.js?v=4";
 
 const db = getFirestore(initializeApp(firebaseConfig));
 const $ = (s, r = document) => r.querySelector(s);
@@ -26,8 +26,8 @@ const JERSEY_ROWS = {
   outdoor: [[0, 7, "Maroon · Navy · Pink", "jb-blue"], [7, 2, "Black", "jb-black"], [9, 2, "Gold", "jb-gold"]]
 };
 const NOTES = {
-  indoorCompound: "* Purple through Red pins: 11U shoots at 10 yards, everyone else at 20 yards. Use either a 40cm FITA target (30 arrows) or an NFAA target (60 arrows), and read the column for the round you shot.",
-  indoorRecurve: "* Purple through Red pins: 11U shoots at 10 yards, everyone else at 20 yards. Use either a 40cm FITA target (30 arrows) or an NFAA target (60 arrows), and read the column for the round you shot.",
+  indoorCompound: "* Purple through Red pins: 11U shoots at 10 yards, everyone else at 20 yards. White and up must be shot at 20 yards (or 18m). Use either a 40cm FITA target (30 arrows) or an NFAA target (60 arrows), and read the column for the round you shot.",
+  indoorRecurve: "* Purple through Red pins: 11U shoots at 10 yards, everyone else at 20 yards. White and up must be shot at 20 yards (or 18m). Use either a 40cm FITA target (30 arrows) or an NFAA target (60 arrows), and read the column for the round you shot.",
   outdoor: "Shoot any one of the distances listed for a pin and reach that score. Bowhunters use the Compound scores."
 };
 let tab = "indoorCompound";
@@ -118,12 +118,13 @@ function current() {
   const program = f.program.value;
   const bow = f.bow.value;
   const sel = columnFor(chart, program, bow, f.round.value);
-  return { f, program, bow, round: program === "indoor" ? f.round.value : "", distance: program === "outdoor" ? f.distance.value : "", sel,
+  return { f, program, bow, round: program === "indoor" ? f.round.value : "", distance: program === "outdoor" ? f.distance.value : f.idist.value, sel,
     score: parseInt(f.score.value, 10), x: parseInt(f.x.value, 10) || 0 };
 }
 function syncForm() {
   const c = current();
   $("#pr-round-f").hidden = c.program !== "indoor";
+  $("#pr-idist-f").hidden = c.program !== "indoor";
   $("#pr-x-f").hidden = c.program !== "indoor";
   $("#pr-dist-f").hidden = c.program !== "outdoor";
   if (c.program === "outdoor" && c.sel) {
@@ -141,9 +142,19 @@ function preview() {
   if (!found) return;
   const c = current();
   if (!c.sel || !Number.isFinite(c.score)) { box.innerHTML = ""; return; }
+  if (c.program === "indoor" && !c.distance) {
+    box.className = "pr-preview pr-short";
+    box.innerHTML = `<strong>What distance was it shot from?</strong> Pick 10 yards or 20 yards above. At 10 yards, Red is the highest pin you can earn.`;
+    return;
+  }
   const have = found.levels[c.program === "indoor" ? 0 : 1];
   const best = highestPin(chart, c.sel, c.score, c.x, c.distance);
-  const label = c.program === "indoor" ? `${c.bow} · ${c.round}` : `${c.bow} · ${c.distance}`;
+  const label = c.program === "indoor" ? `${c.bow} · ${c.round} · ${indoorDistLabel(c.distance)}` : `${c.bow} · ${c.distance}`;
+  if (best <= have && isTenYards(c.sel, c.distance) && have >= TEN_YARD_MAX) {
+    box.className = "pr-preview pr-short";
+    box.innerHTML = `<strong>Red is the highest pin at 10 yards.</strong> ${esc(found.first)} already has ${esc(PINS[have].name)}, so the next pin, ${have < 10 ? `<strong>${PINS[have + 1].name}</strong>, ` : ""}needs a score shot at 20 yards (or 18m).`;
+    return;
+  }
   if (best <= have) {
     const next = have + 1;
     box.className = "pr-preview pr-short";
@@ -163,7 +174,7 @@ function preview() {
   const count = best - have;
   box.className = "pr-preview pr-good";
   box.innerHTML = `<div class="pr-big">${c.score}${c.x ? ` · ${c.x}X` : ""} earns ${count} new ${c.program} pin${count === 1 ? "" : "s"}</div>
-    <p class="muted-s">${esc(label)}.${count > 1 ? " Pins skipped on the way up are marked Fast-tracked, so no separate score is needed." : ""}</p>
+    <p class="muted-s">${esc(label)}.${isTenYards(c.sel, c.distance) && best === TEN_YARD_MAX ? " Red is the highest pin at 10 yards; White and up are shot at 20 yards." : ""}${count > 1 ? " Pins skipped on the way up are marked Fast-tracked, so no separate score is needed." : ""}</p>
     <ul class="pr-pins">${items.join("")}</ul>
     ${best >= 7 && have < 7 ? `<p class="pr-elite">★ The Black pin makes ${esc(found.first)} part of the SPIDERx Elite team!</p>` : ""}`;
   claim = { program: c.program, bow: c.bow, round: c.round, distance: c.distance, col: c.sel.key + ":" + c.sel.col, score: c.score, x: c.x, fromPin: have, toPin: best };

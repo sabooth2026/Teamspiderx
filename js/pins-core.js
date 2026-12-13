@@ -96,6 +96,11 @@ export function columnFor(chart, program, bow, round) {
   }
   return null;
 }
+// Indoor distance. Purple through Red (the first 5 pins) can be earned at 10 yards; White and up need 20 yards (or 18m).
+export const INDOOR_DISTANCES = [["20 yd", "20 yards (or 18m)"], ["10 yd", "10 yards"]];
+export const TEN_YARD_MAX = 4; // Red
+export const isTenYards = (sel, distance) => !!sel && sel.key !== "outdoor" && /^10\s*y/i.test(String(distance || ""));
+export const indoorDistLabel = (d) => (INDOOR_DISTANCES.find(([v]) => v === d) || [null, ""])[1];
 // Distances listed anywhere in an outdoor column.
 export function distancesFor(chart, col) {
   const s = new Set();
@@ -113,7 +118,7 @@ export function highestPin(chart, sel, score, x, distance) {
       if (hit && score >= +hit[1]) best = i;
     } else if (meets(score, x, parseReq(cell))) best = i;
   });
-  return best;
+  return isTenYards(sel, distance) ? Math.min(best, TEN_YARD_MAX) : best;
 }
 // What's needed for a given pin in this column, as text.
 export function needText(chart, sel, i, distance) {
@@ -123,7 +128,7 @@ export function needText(chart, sel, i, distance) {
     const hit = (cell || []).find(([d]) => d === distance);
     return hit ? `${hit[1]} at ${distance}` : (cell || []).map(([d, s]) => `${s} at ${d}`).join(" or ");
   }
-  return fmtReq(cell);
+  return isTenYards(sel, distance) && i > TEN_YARD_MAX ? `${fmtReq(cell)} at 20 yards` : fmtReq(cell);
 }
 // Merge a stored chart over the defaults (keeps the shape if a coach saved an older version).
 export function mergeChart(stored) {
