@@ -107,7 +107,7 @@ async function finishLink() {
 let logs = [], kids = [], results = [], chart = mergeChart(null), cutMap = {}, viewer = null, coachView = false;
 let cur = 0, program = "", seasonSel = "";
 // Opened organization box, the "All events" list and the year-over-year picks.
-let orgOpen = "", orgAll = false, allOpen = false, allShown = 15, yoyPick = null, yoyMode = "score";
+let orgOpen = "", orgAll = true, allOpen = false, allShown = 15, yoyPick = null, yoyMode = "score";
 const allF = { org: "", prog: "", season: "", sort: "new" };
 
 async function isCoach(user) {
