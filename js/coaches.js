@@ -514,32 +514,21 @@ async function loadRoster(republish) {
 }
 // Tournaments parents sent from My Archers (live-scoring ones). Added to Tournaments and published to the
 // Results page (every SPIDERx archer's score) as soon as a coach opens this page.
-async function processTourReqs() {
-  const snap = await getDocs(query(collection(db, "tourreqs"), where("status", "==", "pending")));
-  if (snap.empty) return;
-  const tsnap = await getDocs(collection(db, "tournaments"));
-  const have = new Set(tsnap.docs.map((d) => d.id));
-  const added = [];
-  for (const d of snap.docs) {
-    const r = d.data(), id = `${r.source}-${r.extId}`;
-    if (!["be", "eos", "eosa"].includes(r.source) || !/^\d+$/.test(String(r.extId))) { await setDoc(d.ref, { status: "rejected" }, { merge: true }); continue; }
-    if (have.has(id)) { await setDoc(d.ref, { status: "exists", doneAt: serverTimestamp() }, { merge: true }); continue; }
-    try {
-      const { meta, sections } = await computeResults(r.source, r.extId, (f, l) => !!matchRoster(f, l));
-      const t = { id, source: r.source, extId: String(r.extId), name: (meta && meta.name) || r.name, location: (meta && meta.location) || r.location || "",
-        startDate: (meta && meta.startDate) || r.startDate || "", endDate: (meta && meta.endDate) || "" };
-      await setDoc(doc(db, "tournaments", id), { source: t.source, extId: t.extId, name: t.name, location: t.location, startDate: t.startDate, endDate: t.endDate,
-        addedBy: "parent: " + (r.email || ""), addedAt: serverTimestamp() });
-      await publishResults(t, sections);
-      await setDoc(d.ref, { status: "added", doneAt: serverTimestamp() }, { merge: true });
-      have.add(id); added.push(t.name);
-    } catch { /* leave it pending; try again next time */ }
-  }
+async function processTourReqs() { await loadFamilyTournaments(); }
+// Approve one live-scoring tournament a family sent: add it to Tournaments and publish every SPIDERx archer's score.
+async function approveTourReq(r) {
+  const id = `${r.source}-${r.extId}`;
+  const tsnap = await getDoc(doc(db, "tournaments", id));
+  if (tsnap.exists()) { await setDoc(doc(db, "tourreqs", r.id), { status: "exists", doneAt: serverTimestamp() }, { merge: true }); return `${r.name} was already in Tournaments.`; }
+  const { meta, sections } = await computeResults(r.source, r.extId, (f, l) => !!matchRoster(f, l));
+  const t = { id, source: r.source, extId: String(r.extId), name: (meta && meta.name) || r.name, location: (meta && meta.location) || r.location || "",
+    startDate: (meta && meta.startDate) || r.startDate || "", endDate: (meta && meta.endDate) || "" };
+  await setDoc(doc(db, "tournaments", id), { source: t.source, extId: t.extId, name: t.name, location: t.location, startDate: t.startDate, endDate: t.endDate,
+    addedBy: "parent: " + (r.email || "") + " · approved by " + auth.currentUser.email, addedAt: serverTimestamp() });
+  await publishResults(t, sections);
   $("#pub-tools").hidden = true;
-  if (added.length) {
-    flash(`Added ${added.length} tournament${added.length > 1 ? "s" : ""} parents sent: ${added.join(", ")}. Results are on the public Results page.`);
-    if (tournaments.length) loadTournaments();
-  }
+  await setDoc(doc(db, "tourreqs", r.id), { status: "added", doneAt: serverTimestamp(), doneBy: auth.currentUser.email }, { merge: true });
+  return `Approved: ${t.name} is in Tournaments and on the Results page.`;
 }
 
 // Sign-ups marked Paid/Verified before the Membership column existed never wrote the membership onto the
@@ -1440,29 +1429,48 @@ let tournaments = [];
 /* Tournaments families entered themselves on My Archers (archerlog, type "tournament").
    Approve = publish that archer's score on the public Results page (results/fam-<entry id>).
    Keep private = take it off this list (the family still sees it). Reviewed ids live in site/famreviewed. */
-let famEntries = [], famReviewed = [];
+let famEntries = [], famReviewed = [], famReqs = [];
 async function loadFamilyTournaments() {
-  const [snap, rev, pub] = await Promise.all([
+  const [rq, snap, rev, pub] = await Promise.all([
+    getDocs(query(collection(db, "tourreqs"), where("status", "==", "pending"))).catch(() => null),
     getDocs(query(collection(db, "archerlog"), where("type", "==", "tournament"))),
     getDoc(doc(db, "site", "famreviewed")).catch(() => null),
     getDocs(collection(db, "results")).catch(() => null)
   ]);
   famReviewed = (rev && rev.exists() && rev.data().ids) || [];
+  famReqs = rq ? rq.docs.map((d) => ({ id: d.id, ...d.data() })) : [];
   const published = new Set(pub ? pub.docs.map((d) => d.id) : []);
   famEntries = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
     .filter((l) => !published.has("fam-" + l.id) && !famReviewed.includes(l.id))
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  $("#famt-box").hidden = !famEntries.length;
-  $("#famt-badge").textContent = famEntries.length;
-  $("#famt-badge").hidden = !famEntries.length;
+  const n = famEntries.length + famReqs.length;
+  $("#famt-box").hidden = !n;
+  $("#famt-badge").textContent = n;
+  $("#famt-badge").hidden = !n;
+  const SRC = { be: "Between Ends", eos: "Eyes on Score", eosa: "Eyes on Score (archive)" };
   const who = (l) => { const a = roster.find((r) => r.id === l.rosterId); return a ? `${a.firstName} ${a.lastName}` : "An archer"; };
   const total = (l) => (l.rounds || []).reduce((t, n) => t + (+n || 0), 0);
-  $("#famt-list").innerHTML = famEntries.map((l) => `<li>
+  $("#famt-list").innerHTML = famReqs.map((r) => `<li>
+    <div><strong>${esc(r.name)}</strong> <span class="tag">Live scoring</span> <span class="muted-s">${esc(r.startDate || "")}${r.location ? " · " + esc(r.location) : ""} · ${esc(SRC[r.source] || r.source)}</span>
+      <div class="muted-s">Sent by ${esc(r.email || "a parent")}${(() => { const a = roster.find((x) => x.id === r.rosterId); return a ? ` (${esc(a.firstName)} ${esc(a.lastName)})` : ""; })()}. Approve pulls every SPIDERx archer's score and puts it on the Results page.</div></div>
+    <div class="row-actions"><button class="btn btn-red btn-sm" data-treq-ok="${esc(r.id)}">Approve</button><button class="link-btn danger" data-treq-no="${esc(r.id)}">Decline</button></div></li>`).join("") + famEntries.map((l) => `<li>
     <div><strong>${esc(who(l))}</strong> · ${esc(l.name)} <span class="muted-s">${esc(fmtDate(parseYmd(l.date) || new Date()))}${l.location ? " · " + esc(l.location) : ""}</span>
       <div class="muted-s">${esc([l.program === "outdoor" ? "Outdoor" : "Indoor", l.bow, l.division].filter(Boolean).join(" · "))} · Score <strong>${total(l)}</strong>${(l.rounds || []).length > 1 ? ` (${l.rounds.join(" + ")})` : ""}${l.xs != null ? ` · ${l.xs} X's` : ""}${l.place ? ` · ${ordinal(l.place)}${l.of ? ` of ${l.of}` : ""} place` : ""}</div></div>
     <div class="row-actions"><button class="btn btn-red btn-sm" data-famt-ok="${esc(l.id)}">Approve</button><button class="link-btn" data-famt-no="${esc(l.id)}">Keep private</button></div></li>`).join("");
 }
 $("#famt-list").addEventListener("click", async (ev) => {
+  const tok = ev.target.closest("[data-treq-ok]"), tno = ev.target.closest("[data-treq-no]");
+  if (tok || tno) {
+    const r = famReqs.find((x) => x.id === (tok ? tok.dataset.treqOk : tno.dataset.treqNo));
+    if (!r) return;
+    const btn = tok || tno; btn.disabled = true;
+    try {
+      if (tno) { await setDoc(doc(db, "tourreqs", r.id), { status: "declined", doneAt: serverTimestamp(), doneBy: auth.currentUser.email }, { merge: true }); flash(`Declined ${r.name}.`); }
+      else { flash("Pulling results…"); flash(await approveTourReq(r)); if (tournaments.length || $("#tourn-list").children.length) loadTournaments(); }
+    } catch (err) { flash("Couldn't approve: " + err.message, "err"); btn.disabled = false; }
+    loadFamilyTournaments().catch(() => {});
+    return;
+  }
   const ok = ev.target.closest("[data-famt-ok]"), no = ev.target.closest("[data-famt-no]");
   const l = famEntries.find((x) => x.id === (ok || no || {}).dataset?.[ok ? "famtOk" : "famtNo"]);
   if (!l) return;

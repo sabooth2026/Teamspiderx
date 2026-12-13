@@ -483,7 +483,7 @@ const BOWS = ["Compound", "Recurve", "Barebow", "Fixed Pins / Bowhunter", "Tradi
 const todayYmd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 let addMode = "find", found = [], sentNote = "", editingId = null;
 function addTournamentBlock(a) {
-  if (coachView) return `<section class="pa-box"><h2 class="pa-h2">Add a tournament</h2><p class="muted-s">Parents can send a tournament with live scoring (it's added to Tournaments and the public Results page when a coach next opens the Coaches page) or enter scores themselves.</p></section>`;
+  if (coachView) return `<section class="pa-box"><h2 class="pa-h2">Add a tournament</h2><p class="muted-s">Parents can send a tournament with live scoring or enter scores themselves. Both wait in Coaches → Tournaments for approval.</p></section>`;
   const opt = (v, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(v)}</option>`;
   return `<section class="pa-box pa-add" aria-labelledby="pa-add-h">
     <h2 class="pa-h2" id="pa-add-h">${editingId ? "Edit tournament" : "Add a tournament"}</h2>
@@ -505,7 +505,7 @@ function addTournamentBlock(a) {
         <p class="join-error pa-wide" id="pa-upcoming-err" role="alert" hidden></p>
         <button class="btn btn-red pa-wide" type="submit">Send to the coaches</button></form>`
     : addMode === "find" ? `
-      <p class="muted-s">Search Between Ends and Eyes on Score. When you pick one, it goes to the coaches' Tournaments list and the public Results page, and every SPIDERx archer's score is pulled in, not just ${esc(a.firstName)}'s.</p>
+      <p class="muted-s">Search Between Ends and Eyes on Score. When you pick one, it goes to the coaches to approve. Then it's added to the Results page with every SPIDERx archer's score, not just ${esc(a.firstName)}'s.</p>
       <form id="pa-find" class="pa-findform" novalidate>
         <label class="field"><span>Tournament name or results link</span><input name="q" required maxlength="200" placeholder="e.g. JOAD Indoor Nationals"></label>
         <button class="btn btn-red" type="submit" id="pa-find-go">Search</button></form>
@@ -734,7 +734,7 @@ root.addEventListener("click", async (e) => {
         source: t.source, extId: t.extId, name: String(t.name || "").slice(0, 200), startDate: t.startDate || "", location: String(t.location || "").slice(0, 200),
         rosterId: a.id, email: String(viewer.email).toLowerCase(), status: "pending", createdAt: serverTimestamp()
       });
-      sentNote = `Thanks! <strong>${esc(t.name)}</strong> was sent to the coaches. It's added to the Results page, with every SPIDERx archer's score, the next time a coach opens the Coaches page.`;
+      sentNote = `Thanks! <strong>${esc(t.name)}</strong> was sent to the coaches. Once a coach approves it, it's added to the Results page with every SPIDERx archer's score.`;
       found = [];
     } catch { sentNote = "That didn't send. Please try again."; }
     render();
