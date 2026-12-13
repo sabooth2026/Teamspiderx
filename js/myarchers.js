@@ -104,7 +104,7 @@ async function finishLink() {
 
 /* ---------- load the family ---------- */
 let kids = [], results = [], chart = mergeChart(null), cutMap = {}, viewer = null, coachView = false;
-let cur = 0, program = "", roundSel = "";
+let cur = 0, program = "", seasonSel = "";
 
 async function isCoach(user) {
   if (user.uid === HEAD_ADMIN_UID) return true;
@@ -158,7 +158,7 @@ onAuthStateChanged(auth, async (user) => {
   results = res;
   try { chart = mergeChart(pc.json ? JSON.parse(pc.json) : null); } catch { chart = mergeChart(null); }
   try { cutMap = cm.data ? JSON.parse(cm.data) : {}; } catch { cutMap = {}; }
-  cur = 0; program = ""; roundSel = "";
+  cur = 0; program = ""; seasonSel = "";
   render();
 });
 document.addEventListener("click", (e) => {
@@ -176,15 +176,42 @@ function programOf(p, row) {
   const d = parseYmd(p.startDate);
   return d && d.getMonth() >= 3 && d.getMonth() <= 9 ? "outdoor" : "indoor";
 }
-// Which scores belong on the same chart line: the same round. Between Ends gives the arrow count
-// (60 arrows = a 600 round); TFAA league shoots are 300 rounds; anything else is grouped by the tournament's
-// name without the year and numbers ("Texas Ringer"), so different rounds never get mixed.
-function roundOf(p, row) {
-  if (row.arrows > 1) return String(row.arrows * 10);
-  if (p.source === "tfaa") return "300";
-  return String(p.name || "Other").replace(/\b(19|20)\d\d\b/g, "").replace(/[-#]?\s*\d+\s*$/, "").replace(/\s+/g, " ").trim() || "Other";
+// Which organization a tournament belongs to. Each has its own season best and average.
+const ORGS = [
+  { id: "usa", name: "USA Archery", color: "#60A5FA" },
+  { id: "nfaa", name: "NFAA", color: "#F5B942" },
+  { id: "vegas", name: "Vegas", color: "#F472B6" },
+  { id: "lancaster", name: "Lancaster", color: "#4ADE80" },
+  { id: "ringer", name: "Texas Ringer", color: "#FF5A5A" },
+  { id: "tfaa", name: "TFAA", color: "#A78BFA" },
+  { id: "other", name: "Other", color: "#D4D4D4" }
+];
+const ORG = Object.fromEntries(ORGS.map((o) => [o.id, o]));
+function orgOf(p) {
+  const n = String(p.name || "");
+  if (p.org && ORG[p.org]) return p.org;
+  if (/vegas/i.test(n)) return "vegas";
+  if (/lancaster/i.test(n)) return "lancaster";
+  if (/ringer/i.test(n)) return "ringer";
+  if (p.source === "tfaa" || /\btfaa\b|texas field/i.test(n)) return "tfaa";
+  if (/\bnfaa\b|sectional|shooter'?s? school/i.test(n)) return "nfaa";
+  if (p.source === "be" || /usa archery|joad|usat|nationals|aggie|jod/i.test(n)) return "usa";
+  return "other";
 }
-const roundLabel = (r) => /^\d+$/.test(r) ? `${r} rounds` : r;
+// Points in ONE round for each organization. Indoor: USA Archery, NFAA, Vegas and TFAA are 300 (30 arrows,
+// or 60 on a 5-point NFAA face); Lancaster is 330 (X = 11); Texas Ringer is 420 (60 arrows, X = 7).
+// Outdoor rounds are 720 (72 arrows). Two rounds = 600, four = 1200, and so on.
+function roundMax(org, program) {
+  if (program === "outdoor") return 720;
+  return { lancaster: 330, ringer: 420 }[org] || 300;
+}
+function roundsIn(row, org, program) {
+  if (row.arrows > 1) return Math.max(1, Math.round(row.arrows / (program === "outdoor" ? 72 : org === "ringer" || org === "nfaa" ? 60 : 30)));
+  return Math.max(1, Math.ceil(row.total / roundMax(org, program)));
+}
+// Season: August 1 to July 31 (the indoor season runs through the winter).
+const seasonOf = (d) => { const x = parseYmd(d); if (!x) return ""; const y = x.getMonth() >= 7 ? x.getFullYear() : x.getFullYear() - 1; return `${y}–${String(y + 1).slice(2)}`; };
+const one = (n) => Math.round(n * 10) / 10;
 function historyFor(a) {
   const key = nameKey(`${a.firstName}${a.lastName}`);
   const out = [];
@@ -198,10 +225,13 @@ function historyFor(a) {
     const rank = b && b.rank ? b.rank : q && q.rank ? q.rank : null;
     const place = b && b.finish ? b.finish.split(" · ")[0] : q && q.rank ? `${ordinal(q.rank)}${q.of ? ` of ${q.of}` : ""}` : "";
     const row = q || b;
+    const prog = programOf(p, row), org = orgOf(p);
+    const rounds = q && q.total ? roundsIn(q, org, prog) : 0;
     out.push({
-      id: p.id, name: p.name, location: p.location || "", date: p.startDate || "", program: programOf(p, row),
+      rounds, rmax: roundMax(org, prog), perRound: rounds ? one(q.total / rounds) : null,
+      id: p.id, name: p.name, location: p.location || "", date: p.startDate || "", program: prog,
       score: q && q.total ? q.total : null, xs: q ? q.inner : null, innerLabel: qualSec ? qualSec.innerLabel || "Xs" : "Xs",
-      max: q && q.total ? roundOf(p, q) : null, cat: row.cat || "", place, rank,
+      org: orgOf(p), season: seasonOf(p.startDate), cat: row.cat || "", place, rank,
       podium: !!rank && rank <= 3 && (b ? settled : true), live: p.status === "live"
     });
   }
@@ -209,24 +239,37 @@ function historyFor(a) {
 }
 
 /* ---------- drawing ---------- */
-function chartSVG(pts, max) {
-  if (!pts.length) return `<p class="muted-s">No scores for this round yet.</p>`;
-  const W = 760, H = 260, L = 50, R = 20, T = 20, B = 40;
-  const scores = pts.map((p) => p.score);
-  let lo = Math.min(...scores), hi = Math.max(...scores);
-  const pad = Math.max(5, Math.round((hi - lo) * 0.15));
-  lo = Math.max(0, Math.floor((lo - pad) / 5) * 5); hi = Math.min(max, Math.ceil((hi + pad) / 5) * 5);
+// Every organization on one chart: each score as points per round, scaled to a 300 round indoors
+// (720 outdoors) so Lancaster (330) and Texas Ringer (420) sit on the same scale.
+function chartSVG(pts, scale) {
+  if (!pts.length) return `<p class="muted-s">No scores this season yet.</p>`;
+  const W = 760, H = 280, L = 50, R = 20, T = 20, B = 40;
+  const val = (p) => p.perRound * scale / p.rmax;
+  const vals = pts.map(val);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = Math.max(3, (hi - lo) * 0.15);
+  lo = Math.max(0, Math.floor((lo - pad) / 5) * 5); hi = Math.min(scale, Math.ceil((hi + pad) / 5) * 5);
   if (hi <= lo) hi = lo + 10;
-  const t0 = parseYmd(pts[0].date)?.getTime() ?? 0, t1 = parseYmd(pts[pts.length - 1].date)?.getTime() ?? 1;
-  const x = (p, i) => pts.length === 1 ? (L + W - R) / 2 : t1 > t0 ? L + ((parseYmd(p.date).getTime() - t0) / (t1 - t0)) * (W - L - R) : L + i * (W - L - R) / (pts.length - 1);
+  const ts = pts.map((p) => parseYmd(p.date)?.getTime() ?? 0);
+  const t0 = Math.min(...ts), t1 = Math.max(...ts);
+  const x = (p) => t1 > t0 ? L + ((parseYmd(p.date).getTime() - t0) / (t1 - t0)) * (W - L - R) : (L + W - R) / 2;
   const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
   const ticks = [lo, Math.round((lo + hi) / 2), hi];
   const grid = ticks.map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#262626"/><text x="${L - 10}" y="${(y(v) + 4).toFixed(1)}" fill="#A3A3A3" font-size="12" text-anchor="end">${v}</text>`).join("");
-  const line = pts.map((p, i) => `${x(p, i).toFixed(1)},${y(p.score).toFixed(1)}`).join(" ");
-  const dots = pts.map((p, i) => `<circle cx="${x(p, i).toFixed(1)}" cy="${y(p.score).toFixed(1)}" r="5" fill="#FF2D2D"><title>${esc(p.name)}: ${p.score}</title></circle>`).join("");
-  const labels = pts.map((p, i) => (i === 0 || i === pts.length - 1 || pts.length <= 6) ? `<text x="${x(p, i).toFixed(1)}" y="${H - 14}" fill="#A3A3A3" font-size="12" text-anchor="middle">${esc(fmtDate(parseYmd(p.date), false))}</text>` : "").join("");
-  const first = pts[0].score, last = pts[pts.length - 1].score;
-  return `<svg class="pa-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Scores from ${first} to ${last}">${grid}<polyline points="${line}" fill="none" stroke="#FF2D2D" stroke-width="3"/>${dots}${labels}</svg>`;
+  const lines = ORGS.map((o) => {
+    const mine = pts.filter((p) => p.org === o.id);
+    if (!mine.length) return "";
+    const line = mine.length > 1 ? `<polyline points="${mine.map((p) => `${x(p).toFixed(1)},${y(val(p)).toFixed(1)}`).join(" ")}" fill="none" stroke="${o.color}" stroke-width="3"/>` : "";
+    const dots = mine.map((p) => `<circle cx="${x(p).toFixed(1)}" cy="${y(val(p)).toFixed(1)}" r="6" fill="${o.color}" stroke="#141414" stroke-width="2"><title>${esc(o.name)} · ${esc(p.name)}: ${p.score}${p.rounds > 1 ? ` (${p.rounds} rounds, ${p.perRound} per round)` : ""}</title></circle>`).join("");
+    return line + dots;
+  }).join("");
+  const seen = new Set();
+  const labels = pts.slice().sort((a, b) => x(a) - x(b)).filter((p, i, arr) => {
+    const k = Math.round(x(p) / 70);
+    if (seen.has(k) && i !== arr.length - 1) return false;
+    seen.add(k); return true;
+  }).map((p) => `<text x="${x(p).toFixed(1)}" y="${H - 14}" fill="#A3A3A3" font-size="12" text-anchor="middle">${esc(fmtDate(parseYmd(p.date), false))}</text>`).join("");
+  return `<svg class="pa-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Scores per round for each organization this season">${grid}${lines}${labels}</svg>`;
 }
 function pinLine(i, label, done, note) {
   const p = PINS[i];
@@ -312,16 +355,24 @@ function render() {
   const hist = historyFor(a);
   const progs = ["indoor", "outdoor"];
   if (!program) program = (hist[0] || {}).program || (lvl(a.pinOutdoor) > lvl(a.pinIndoor) ? "outdoor" : "indoor");
-  const mine = hist.filter((h) => h.program === program);
-  const scored = mine.filter((h) => h.score);
-  const rounds = [...new Set(scored.map((h) => h.max))].sort((x, y) => scored.filter((h) => h.max === y).length - scored.filter((h) => h.max === x).length || String(x).localeCompare(String(y)));
-  if (!rounds.includes(roundSel)) roundSel = rounds[0] || "";
-  const pts = scored.filter((h) => h.max === roundSel).slice().reverse();
-  const outOf = /^\d+$/.test(roundSel) ? +roundSel : 0;
-  const best = pts.length ? Math.max(...pts.map((p) => p.score)) : null;
-  const bestAt = pts.find((p) => p.score === best);
-  const avg = pts.length ? Math.round(pts.reduce((n, p) => n + p.score, 0) / pts.length) : null;
-  const gain = pts.length > 1 ? pts[pts.length - 1].score - pts[0].score : null;
+  const inProg = hist.filter((h) => h.program === program);
+  const seasons = [...new Set(inProg.map((h) => h.season).filter(Boolean))].sort().reverse();
+  if (seasonSel !== "all" && !seasons.includes(seasonSel)) seasonSel = seasons[0] || "all";
+  const mine = inProg.filter((h) => seasonSel === "all" || h.season === seasonSel);
+  const scored = mine.filter((h) => h.perRound != null).slice().reverse();
+  const scale = program === "outdoor" ? 720 : 300;
+  const orgCards = ORGS.filter((o) => o.id !== "other" || scored.some((h) => h.org === "other")).map((o) => {
+    const list = scored.filter((h) => h.org === o.id);
+    const n = mine.filter((h) => h.org === o.id).length;
+    if (!list.length) return `<div class="pa-org pa-org-empty" style="--oc:${o.color}"><span class="pa-org-name">${esc(o.name)}</span><span class="pa-big">—</span><span class="muted-s">${n ? `${n} tournament${n > 1 ? "s" : ""}, no score yet` : "No tournaments yet"}</span></div>`;
+    const best = list.reduce((m, h) => (h.perRound > m.perRound ? h : m), list[0]);
+    const avg = one(list.reduce((t, h) => t + h.perRound, 0) / list.length);
+    const max = best.rmax;
+    return `<div class="pa-org" style="--oc:${o.color}"><span class="pa-org-name">${esc(o.name)}</span>
+      <div class="pa-org-row"><div><span class="pa-lab">Season best</span><span class="pa-big">${best.perRound}</span></div>
+        <div><span class="pa-lab">Average</span><span class="pa-big pa-big-s">${avg}</span></div></div>
+      <span class="muted-s">Out of ${max} per round${best.rounds > 1 ? ` · best was ${best.score}/${max * best.rounds} (${best.rounds} rounds)` : ""} · ${n} tournament${n > 1 ? "s" : ""}</span></div>`;
+  }).join("");
   const podiums = mine.filter((h) => h.podium).length;
   const stat = (lab, big, small, cls = "") => `<div class="pa-stat"><span class="pa-lab">${lab}</span><span class="pa-big">${big ?? "—"}</span><span class="muted-s ${cls}">${small}</span></div>`;
   const pre = (page) => `data-go="${page}"`;
@@ -338,16 +389,14 @@ function render() {
       <div class="pa-card-acts"><button type="button" class="btn btn-outline btn-sm" ${pre("photo")}>Send a new photo</button></div></div>
     <div class="pa-right">
       <div class="pa-seg" role="group" aria-label="Indoor or outdoor">${progs.map((p) => `<button type="button" aria-pressed="${p === program}" data-prog="${p}">${p === "indoor" ? "Indoor" : "Outdoor"}<small>${hist.filter((h) => h.program === p).length}</small></button>`).join("")}</div>
-      <div class="pa-stats">
-        ${stat("Best score", best, bestAt ? `${esc(fmtDate(parseYmd(bestAt.date)))}${outOf ? ` · out of ${outOf}` : ` · ${esc(roundSel)}`}` : "No scores yet")}
-        ${stat("Average", avg, gain != null ? `${gain >= 0 ? "+" : ""}${gain} from first to latest` : pts.length ? "1 tournament so far" : "", gain > 0 ? "pa-ok" : "")}
-        ${stat("Tournaments", mine.length, program === "indoor" ? "Indoor" : "Outdoor")}
-        ${stat("Podiums", podiums, "Top 3 finishes")}
-      </div>
+      ${seasons.length ? `<div class="pa-chips" role="group" aria-label="Season">${[...seasons, "all"].map((x) => `<button type="button" aria-pressed="${x === seasonSel}" data-season="${x}">${x === "all" ? "All seasons" : `${x} season`}</button>`).join("")}</div>` : ""}
+      <p class="muted-s pa-summary">${mine.length} ${program} tournament${mine.length === 1 ? "" : "s"} · ${podiums} podium${podiums === 1 ? "" : "s"} (top 3). Scores are per round, so a 2-round (600) or 4-round (1200) event compares with a single 300.</p>
+      <div class="pa-orgs">${orgCards}</div>
       <div class="pa-box">
         <div class="pa-chart-head"><h2 class="pa-h2">Progress</h2>
-          ${rounds.length > 1 ? `<div class="pa-chips" role="group" aria-label="Round">${rounds.map((r) => `<button type="button" aria-pressed="${r === roundSel}" data-round="${esc(r)}">${esc(roundLabel(r))}</button>`).join("")}</div>` : roundSel ? `<span class="muted-s">${esc(outOf ? `Scores out of ${outOf}` : roundSel)}</span>` : ""}</div>
-        ${chartSVG(pts, outOf || Infinity)}
+          <div class="pa-legend">${ORGS.filter((o) => scored.some((h) => h.org === o.id)).map((o) => `<span><i style="background:${o.color}"></i>${esc(o.name)}</span>`).join("")}</div></div>
+        ${chartSVG(scored, scale)}
+        <p class="muted-s">Each dot is one tournament, as points per round out of ${scale}${program === "indoor" ? ". Lancaster (330) and Texas Ringer (420) are scaled to 300 so they fit on the same chart; hover a dot for the real score" : ""}.</p>
       </div>
     </div>
   </section>
@@ -355,9 +404,9 @@ function render() {
   <section class="pa-lower">
     <div class="pa-box">
       <h2 class="pa-h2">${program === "indoor" ? "Indoor" : "Outdoor"} tournaments</h2>
-      ${mine.length ? `<div class="pa-scroll"><table class="pa-table"><thead><tr><th>Date</th><th>Tournament</th><th>Division</th><th class="num">Score</th><th class="num">Xs</th><th class="num">Place</th></tr></thead><tbody>
-        ${mine.map((h) => `<tr><td class="muted-s">${esc(fmtDate(parseYmd(h.date)))}</td><td><a href="results.html?t=${encodeURIComponent(h.id)}">${esc(h.name)}</a>${h.live ? ` <span class="pa-live">Live</span>` : ""}</td><td class="muted-s">${esc(h.cat)}</td>
-          <td class="num pa-score">${h.score ?? "—"}</td><td class="num">${h.xs ?? ""}</td><td class="num${h.podium ? " pa-gold" : ""}">${esc(h.place)}</td></tr>`).join("")}
+      ${mine.length ? `<div class="pa-scroll"><table class="pa-table"><thead><tr><th>Date</th><th>Tournament</th><th>Org</th><th>Division</th><th class="num">Score</th><th class="num">Xs</th><th class="num">Place</th></tr></thead><tbody>
+        ${mine.map((h) => `<tr><td class="muted-s">${esc(fmtDate(parseYmd(h.date)))}</td><td><a href="results.html?t=${encodeURIComponent(h.id)}">${esc(h.name)}</a>${h.live ? ` <span class="pa-live">Live</span>` : ""}</td><td><span class="pa-orgtag" style="--oc:${ORG[h.org].color}">${esc(ORG[h.org].name)}</span></td><td class="muted-s">${esc(h.cat)}</td>
+          <td class="num"><span class="pa-score">${h.score ?? "—"}</span>${h.rounds > 1 ? `<br><span class="muted-s">${h.perRound}/round</span>` : ""}</td><td class="num">${h.xs ?? ""}</td><td class="num${h.podium ? " pa-gold" : ""}">${esc(h.place)}</td></tr>`).join("")}
       </tbody></table></div>` : `<p class="muted">No ${program} tournaments yet. Results show up here once your coach adds the tournament.</p>`}
       <p class="muted-s">From the results coaches publish on the <a href="results.html">Results</a> page. A tournament missing? Email the coaches.</p>
     </div>
@@ -372,10 +421,10 @@ function render() {
   fillPacket();
 }
 root.addEventListener("click", (e) => {
-  const k = e.target.closest("[data-kid]"), p = e.target.closest("[data-prog]"), r = e.target.closest("[data-round]"), g = e.target.closest("[data-go]");
-  if (k) { cur = +k.dataset.kid; program = ""; roundSel = ""; render(); }
-  else if (p) { program = p.dataset.prog; roundSel = ""; render(); }
-  else if (r) { roundSel = r.dataset.round; render(); }
+  const k = e.target.closest("[data-kid]"), p = e.target.closest("[data-prog]"), r = e.target.closest("[data-season]"), g = e.target.closest("[data-go]");
+  if (k) { cur = +k.dataset.kid; program = ""; seasonSel = ""; render(); }
+  else if (p) { program = p.dataset.prog; seasonSel = ""; render(); }
+  else if (r) { seasonSel = r.dataset.season; render(); }
   else if (g) {
     const a = kids[cur];
     try { sessionStorage.setItem("spx-prefill", JSON.stringify({ first: a.firstName, last: a.lastName, contact: a.email || viewer.email })); } catch { /* */ }
