@@ -816,22 +816,28 @@ function renderMoney() {
   const box = $("#money-body");
   if (!box) return;
   const act = roster.filter(activeMember);
-  let team = 0, range = 0, teamYearly = 0, rangePeople = 0;
-  for (const a of act) {
-    if (!a.feeWaived) { team += perMonth(a.teamFee, a.plan); if (a.plan === "yearly" && a.teamFee != null) teamYearly++; }
-    if (a.rangeFee != null) { range += perMonth(a.rangeFee, a.rangePlan); rangePeople++; }
-  }
+  const t = { mo: 0, yrPaid: 0, yrN: 0, moN: 0 }, r = { mo: 0, yrPaid: 0, yrN: 0, moN: 0 };
+  const add = (o, amt, plan) => {
+    if (amt == null || isNaN(+amt)) return;
+    if (plan === "yearly") { o.yrPaid += +amt; o.yrN++; } else { o.mo += +amt; o.moN++; }
+  };
+  for (const a of act) { if (!a.feeWaived) add(t, a.teamFee, a.plan); add(r, a.rangeFee, a.rangePlan); }
+  const monthOf = (o) => o.mo + o.yrPaid / 12, yearOf = (o) => o.mo * 12 + o.yrPaid;
   const waived = act.filter((a) => a.feeWaived).length;
   const missing = act.filter((a) => !feeCovered(a)).length;
   const $f = (n) => "$" + Math.round(n).toLocaleString("en-US");
-  const tile = (label, n, sub = "") => `<div class="money-tile"><span>${label}</span><strong>${$f(n)}<small>/mo</small></strong>${sub ? `<em>${sub}</em>` : ""}</div>`;
+  const split = (o) => [o.moN ? `${$f(o.mo)}/mo from ${o.moN} monthly plan${o.moN > 1 ? "s" : ""}` : "", o.yrN ? `${$f(o.yrPaid)} paid yearly by ${o.yrN} plan${o.yrN > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ") || "No amounts entered yet";
+  const tile = (label, o, sub, cls = "") => `<div class="money-tile ${cls}"><span>${label}</span>
+      <div class="money-pair"><strong>${$f(monthOf(o))}<small>/mo</small></strong><strong class="money-yr">${$f(yearOf(o))}<small>/yr</small></strong></div><em>${sub}</em></div>`;
+  const tot = { mo: t.mo + r.mo, yrPaid: t.yrPaid + r.yrPaid };
   box.innerHTML = `<div class="money-tiles">
-      ${tile("Team SPIDERx fees", team, teamYearly ? `includes ${teamYearly} yearly payment${teamYearly > 1 ? "s" : ""} ÷ 12` : "")}
-      ${tile("Range fees", range, `${rangePeople} archer${rangePeople === 1 ? "" : "s"} with a range membership`)}
-      ${tile("Total", team + range, `about ${$f((team + range) * 12)} a year`)}
+      ${tile("Team SPIDERx fees", t, split(t))}
+      ${tile("Range fees", r, split(r))}
+      ${tile("Total", tot, `Monthly plans ${$f(tot.mo)}/mo + yearly plans ${$f(tot.yrPaid)}/yr`, "money-total")}
     </div>
-    <p class="muted-s money-note">${act.length} current member${act.length === 1 ? "" : "s"} · ${waived} fee waived${missing ? ` · <strong class="money-miss">${missing} with no team fee entered</strong> <button type="button" class="linkbtn linkbtn-inline" data-money-missing>Show them</button> (open Edit membership to add the amount)` : " · every member has an amount entered"}. Expired memberships aren't counted.</p>`;
+    <p class="muted-s money-note">${act.length} current member${act.length === 1 ? "" : "s"} · ${waived} fee waived${missing ? ` · <strong class="money-miss">${missing} with no team fee entered</strong> <button type="button" class="linkbtn linkbtn-inline" data-money-missing>Show them</button> (open Edit membership to add the amount)` : " · every member has an amount entered"}. /mo spreads yearly payments over 12 months; /yr is a full year of every plan. Expired memberships aren't counted.</p>`;
 }
+
 function renderRoster() {
   renderMoney();
   const q = norm($("#roster-search").value);
