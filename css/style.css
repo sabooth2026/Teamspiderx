@@ -1151,3 +1151,4 @@ tr.ev-past td{opacity:.55}
 @media (max-width: 900px) { .pa-form, .pa-form-row { grid-template-columns: 1fr 1fr; } .pa-rounds { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 520px) { .pa-form, .pa-form-row { grid-template-columns: 1fr; } }
 .pa-mgrid-2 { grid-template-columns: repeat(2, minmax(0, 260px)); }
+.pa-mgrid-3 { grid-template-columns: repeat(3, minmax(0, 260px)); } @media (max-width: 900px) { .pa-mgrid-3 { grid-template-columns: 1fr 1fr; } }
