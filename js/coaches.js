@@ -510,7 +510,7 @@ async function loadRoster(republish) {
   // After an edit or removal, refresh the public copy so a changed name or a removed archer doesn't linger.
   if (republish) await publishTeam().catch(() => flash("The public team page didn't update. Try again.", "err"));
   publishPublicKeys().then(() => photoSubs.length && refreshPendingPhotos()).catch(() => {});
-  if (!loadRoster.reqsDone) { loadRoster.reqsDone = true; processTourReqs().catch(() => {}); }
+  if (!loadRoster.reqsDone) { loadRoster.reqsDone = true; processTourReqs().catch(() => {}); loadEventReqs().catch(() => {}); }
 }
 // Tournaments parents sent from My Archers (live-scoring ones). Added to Tournaments and published to the
 // Results page (every SPIDERx archer's score) as soon as a coach opens this page.
@@ -2128,7 +2128,48 @@ async function loadEvents() {
     events = snap.exists() ? JSON.parse(snap.data().json || "[]") : [];
   } catch (e) { events = []; }
   renderEvents();
+  loadEventReqs().catch(() => {});
 }
+/* Tournaments parents send from My Archers with a registration link. Approve = add to Events (shown on the website). */
+let eventReqs = [], approvingReq = null;
+async function loadEventReqs() {
+  const snap = await getDocs(query(collection(db, "eventreqs"), where("status", "==", "pending")));
+  eventReqs = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.start).localeCompare(String(b.start)));
+  $("#evreq-box").hidden = !eventReqs.length;
+  $("#evreq-badge").textContent = eventReqs.length;
+  $("#evreq-badge").hidden = !eventReqs.length;
+  $("#evreq-list").innerHTML = eventReqs.map((r) => `<li>
+    <div><strong>${esc(r.name)}</strong> <span class="muted-s">${esc(evDateText(r))}${r.place ? " · " + esc(r.place) : ""}${r.org ? " · " + esc(r.org) : ""}</span>
+      ${r.link ? `<div class="muted-s"><a href="${esc(r.link)}" target="_blank" rel="noopener">Registration link ↗</a></div>` : ""}
+      ${r.notes ? `<div class="muted-s">${esc(r.notes)}</div>` : ""}<div class="muted-s">From ${esc(r.email || "a parent")}</div></div>
+    <div class="row-actions"><button class="btn btn-red btn-sm" data-evr-ok="${esc(r.id)}">Approve</button><button class="link-btn" data-evr-edit="${esc(r.id)}">Edit, then approve</button><button class="link-btn danger" data-evr-no="${esc(r.id)}">Decline</button></div></li>`).join("");
+}
+const reqToEvent = (r) => ({ name: r.name, start: r.start, end: r.end && r.end !== r.start ? r.end : "", place: r.place || "", org: r.org || "", link: r.link || "", notes: r.notes || "", show: true });
+$("#evreq-list").addEventListener("click", async (ev) => {
+  const ok = ev.target.closest("[data-evr-ok]"), ed = ev.target.closest("[data-evr-edit]"), no = ev.target.closest("[data-evr-no]");
+  const id = (ok || ed || no || {}).dataset;
+  if (!id) return;
+  const r = eventReqs.find((x) => x.id === (id.evrOk || id.evrEdit || id.evrNo));
+  if (!r) return;
+  try {
+    if (no) {
+      await setDoc(doc(db, "eventreqs", r.id), { status: "declined", doneAt: serverTimestamp(), doneBy: auth.currentUser.email }, { merge: true });
+      flash(`Declined ${r.name}.`);
+    } else if (ok) {
+      events = [...events, { id: "ev-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...reqToEvent(r) }];
+      await saveEvents(`Approved: ${r.name} is on the website.`);
+      await setDoc(doc(db, "eventreqs", r.id), { status: "approved", doneAt: serverTimestamp(), doneBy: auth.currentUser.email }, { merge: true });
+    } else {
+      approvingReq = r;
+      openEvent({ id: "", ...reqToEvent(r) }, true);
+      $("#event-title").textContent = "Check and approve";
+      $("#ev-start").value = r.start || "";
+      $("#ev-end").value = r.end || "";
+      return;
+    }
+  } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+  loadEventReqs().catch(() => {});
+});
 const evEnd = (e) => e.end || e.start;
 function evDateText(e) {
   const a = parseYmd(e.start), b = parseYmd(e.end);
@@ -2183,7 +2224,7 @@ function openEvent(e, copy = false) {
   (copy ? $("#ev-start") : $("#ev-name")).focus();
 }
 $("#event-add").addEventListener("click", () => openEvent(null));
-$("#ev-cancel").addEventListener("click", () => $("#event-dialog").close());
+$("#ev-cancel").addEventListener("click", () => { approvingReq = null; $("#event-dialog").close(); });
 $("#event-past").addEventListener("click", () => { showPastEvents = !showPastEvents; renderEvents(); });
 $("#event-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
@@ -2201,6 +2242,11 @@ $("#event-form").addEventListener("submit", async (ev) => {
   else events = [...events, { id: "ev-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...data }];
   try {
     await saveEvents(`Saved: ${data.name}${data.show ? " (on the homepage)" : " (hidden from the website)"}.`);
+    if (approvingReq) {
+      await setDoc(doc(db, "eventreqs", approvingReq.id), { status: "approved", doneAt: serverTimestamp(), doneBy: auth.currentUser.email }, { merge: true }).catch(() => {});
+      approvingReq = null;
+      loadEventReqs().catch(() => {});
+    }
     $("#event-dialog").close();
   } catch (err) { events = before; $("#ev-error").textContent = "Couldn't save: " + err.message; }
 });

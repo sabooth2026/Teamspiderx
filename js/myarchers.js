@@ -487,9 +487,22 @@ function addTournamentBlock(a) {
     <h2 class="pa-h2" id="pa-add-h">${editingId ? "Edit tournament" : "Add a tournament"}</h2>
     <div class="pa-seg pa-seg-s" role="group" aria-label="How to add">
       <button type="button" aria-pressed="${addMode === "find"}" data-addmode="find">Find it (live scoring)</button>
-      <button type="button" aria-pressed="${addMode === "manual"}" data-addmode="manual">No live scoring? Enter it</button></div>
+      <button type="button" aria-pressed="${addMode === "manual"}" data-addmode="manual">No live scoring? Enter it</button>
+      <button type="button" aria-pressed="${addMode === "upcoming"}" data-addmode="upcoming">Upcoming (registration link)</button></div>
     ${sentNote ? `<p class="pa-sent" role="status">${sentNote}</p>` : ""}
-    ${addMode === "find" ? `
+    ${addMode === "upcoming" ? `
+      <p class="muted-s">Know about a tournament the team should go to? Send it with the registration link. A coach checks it, then it shows on the Events page for every family.</p>
+      <form id="pa-upcoming" class="pa-form" novalidate>
+        <label class="field pa-wide"><span>Tournament name</span><input name="name" required maxlength="120"></label>
+        <label class="field"><span>Start date</span><input name="start" type="date" required min="${todayYmd()}"></label>
+        <label class="field"><span>End date (optional)</span><input name="end" type="date" min="${todayYmd()}"></label>
+        <label class="field"><span>Location</span><input name="place" maxlength="120" placeholder="Range, city"></label>
+        <label class="field"><span>Organization</span><select name="org">${["USA Archery", "TFAA", "NFAA", "ASA", "Vegas", "Lancaster", "Texas Ringer", "4-H", "Other"].map((o) => `<option>${o}</option>`).join("")}</select></label>
+        <label class="field pa-wide"><span>Registration link</span><input name="link" type="url" required maxlength="500" placeholder="https://…"></label>
+        <label class="field pa-wide"><span>Notes for the coaches (optional)</span><input name="notes" maxlength="300" placeholder="Divisions, deadlines, anything useful"></label>
+        <p class="join-error pa-wide" id="pa-upcoming-err" role="alert" hidden></p>
+        <button class="btn btn-red pa-wide" type="submit">Send to the coaches</button></form>`
+    : addMode === "find" ? `
       <p class="muted-s">Search Between Ends and Eyes on Score. When you pick one, it goes to the coaches' Tournaments list and the public Results page, and every SPIDERx archer's score is pulled in, not just ${esc(a.firstName)}'s.</p>
       <form id="pa-find" class="pa-findform" novalidate>
         <label class="field"><span>Tournament name or results link</span><input name="q" required maxlength="200" placeholder="e.g. JOAD Indoor Nationals"></label>
@@ -595,6 +608,25 @@ root.addEventListener("submit", async (e) => {
       program = f.program.value; seasonSel = "";
       render();
     } catch (ex) { bad(saveError(ex)); }
+  }
+  if (e.target.id === "pa-upcoming") {
+    e.preventDefault();
+    const f = e.target.elements, err = $("#pa-upcoming-err");
+    const bad = (m) => { err.textContent = m; err.hidden = false; };
+    const name = f.name.value.trim(), start = f.start.value, end = f.end.value, link = f.link.value.trim();
+    if (!name) return bad("Please enter the tournament name.");
+    if (!start) return bad("Please enter the start date.");
+    if (end && end < start) return bad("The end date is before the start date.");
+    if (!/^https:\/\/[^\s]+\.[^\s]+/i.test(link)) return bad("Please paste the registration link (it starts with https://).");
+    try {
+      await addDoc(collection(db, "eventreqs"), {
+        name, start, end: end && end !== start ? end : "", place: f.place.value.trim(), org: f.org.value, link,
+        notes: f.notes.value.trim(), rosterId: a.id, email: String(viewer.email).toLowerCase(), status: "pending", createdAt: serverTimestamp()
+      });
+      sentNote = `Thanks! <strong>${esc(name)}</strong> was sent to the coaches. It shows on the Events page once a coach approves it.`;
+      render();
+    } catch (ex) { bad(saveError(ex)); }
+    return;
   }
   if (e.target.id === "pa-practice") {
     e.preventDefault();
