@@ -1048,3 +1048,11 @@ tr.ev-past td{opacity:.55}
 .money-note { margin: 0; }
 .money-miss { color: #F5B942; }
 @media (max-width: 700px) { .money-tiles { grid-template-columns: 1fr; } }
+/* Payment reminder emails */
+.pay-mail { display: inline-block; margin-top: 4px; color: #F5B942 !important; }
+.remind-list { list-style: none; margin: 12px 0; padding: 0; max-height: 60vh; overflow: auto; }
+.remind-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #262626; }
+.remind-tag { margin-left: 8px; font: 700 11px Inter, sans-serif; letter-spacing: .1em; text-transform: uppercase; padding: 2px 6px; border-radius: 3px; }
+.remind-expired { background: rgba(248,113,113,.15); color: #F87171; }
+.remind-soon { background: rgba(245,185,66,.15); color: #F5B942; }
+.remind-unpaid { background: rgba(163,163,163,.15); color: #D4D4D4; }
