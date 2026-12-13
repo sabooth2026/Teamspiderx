@@ -659,8 +659,51 @@ $("#paid-form").addEventListener("submit", (e) => {
   closePaid(out);
 });
 
+// "Email to pay": a ready-to-send Gmail message with the OrgMyRange payment steps. The coach reviews and sends it.
+function payReason(a) {
+  if (!isMember(a)) return "unpaid";
+  if (a.feeWaived) return "";
+  const st = expiryState(expiryOf(a));
+  return st === "expired" ? "expired" : st === "soon" ? "soon" : "";
+}
+function payMailUrl(a) {
+  const kids = [a, ...familyOf(a)];
+  const names = kids.map((k) => k.firstName);
+  const who = names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0];
+  const n = Math.min(kids.length, 3);
+  const plan = a.plan === "yearly" ? "yearly" : "monthly";
+  const amount = a.teamFee != null ? `${money(a.teamFee)}${plan === "yearly" ? " a year" : " a month"}` : `${PRICES[plan][n - 1]}${plan === "yearly" ? " a year" : " a month"}`;
+  const pkg = plan === "yearly" ? `New Yearly Team SPIDERx (${n} Archer)` : `New Team SPIDERx (${n} Archer)`;
+  const exp = expiryOf(a), why = payReason(a);
+  const line = why === "expired" ? `${who}'s Team SPIDERx membership ended on ${fmtDate(parseYmd(exp))}. To keep shooting with the team, please renew it.`
+    : why === "soon" ? `${who}'s Team SPIDERx membership ends on ${fmtDate(parseYmd(exp))}. Please renew it before then so there's no gap.`
+    : `We don't have a membership payment on file for ${who} yet. Please complete it so ${names.length > 1 ? "they're" : (a.firstName + " is")} all set on the team.`;
+  const body = `Hi,
+
+${line}
+
+Membership: ${pkg}, ${amount}
+
+How to pay in OrgMyRange:
+1. Open ${ORGMYRANGE}
+2. If you've never logged in, choose "Forgot my username and password" to set up your account.
+3. Go to "Gift Cards / Range Time / Memberships / Range Passes".
+4. Click "Buy a Range Pass or Membership" and choose "${pkg}".
+
+Once it's paid, just reply to this email and we'll update ${names.length > 1 ? "their" : a.firstName + "'s"} membership.
+
+Thank you!
+Team SPIDERx Coaches`;
+  const subject = why === "unpaid" ? `Team SPIDERx membership payment for ${who}` : `Time to renew ${who}'s Team SPIDERx membership`;
+  return `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(a.email || "")}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+function payMailLink(a) {
+  if (!payReason(a) || !a.email) return "";
+  const sent = a.payRemindedAt ? ` <span class="muted-s">· emailed ${fmtDate(new Date(a.payRemindedAt))}</span>` : "";
+  return `<a class="linkbtn pay-mail" href="${esc(payMailUrl(a))}" target="_blank" rel="noopener" data-paymail="${esc(a.id)}">✉ Email to pay</a>${sent}`;
+}
 function memberCell(a) {
-  if (!isMember(a)) return `<span class="muted-s">Not confirmed</span><button type="button" class="linkbtn" data-paydate="${esc(a.id)}">+ Set membership</button>`;
+  if (!isMember(a)) return `<span class="muted-s">Not confirmed</span><button type="button" class="linkbtn" data-paydate="${esc(a.id)}">+ Set membership</button>${payMailLink(a)}`;
   const famN = familyOf(a).length;
   const plan = (a.plan === "yearly" ? "Yearly" : a.plan === "monthly" ? "Monthly" : "") + (famN ? ` family plan (${famN + 1} archers)` : "");
   const by = a.memberCheckedBy ? " by " + a.memberCheckedBy.split("@")[0] : "";
@@ -681,7 +724,7 @@ function memberCell(a) {
   const range = a.rangeFee != null ? `Range <strong>${money(a.rangeFee)}${perPlan(a.rangePlan)}</strong>` : "";
   const amounts = team || range ? `<div class="mem-amt">${[team, range].filter(Boolean).join(" · ")}</div>` : "";
   const head2 = a.feeWaived && st !== "expired" ? `<span class="member-waived" title="${esc(a.waiveReason || "")}">✓ Fee waived</span>${a.waiveReason ? `<div class="muted-s">${esc(a.waiveReason)}</div>` : ""}` : head;
-  return `${head2}<div class="muted-s">${esc(line)}</div>${amounts}${expLine}${btn}`;
+  return `${head2}<div class="muted-s">${esc(line)}</div>${amounts}${expLine}${btn}${payMailLink(a)}`;
 }
 /* ---------- Families ----------
    Siblings on one family plan share a familyId. The site suggests siblings when archers share a parent email,
@@ -2658,3 +2701,34 @@ $("#money-body").addEventListener("click", (e) => {
   renderRoster();
   $("#roster-body").closest("table").scrollIntoView({ behavior: "smooth", block: "start" });
 });
+
+// Remember when a payment email was opened, so coaches can see who's been reminded.
+document.addEventListener("click", (e) => {
+  const m = e.target.closest("[data-paymail]");
+  if (!m) return;
+  const a = roster.find((x) => x.id === m.dataset.paymail);
+  if (!a) return;
+  const when = new Date().toISOString();
+  const kids = [a, ...familyOf(a)];
+  const batch = writeBatch(db);
+  kids.forEach((k) => { k.payRemindedAt = when; batch.set(doc(db, "roster", k.id), { payRemindedAt: when }, { merge: true }); });
+  batch.commit().then(() => renderRoster()).catch(() => {});
+});
+// Toolbar: list every family that needs a payment email, with one link each.
+$("#pay-remind").addEventListener("click", () => {
+  const seen = new Set(), rows = [];
+  for (const a of roster) {
+    if (!payReason(a) || seen.has(a.id)) continue;
+    [a, ...familyOf(a)].forEach((k) => seen.add(k.id));
+    rows.push(a);
+  }
+  const order = { expired: 0, soon: 1, unpaid: 2 }, label = { expired: "Expired", soon: "Expires soon", unpaid: "Not confirmed" };
+  rows.sort((x, y) => order[payReason(x)] - order[payReason(y)] || x.lastName.localeCompare(y.lastName));
+  $("#remind-list").innerHTML = rows.length ? rows.map((a) => {
+    const kids = [a, ...familyOf(a)].map((k) => `${k.firstName} ${k.lastName}`).join(", ");
+    return `<li><div><strong>${esc(kids)}</strong><span class="remind-tag remind-${payReason(a)}">${label[payReason(a)]}</span>${a.payRemindedAt ? `<span class="muted-s"> · emailed ${fmtDate(new Date(a.payRemindedAt))}</span>` : ""}</div>
+      ${a.email ? `<a class="btn btn-red btn-sm" href="${esc(payMailUrl(a))}" target="_blank" rel="noopener" data-paymail="${esc(a.id)}">Email ↗</a>` : `<span class="muted-s">No email on file</span>`}</li>`;
+  }).join("") : `<li class="muted-s">Nobody needs a payment reminder right now.</li>`;
+  $("#remind-dialog").showModal();
+});
+$("#remind-close").addEventListener("click", () => $("#remind-dialog").close());
