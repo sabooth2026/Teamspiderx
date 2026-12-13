@@ -9,7 +9,8 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, sendSignInLinkToEmail, isSignInWithEmailLink, signInWithEmailLink, signOut,
-  signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail
+  signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail,
+  GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, collection, query, where, getDocs, getDoc, doc, addDoc, setDoc, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
@@ -40,75 +41,79 @@ const isMember = (a) => ["paid", "verified", "waived"].includes(a.memberStatus);
 const expiryOf = (a) => parseYmd(a.expiresDate) || (parseYmd(a.paidDate) ? addMonths(parseYmd(a.paidDate), 12) : null);
 
 /* ---------- sign in ---------- */
-let signMode = "link", requesting = false;
-const tabsHTML = () => `<div class="pa-seg pa-signtabs" role="group" aria-label="How to sign in">
-  <button type="button" aria-pressed="${signMode === "link"}" data-signmode="link">Email me a link</button>
-  <button type="button" aria-pressed="${signMode === "password"}" data-signmode="password">Use a password</button></div>`;
+let signMode = "signin", requesting = false;
+const GOOGLE_SVG = `<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>`;
+// One screen: Google, or email + password. "Create your login" adds a second password box.
+// Google sign-ins on a roster email go straight in; anyone else tells us who they are and a coach approves it once.
 function signInView(msg) {
   const saved = (() => { try { return localStorage.getItem(EMAIL_KEY) || ""; } catch { return ""; } })();
+  const create = signMode === "create";
   root.innerHTML = `
   <div class="pa-signin">
     <p class="eyebrow">Parents &amp; archers</p>
-    <h1 class="h2">Sign in to My Archers</h1>
-    ${tabsHTML()}
-    ${signMode === "link" ? `
-    <p class="lead">Use the email you gave when your archer joined. We'll email you a sign-in link, so there's no password to remember.</p>
-    <form id="pa-form" novalidate>
-      <label class="field"><span>Parent email</span><input type="email" name="email" autocomplete="email" required maxlength="120" value="${esc(saved)}"></label>
-      <p class="join-error" id="pa-err" role="alert" ${msg ? "" : "hidden"}>${esc(msg || "")}</p>
-      <button class="btn btn-red btn-lg" type="submit" id="pa-send">Email me a sign-in link</button>
-    </form>
-    <p class="muted-s">The link didn't arrive? Choose <strong>Use a password</strong> above.</p>` : `
-    <p class="lead">Sign in with the email and password you set up. A coach approves each new login first.</p>
+    <h1 class="h2">${create ? "Create your login" : "Sign in to My Archers"}</h1>
+    <p class="lead">${create ? "Use any email. If it's not the one on the roster, a coach approves it once." : "For SPIDERx parents, family and archers."}</p>
+    <button class="pa-google" type="button" data-google>${GOOGLE_SVG}<span>Continue with Google</span></button>
+    <div class="pa-or">or use your email</div>
     <form id="pa-pwform" novalidate>
       <label class="field"><span>Email</span><input type="email" name="email" autocomplete="email" required maxlength="120" value="${esc(saved)}"></label>
-      <label class="field"><span>Password</span><input type="password" name="password" autocomplete="current-password" required></label>
+      <label class="field"><span>${create ? "Choose a password" : "Password"}</span><input type="password" name="password" autocomplete="${create ? "new-password" : "current-password"}" required${create ? ' minlength="8"' : ""}>${create ? `<small class="muted-s">At least 8 characters.</small>` : ""}</label>
+      ${create ? `<label class="field"><span>Password again</span><input type="password" name="password2" autocomplete="new-password" required></label>` : ""}
       <p class="join-error" id="pa-err" role="alert" ${msg ? "" : "hidden"}>${esc(msg || "")}</p>
-      <button class="btn btn-red btn-lg" type="submit" id="pa-send">Sign in</button>
-      <button class="link-btn" type="button" data-forgot>Forgot your password?</button>
+      <button class="btn btn-red btn-lg" type="submit" id="pa-send">${create ? "Create login" : "Sign in"}</button>
     </form>
-    <div class="pa-reqcta"><strong>New here, or your email isn't the one on the roster?</strong>
-      <span class="muted-s">Parents, family members and archers can ask for their own login. A coach approves it.</span>
-      <button class="btn btn-outline" type="button" data-request>Request access</button></div>`}
-    <p class="muted-s">Not on the team yet? <a href="join.html">Join the team</a>. Questions? Email iamteamspiderx@gmail.com.</p>
+    <div class="pa-signlinks">
+      ${create ? `<button class="link-btn" type="button" data-signmode="signin">Already have a login? Sign in</button>`
+        : `<button class="link-btn" type="button" data-signmode="create">New here? Create your login</button><button class="link-btn pa-quiet" type="button" data-forgot>Forgot password?</button>`}
+    </div>
+    <p class="muted-s pa-signfoot">Not on the team yet? <a href="join.html">Join the team</a>. Questions? Email iamteamspiderx@gmail.com.</p>
   </div>`;
-  const err = (m) => { const e = $("#pa-err"); e.textContent = m; e.hidden = false; };
-  $("#pa-form")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const email = e.target.elements.email.value.trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err("Please enter your email address.");
-    $("#pa-send").disabled = true;
-    try {
-      await sendSignInLinkToEmail(auth, email, { url: location.origin + location.pathname, handleCodeInApp: true });
-      try { localStorage.setItem(EMAIL_KEY, email); } catch { /* private mode */ }
-      sentView(email);
-    } catch {
-      $("#pa-send").disabled = false;
-      err("That didn't go through. Please try again in a minute, or choose Use a password.");
-    }
-  });
-  $("#pa-pwform")?.addEventListener("submit", async (e) => {
+  const err = (m) => { const e = $("#pa-err"); e.textContent = m; e.hidden = false; $("#pa-send").disabled = false; };
+  $("#pa-pwform").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target.elements, email = f.email.value.trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !f.password.value) return err("Please enter your email and password.");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err("Please enter your email address.");
+    if (!f.password.value) return err("Please enter your password.");
     $("#pa-send").disabled = true;
-    try {
-      await signInWithEmailAndPassword(auth, email, f.password.value);
-      try { localStorage.setItem(EMAIL_KEY, email); } catch { /* */ }
-    } catch (ex) {
-      $("#pa-send").disabled = false;
+    try { localStorage.setItem(EMAIL_KEY, email); } catch { /* */ }
+    if (create) {
+      if (f.password.value.length < 8) return err("Please choose a password with at least 8 characters.");
+      if (f.password.value !== f.password2.value) return err("The two passwords don't match.");
+      try { await createUserWithEmailAndPassword(auth, email, f.password.value); }
+      catch (ex) {
+        err(ex && ex.code === "auth/email-already-in-use" ? "That email already has a login. Choose Sign in instead (or Continue with Google if it's a Gmail address)."
+          : ex && ex.code === "auth/weak-password" ? "Please choose a stronger password." : "That didn't go through. Please try again.");
+      }
+      return;
+    }
+    try { await signInWithEmailAndPassword(auth, email, f.password.value); }
+    catch (ex) {
       err(ex && ex.code === "auth/too-many-requests" ? "Too many tries. Wait a few minutes and try again."
-        : "That email and password don't match. Check them, or choose Request access if you haven't set up a login yet.");
+        : "That email and password don't match. New here? Choose Create your login. Use Gmail? Try Continue with Google.");
     }
   });
 }
+async function googleSignIn() {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  try { await signInWithPopup(auth, provider); }
+  catch (ex) {
+    // Phones and some browsers block pop-ups: go to Google and come back instead.
+    if (ex && /popup-blocked|operation-not-supported|popup-closed-by-user|cancelled-popup/.test(ex.code || "")) {
+      if (ex.code === "auth/popup-closed-by-user" || ex.code === "auth/cancelled-popup-request") return;
+      return signInWithRedirect(auth, provider);
+    }
+    signInView("Google sign-in didn't go through. Please try again, or use your email and password.");
+  }
+}
+getRedirectResult(auth).catch(() => signInView("Google sign-in didn't go through. Please try again, or use your email and password."));
 // Request access: a password login plus who they are and which archer(s). A coach approves it.
 function requestView(user, msg) {
   root.innerHTML = `
   <div class="pa-signin pa-request">
     <p class="eyebrow">My Archers</p>
-    <h1 class="h2">Request access</h1>
-    <p class="lead">${user ? `You're signed in as <strong>${esc(user.email)}</strong>, but no archers are linked to it yet. Tell us who you are and a coach will approve it.`
+    <h1 class="h2">${user ? "Tell us who you are" : "Request access"}</h1>
+    <p class="lead">${user ? `Signed in as <strong>${esc(user.email)}</strong>. A coach links your login to your archer(s), usually within a day. You only do this once.`
       : "Make a login with any email, tell us who you are, and a coach will approve it. Usually within a day."}</p>
     <form id="pa-reqform" class="pa-reqform" novalidate>
       <label class="field"><span>Your name</span><input name="name" autocomplete="name" required maxlength="80"></label>
@@ -166,12 +171,13 @@ function waitingView(user, r, declined) {
     <h1 class="h2">${declined ? "Not approved" : "Waiting for a coach"}</h1>
     <p class="lead">${declined
       ? `A coach didn't approve access for <strong>${esc(user.email)}</strong>. If that's a mistake, email iamteamspiderx@gmail.com.`
-      : `Thanks${r && r.name ? ", " + esc(String(r.name).split(" ")[0]) : ""}! Your request for <strong>${esc(r && r.archers || "your archer")}</strong> went to the coaches. Once one approves it, sign in here with <strong>${esc(user.email)}</strong> and your password.`}</p>
+      : `Thanks${r && r.name ? ", " + esc(String(r.name).split(" ")[0]) : ""}! Your request for <strong>${esc(r && r.archers || "your archer")}</strong> went to the coaches. Once one approves it, come back and sign in the same way (<strong>${esc(user.email)}</strong>).`}</p>
     <button class="btn btn-outline" type="button" data-signout>Sign out</button></div>`;
 }
 root.addEventListener("click", async (e) => {
   const m = e.target.closest("[data-signmode]");
   if (m) { signMode = m.dataset.signmode; signInView(); return; }
+  if (e.target.closest("[data-google]")) { googleSignIn(); return; }
   if (e.target.closest("[data-request]")) { requestView(null); return; }
   if (e.target.closest("[data-forgot]")) {
     const email = String($("#pa-pwform")?.elements.email.value || "").trim().toLowerCase();
