@@ -1152,3 +1152,4 @@ tr.ev-past td{opacity:.55}
 @media (max-width: 520px) { .pa-form, .pa-form-row { grid-template-columns: 1fr; } }
 .pa-mgrid-2 { grid-template-columns: repeat(2, minmax(0, 260px)); }
 .pa-mgrid-3 { grid-template-columns: repeat(3, minmax(0, 260px)); } @media (max-width: 900px) { .pa-mgrid-3 { grid-template-columns: 1fr 1fr; } }
+.rfix { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 6px; } .rfix input { width: 64px; background: #0A0A0A; border: 1px solid #404040; color: #FFF; padding: 4px 6px; font: 14px var(--body); }
