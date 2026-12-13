@@ -808,11 +808,37 @@ $("#family-save").addEventListener("click", async () => {
 });
 
 let rosterFilter = "all";
+// Roster → Monthly income: what current members pay per month (yearly payments spread over 12 months).
+const perMonth = (amt, plan) => (amt == null || isNaN(+amt) ? 0 : plan === "yearly" ? +amt / 12 : +amt);
+const activeMember = (a) => isMember(a) && expiryState(expiryOf(a)) !== "expired";
+const feeCovered = (a) => a.feeWaived || a.teamFee != null || familyOf(a).some((f) => f.teamFee != null);
+function renderMoney() {
+  const box = $("#money-body");
+  if (!box) return;
+  const act = roster.filter(activeMember);
+  let team = 0, range = 0, teamYearly = 0, rangePeople = 0;
+  for (const a of act) {
+    if (!a.feeWaived) { team += perMonth(a.teamFee, a.plan); if (a.plan === "yearly" && a.teamFee != null) teamYearly++; }
+    if (a.rangeFee != null) { range += perMonth(a.rangeFee, a.rangePlan); rangePeople++; }
+  }
+  const waived = act.filter((a) => a.feeWaived).length;
+  const missing = act.filter((a) => !feeCovered(a)).length;
+  const $f = (n) => "$" + Math.round(n).toLocaleString("en-US");
+  const tile = (label, n, sub = "") => `<div class="money-tile"><span>${label}</span><strong>${$f(n)}<small>/mo</small></strong>${sub ? `<em>${sub}</em>` : ""}</div>`;
+  box.innerHTML = `<div class="money-tiles">
+      ${tile("Team SPIDERx fees", team, teamYearly ? `includes ${teamYearly} yearly payment${teamYearly > 1 ? "s" : ""} ÷ 12` : "")}
+      ${tile("Range fees", range, `${rangePeople} archer${rangePeople === 1 ? "" : "s"} with a range membership`)}
+      ${tile("Total", team + range, `about ${$f((team + range) * 12)} a year`)}
+    </div>
+    <p class="muted-s money-note">${act.length} current member${act.length === 1 ? "" : "s"} · ${waived} fee waived${missing ? ` · <strong class="money-miss">${missing} with no team fee entered</strong> <button type="button" class="linkbtn linkbtn-inline" data-money-missing>Show them</button> (open Edit membership to add the amount)` : " · every member has an amount entered"}. Expired memberships aren't counted.</p>`;
+}
 function renderRoster() {
+  renderMoney();
   const q = norm($("#roster-search").value);
   const pass = (a) => rosterFilter === "all" || (rosterFilter === "shown" ? a.publicShow === true : rosterFilter === "hidden" ? a.publicShow !== true
     : rosterFilter === "member" ? isMember(a) : rosterFilter === "nomember" ? !isMember(a)
     : rosterFilter === "expiring" ? isMember(a) && ["soon", "expired"].includes(expiryState(expiryOf(a)))
+    : rosterFilter === "noamount" ? activeMember(a) && !feeCovered(a)
     : rosterFilter === "family" ? familyOf(a).length > 0 : rosterFilter === "siblings" ? siblingSuggestions(a).length > 0
     : rosterFilter === "usa" ? a.usaTeam === true : rosterFilter === "photo" ? hasPhoto(a) : rosterFilter === "nophoto" ? !hasPhoto(a)
     : rosterFilter === "waived" ? a.feeWaived === true && isMember(a) : a.badge === rosterFilter);
@@ -2618,4 +2644,11 @@ $("#pin-body").addEventListener("change", async (e) => {
   teamSettings[id === "pins-board" ? "pinsBoard" : "pinsTeam"] = e.target.checked;
   try { await publishTeam(); flash("Saved. The website is updated."); }
   catch (err) { flash("Couldn't update the website: " + err.message, "err"); }
+});
+
+$("#money-body").addEventListener("click", (e) => {
+  if (!e.target.closest("[data-money-missing]")) return;
+  rosterFilter = "noamount";
+  renderRoster();
+  $("#roster-body").closest("table").scrollIntoView({ behavior: "smooth", block: "start" });
 });
