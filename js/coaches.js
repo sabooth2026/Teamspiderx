@@ -2197,8 +2197,23 @@ function renderPins() {
   if (pinView === "archers") return renderArcherPins();
   renderChartEditor();
 }
+// A pin report is matched to a roster archer by the family's key, or by a coach picking the archer ("Assign").
+function claimArcher(c) {
+  const id = c.rosterId || keyToRoster.get(c.key);
+  return roster.find((r) => r.id === id);
+}
+function assignPicker(c) {
+  const first = norm(c.first || ""), last = norm(c.last || "");
+  const score = (r) => (norm(r.firstName) === first ? 2 : 0) + (norm(r.lastName) === last ? 1 : 0);
+  const list = [...roster].sort((x, y) => score(y) - score(x) || `${x.lastName} ${x.firstName}`.localeCompare(`${y.lastName} ${y.firstName}`));
+  const guess = list.length && score(list[0]) >= 2 ? list[0].id : "";
+  return `<span class="pin-assign"><span class="pin-warn">Archer not found on the roster.</span>
+    <label class="sr-only" for="assign-${esc(c.id)}">Assign to archer</label>
+    <select id="assign-${esc(c.id)}" data-assign-sel="${esc(c.id)}"><option value="">Choose the archer…</option>${list.map((r) => `<option value="${esc(r.id)}"${r.id === guess ? " selected" : ""}>${esc(r.firstName)} ${esc(r.lastName)}</option>`).join("")}</select>
+    <button type="button" class="btn btn-red btn-sm" data-assign="${esc(c.id)}">Assign</button></span>`;
+}
 function claimCard(c) {
-  const a = roster.find((r) => r.id === keyToRoster.get(c.key));
+  const a = claimArcher(c);
   const field = c.program === "indoor" ? "pinIndoor" : "pinOutdoor";
   const cur = a ? lvl(a[field]) : -1;
   const sel = claimSel(c);
@@ -2218,7 +2233,7 @@ function claimCard(c) {
   let actions;
   if (c.status === "pending") {
     actions = a ? `<button type="button" class="btn btn-red btn-sm" data-pin-ok="${esc(c.id)}">Approve</button><button type="button" class="btn btn-outline btn-sm" data-pin-edit="${esc(c.id)}">Edit</button><button type="button" class="btn btn-outline btn-sm" data-pin-no="${esc(c.id)}">Decline</button>`
-      : `<span class="pin-warn">Archer not found on the roster</span><button type="button" class="btn btn-outline btn-sm" data-pin-no="${esc(c.id)}">Decline</button>`;
+      : `${assignPicker(c)}<button type="button" class="btn btn-outline btn-sm" data-pin-no="${esc(c.id)}">Decline</button>`;
   } else {
     const by = c.decidedBy ? " by " + esc(c.decidedBy.split("@")[0]) : "";
     const mail = c.status === "declined" && /@/.test(c.contact || "")
@@ -2272,7 +2287,7 @@ function editPreview(form) {
     const keep = f.distance.value, ds = distancesFor(pinChart, sel.col);
     f.distance.innerHTML = ds.map((d) => `<option${d === keep ? " selected" : ""}>${esc(d)}</option>`).join("");
   }
-  const a = roster.find((r) => r.id === keyToRoster.get(c.key));
+  const a = claimArcher(c);
   const cur = a ? lvl(a[program === "indoor" ? "pinIndoor" : "pinOutdoor"]) : -1;
   const best = highestPin(pinChart, sel, +f.score.value, +f.x.value || 0, program === "outdoor" ? f.distance.value : "");
   const out = form.querySelector(".pin-edit-result");
@@ -2358,6 +2373,21 @@ async function showCard(id) {
 $("#pin-body").addEventListener("click", async (e) => {
   const card = e.target.closest("[data-pin-card]");
   if (card) return showCard(card.dataset.pinCard);
+  const asg = e.target.closest("[data-assign]");
+  if (asg) {
+    const c = pinClaims.find((x) => x.id === asg.dataset.assign);
+    const sel = document.querySelector(`[data-assign-sel="${CSS.escape(asg.dataset.assign)}"]`);
+    const r = sel && roster.find((x) => x.id === sel.value);
+    if (!c || !r) return flash("Pick the archer this pin report belongs to first.", "err");
+    asg.disabled = true;
+    try {
+      await setDoc(doc(db, "pinclaims", c.id), { rosterId: r.id }, { merge: true });
+      c.rosterId = r.id;
+      flash(`Assigned to ${r.firstName} ${r.lastName}. You can approve it now.`);
+      renderPins();
+    } catch (err) { asg.disabled = false; flash("Couldn't assign: " + err.message, "err"); }
+    return;
+  }
   const edit = e.target.closest("[data-pin-edit]");
   if (edit) {
     pinEditing = edit.dataset.pinEdit;
@@ -2374,7 +2404,7 @@ $("#pin-body").addEventListener("click", async (e) => {
   if (!c) return;
   try {
     if (ok) {
-      const a = roster.find((r) => r.id === keyToRoster.get(c.key));
+      const a = claimArcher(c);
       if (!a) return flash("That archer isn't on the roster any more.", "err");
       const field = c.program === "indoor" ? "pinIndoor" : "pinOutdoor";
       const cur = lvl(a[field]);
