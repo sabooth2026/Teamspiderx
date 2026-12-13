@@ -125,3 +125,14 @@ $("#ph-send").addEventListener("click", async () => {
   $("#ph-done").hidden = false;
   $("#ph-done").scrollIntoView({ behavior: "smooth", block: "center" });
 });
+
+// Coming from My Archers: fill in the archer and parent email, and find the archer straight away.
+try {
+  const pre = JSON.parse(sessionStorage.getItem("spx-prefill") || "null");
+  if (pre && pre.first) {
+    sessionStorage.removeItem("spx-prefill");
+    const f = $("#ph-find").elements;
+    f.first.value = pre.first; f.last.value = pre.last || ""; f.contact.value = pre.contact || "";
+    $("#ph-find").requestSubmit();
+  }
+} catch { /* storage blocked */ }

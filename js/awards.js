@@ -279,3 +279,14 @@ $("#pr-score").addEventListener("submit", async (e) => {
 await loadChart();
 renderTabs();
 renderTable();
+
+// Coming from My Archers: fill in the archer and parent email, and find the archer straight away.
+try {
+  const pre = JSON.parse(sessionStorage.getItem("spx-prefill") || "null");
+  if (pre && pre.first) {
+    sessionStorage.removeItem("spx-prefill");
+    const f = findForm.elements;
+    f.first.value = pre.first; f.last.value = pre.last || ""; f.contact.value = pre.contact || "";
+    findForm.requestSubmit();
+  }
+} catch { /* storage blocked */ }

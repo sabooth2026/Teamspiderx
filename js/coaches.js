@@ -483,12 +483,28 @@ const HEADER_MAP = {
 };
 const rosterId = (a) => slug(`${a.firstName} ${a.lastName} ${a.division}`) || "archer-" + Date.now();
 
+// My Archers (parent sign-in): each roster entry carries loginEmail, the parent email in lower case.
+// The database only lets a signed-in parent read the roster entries whose loginEmail is their own email.
+async function syncLoginEmails() {
+  const batch = writeBatch(db);
+  let n = 0;
+  for (const a of roster) {
+    const want = String(a.email || "").trim().toLowerCase();
+    const ok = want.includes("@") ? want : "";
+    if ((a.loginEmail || "") === ok) continue;
+    a.loginEmail = ok;
+    batch.set(doc(db, "roster", a.id), { loginEmail: ok }, { merge: true });
+    if (++n >= 400) break;
+  }
+  if (n) await batch.commit();
+}
 async function loadRoster(republish) {
   if (!loadRoster.settingsDone) { loadRoster.settingsDone = true; await loadTeamSettings(); }
   const snap = await getDocs(collection(db, "roster"));
   roster = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => norm(a.lastName + a.firstName).localeCompare(norm(b.lastName + b.firstName)));
   if (!loadRoster.backfilled) { loadRoster.backfilled = true; if (await backfillMembership().catch(() => false)) return loadRoster(republish); }
+  await syncLoginEmails().catch(() => {});
   await cutMapGet().catch(() => {});
   renderRoster();
   // After an edit or removal, refresh the public copy so a changed name or a removed archer doesn't linger.
@@ -918,7 +934,7 @@ function renderRoster() {
       <td>${esc(a.division)}</td><td>${esc(a.group)}</td>
       <td>${esc(a.parent)}</td>
       <td>${a.phone ? `<a href="tel:${esc(a.phone)}">${esc(a.phone)}</a>` : ""}</td>
-      <td class="row-actions"><button class="link-btn" data-edit="${esc(a.id)}">Edit</button><button class="link-btn" data-score="${esc(a.id)}">+ Score</button><button class="link-btn" data-fam-edit="${esc(a.id)}">Family</button><button class="link-btn danger" data-del="${esc(a.id)}">Remove</button></td>
+      <td class="row-actions"><button class="link-btn" data-edit="${esc(a.id)}">Edit</button><button class="link-btn" data-score="${esc(a.id)}">+ Score</button><button class="link-btn" data-fam-edit="${esc(a.id)}">Family</button>${a.email ? `<a class="link-btn" href="myarchers.html?view=${encodeURIComponent(a.id)}" target="_blank" rel="noopener">Parent view ↗</a>` : ""}<button class="link-btn danger" data-del="${esc(a.id)}">Remove</button></td>
     </tr>`).join("") : `<tr><td colspan="11" class="empty">${roster.length ? "No archers match." : "No archers yet. Import a file or add one."}</td></tr>`;
 }
 $("#roster-search").addEventListener("input", renderRoster);
