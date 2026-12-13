@@ -755,7 +755,7 @@ function render() {
         <div class="pa-chart-head"><h2 class="pa-h2">Progress</h2>
           <div class="pa-legend">${ORGS.filter((o) => scored.some((h) => h.org === o.id)).map((o) => `<span><i style="background:${o.color}"></i>${esc(o.name)}</span>`).join("")}</div></div>
         ${chartSVG(scored, scale)}
-        <p class="muted-s">Each dot is one tournament, as points per round out of ${scale}${program === "indoor" ? ". Lancaster (330) and Texas Ringer (420) are scaled to 300 so they fit on the same chart; hover a dot for the real score" : ""}.</p>
+        <p class="muted-s">Each dot is one tournament, as points per round out of ${scale}${program === "indoor" ? ". Lancaster (330) and Texas Ringer (420) are scaled to 300 so they fit on the same chart; tap or hover a dot to see the real score" : ""}.</p>
       </div>
     </div>
   </section>
@@ -1170,3 +1170,32 @@ root.addEventListener("change", (e) => {
   render();
   root.querySelector(`[data-allf="${f.dataset.allf}"]`)?.focus();
 });
+
+/* ---------- chart dots: tap or hover to see the score (works on phones too) ---------- */
+const tipBox = document.createElement("div");
+tipBox.className = "pa-tip";
+tipBox.setAttribute("role", "status");
+tipBox.hidden = true;
+document.body.appendChild(tipBox);
+const DOT = ".pa-chart circle, .pa-chart rect[width='12']";
+function dotTip(el) {
+  // Move the SVG <title> into data-tip so the browser's own slow tooltip doesn't double up.
+  const t = el.querySelector("title");
+  if (t) { el.dataset.tip = t.textContent; t.remove(); }
+  return el.dataset.tip || "";
+}
+function showTip(el) {
+  const text = dotTip(el);
+  if (!text) return;
+  tipBox.textContent = text;
+  tipBox.hidden = false;
+  const r = el.getBoundingClientRect();
+  const half = Math.min(140, tipBox.offsetWidth / 2);
+  const x = Math.max(half + 8, Math.min(window.innerWidth - half - 8, r.left + r.width / 2));
+  tipBox.style.left = `${x + window.scrollX}px`;
+  tipBox.style.top = `${r.top + window.scrollY - 10}px`;
+}
+root.addEventListener("pointerover", (e) => { const d = e.target.closest(DOT); if (d && e.pointerType === "mouse") showTip(d); });
+root.addEventListener("pointerout", (e) => { if (e.target.closest(DOT) && e.pointerType === "mouse") tipBox.hidden = true; });
+document.addEventListener("click", (e) => { const d = e.target.closest(DOT); if (d) showTip(d); else tipBox.hidden = true; });
+window.addEventListener("scroll", () => { tipBox.hidden = true; }, { passive: true });
