@@ -204,10 +204,29 @@ export async function cutout(img, maxH = 1000) {
   const out = document.createElement("canvas");
   out.width = Math.max(1, Math.round(w * s)); out.height = Math.max(1, Math.round(h * s));
   out.getContext("2d").drawImage(person, headX - half, top, w, h, 0, 0, out.width, out.height);
+  tightenEdges(out);
   const warnings = [];
   if (pm.box.bottom < pm.h * 0.8) warnings.push("The archer looks small in the photo. A closer, waist-up photo will look better.");
   if (pm.box.top < pm.h * 0.02) warnings.push("The top of the head may be cut off. Leave a little space above the head.");
   return { canvas: out, warnings };
+}
+// Pull the cut-out's edge in a little and firm it up, so no light fringe from the old background shows.
+function tightenEdges(cv) {
+  const w = cv.width, h = cv.height, ctx = cv.getContext("2d");
+  const img = ctx.getImageData(0, 0, w, h), d = img.data, r = Math.max(1, Math.round(w / 350));
+  let a = new Uint8ClampedArray(w * h);
+  for (let i = 0; i < w * h; i++) a[i] = d[i * 4 + 3];
+  const tmp = new Uint8ClampedArray(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { // erode across
+    let m = 255; for (let k = -r; k <= r; k++) { const xx = x + k; if (xx >= 0 && xx < w) { const v = a[y * w + xx]; if (v < m) m = v; } else m = 0; }
+    tmp[y * w + x] = m;
+  }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { // erode down
+    let m = 255; for (let k = -r; k <= r; k++) { const yy = y + k; if (yy >= 0 && yy < h) { const v = tmp[yy * w + x]; if (v < m) m = v; } else if (yy < 0) m = 0; }
+    a[y * w + x] = m;
+  }
+  for (let i = 0; i < w * h; i++) d[i * 4 + 3] = Math.max(0, Math.min(255, (a[i] - 64) * 1.45));
+  ctx.putImageData(img, 0, 0);
 }
 // Transparent image file: WebP where the browser can make one, else PNG.
 export function cutoutBlob(canvas) {

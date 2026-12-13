@@ -58,7 +58,20 @@ export function fitStyle(fit) {
 
 /* a: { name, sub (bow/division), pi, po (pin index or -1), badge, usa (bool or {y}), cut (archer cut-out URL), fit ({z,x,y} coach framing),
         full (a whole photo used when there's no cut-out), tag: "li" | "div" } */
+// Tightens the edge of every cut-out: trims the thin light fringe left from the photo's background.
+let tightAdded = false;
+function addTightFilter() {
+  if (tightAdded || typeof document === "undefined") return;
+  tightAdded = true;
+  const go = () => document.body.insertAdjacentHTML("beforeend",
+    '<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><filter id="pc-tight" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">' +
+    '<feMorphology in="SourceAlpha" operator="erode" radius="2" result="e"/><feGaussianBlur in="e" stdDeviation="0.6" result="b"/>' +
+    '<feComponentTransfer in="b" result="m"><feFuncA type="linear" slope="1.6" intercept="-0.3"/></feComponentTransfer>' +
+    '<feComposite in="SourceGraphic" in2="m" operator="in"/></filter></svg>');
+  if (document.body) go(); else document.addEventListener("DOMContentLoaded", go);
+}
 export function pcardHTML(a) {
+  addTightFilter();
   const pi = lvl(a.pi), po = lvl(a.po), top = Math.max(pi, po);
   const level = top >= 0 ? top : BADGE_LEVEL[a.badge] ?? -1;
   const team = teamFor(level), T = TEAMS[team];
