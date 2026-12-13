@@ -241,8 +241,13 @@ function historyFor(a) {
     const prog = programOf(p, row), org = orgOf(p);
     const rounds = q && q.total ? roundsIn(q, org, prog) : 0;
     // Real round scores when the results have them (USA Archery on Between Ends); otherwise the total split evenly.
-    const rs = q && Array.isArray(q.rs) && q.rs.length ? q.rs.map((x) => +x[0] || 0) : null;
+    let rs = q && Array.isArray(q.rs) && q.rs.length ? q.rs.map((x) => +x[0] || 0) : null;
+    // Round scores the family typed in (results that only list a total); used when they add up to the total.
+    const fam = !rs && q && rounds > 1 ? logs.find((l) => l.type === "rounds" && l.rosterId === a.id && l.tid === p.id) : null;
+    const famOk = fam && Array.isArray(fam.rounds) && fam.rounds.length === rounds && fam.rounds.reduce((t, n) => t + n, 0) === q.total;
+    if (famOk) rs = fam.rounds.slice();
     out.push({
+      famFix: famOk ? fam.id : null, tid: p.id,
       rounds, rs, exact: !!rs || rounds === 1, rmax: roundMax(org, prog), perRound: rounds ? one(q.total / rounds) : null,
       bestRound: rs ? Math.max(...rs) : rounds ? one(q.total / rounds) : null,
       id: p.id, name: p.name, location: p.location || "", date: p.startDate || "", program: prog,
@@ -261,7 +266,7 @@ function historyFor(a) {
     const rounds = split ? Math.ceil(total / rmax) : rr.length;
     out.push({
       id: l.id, manual: true, name: l.name, location: l.location || "", date: l.date, program: prog, org, season: seasonOf(l.date),
-      score: total, xs: null, rounds, rs: !split && rr.length > 1 ? rr : null, exact: !split, rmax, perRound: one(total / rounds),
+      score: total, xs: l.xs ?? null, rounds, rs: !split && rr.length > 1 ? rr : null, exact: !split, rmax, perRound: one(total / rounds),
       bestRound: split ? one(total / rounds) : Math.max(...rr), cat: [l.bow, l.division].filter(Boolean).join(" · "),
       place: l.place ? `${ordinal(l.place)}${l.of ? ` of ${l.of}` : ""}` : "", rank: l.place || null, podium: !!l.place && l.place <= 3, live: false
     });
@@ -442,8 +447,12 @@ function render() {
     <div class="pa-box">
       <h2 class="pa-h2">${program === "indoor" ? "Indoor" : "Outdoor"} tournaments</h2>
       ${mine.length ? `<div class="pa-scroll"><table class="pa-table"><thead><tr><th>Date</th><th>Tournament</th><th>Org</th><th>Division</th><th class="num">Score</th><th class="num">Xs</th><th class="num">Place</th></tr></thead><tbody>
-        ${mine.map((h) => `<tr><td class="muted-s">${esc(fmtDate(parseYmd(h.date)))}</td><td>${h.manual ? `<strong>${esc(h.name)}</strong> <span class="pa-mine">Entered by family</span>${h.location ? `<br><span class="muted-s">${esc(h.location)}</span>` : ""} <button type="button" class="link-btn danger" data-dellog="${esc(h.id)}">Delete</button>` : `<a href="results.html?t=${encodeURIComponent(h.id)}">${esc(h.name)}</a>`}${h.live ? ` <span class="pa-live">Live</span>` : ""}</td><td><span class="pa-orgtag" style="--oc:${ORG[h.org].color}">${esc(ORG[h.org].name)}</span></td><td class="muted-s">${esc(h.cat)}</td>
-          <td class="num"><span class="pa-score">${h.score ?? "—"}</span>${h.rs ? `<br><span class="muted-s">${h.rs.join(" + ")}</span>` : h.rounds > 1 ? `<br><span class="muted-s">${h.rounds} rounds · ~${h.perRound} each</span>` : ""}</td><td class="num">${h.xs ?? ""}</td><td class="num${h.podium ? " pa-gold" : ""}">${esc(h.place)}</td></tr>`).join("")}
+        ${mine.map((h) => `<tr><td class="muted-s">${esc(fmtDate(parseYmd(h.date)))}</td><td>${h.manual ? `<strong>${esc(h.name)}</strong> <span class="pa-mine">Entered by family</span>${h.location ? `<br><span class="muted-s">${esc(h.location)}</span>` : ""}${coachView ? "" : ` <button type="button" class="link-btn" data-editlog="${esc(h.id)}">Edit</button>`} <button type="button" class="link-btn danger" data-dellog="${esc(h.id)}">Delete</button>` : `<a href="results.html?t=${encodeURIComponent(h.id)}">${esc(h.name)}</a>`}${h.live ? ` <span class="pa-live">Live</span>` : ""}</td><td><span class="pa-orgtag" style="--oc:${ORG[h.org].color}">${esc(ORG[h.org].name)}</span></td><td class="muted-s">${esc(h.cat)}</td>
+          <td class="num"><span class="pa-score">${h.score ?? "—"}</span>${h.rs ? `<br><span class="muted-s">${h.rs.join(" + ")}${h.famFix ? " · entered by family" : ""}</span>` : h.rounds > 1 ? `<br><span class="muted-s">${h.rounds} rounds · ~${h.perRound} each</span>` : ""}${!h.manual && !coachView && h.rounds > 1 && (!h.rs || h.famFix) ? `
+            <details class="pa-rfam"><summary>${h.famFix ? "Change rounds" : "Enter round scores"}</summary>
+              <form class="pa-rfamform" data-tid="${esc(h.tid)}" data-total="${h.score}" data-n="${h.rounds}" data-date="${esc(h.date)}" data-prog="${h.program}" data-old="${esc(h.famFix || "")}">
+                ${Array.from({ length: h.rounds }, (_, i) => `<input type="number" min="0" max="720" inputmode="numeric" aria-label="Round ${i + 1}" value="${h.famFix ? h.rs[i] : ""}">`).join("")}
+                <button class="btn btn-red btn-sm" type="submit">Save</button><span class="muted-s pa-rfam-err" role="alert"></span></form></details>` : ""}</td><td class="num">${h.xs ?? ""}</td><td class="num${h.podium ? " pa-gold" : ""}">${esc(h.place)}</td></tr>`).join("")}
       </tbody></table></div>` : `<p class="muted">No ${program} tournaments yet.</p>`}
       <p class="muted-s">From the <a href="results.html">Results</a> page, plus any you entered below. A tournament missing? Add it below.</p>
     </div>
@@ -462,12 +471,12 @@ function render() {
 /* ---------- add a tournament ---------- */
 const BOWS = ["Compound", "Recurve", "Barebow", "Fixed Pins / Bowhunter", "Traditional", "Other"];
 const todayYmd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-let addMode = "find", found = [], sentNote = "";
+let addMode = "find", found = [], sentNote = "", editingId = null;
 function addTournamentBlock(a) {
   if (coachView) return `<section class="pa-box"><h2 class="pa-h2">Add a tournament</h2><p class="muted-s">Parents can send a tournament with live scoring (it's added to Tournaments and the public Results page when a coach next opens the Coaches page) or enter scores themselves.</p></section>`;
   const opt = (v, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(v)}</option>`;
   return `<section class="pa-box pa-add" aria-labelledby="pa-add-h">
-    <h2 class="pa-h2" id="pa-add-h">Add a tournament</h2>
+    <h2 class="pa-h2" id="pa-add-h">${editingId ? "Edit tournament" : "Add a tournament"}</h2>
     <div class="pa-seg pa-seg-s" role="group" aria-label="How to add">
       <button type="button" aria-pressed="${addMode === "find"}" data-addmode="find">Find it (live scoring)</button>
       <button type="button" aria-pressed="${addMode === "manual"}" data-addmode="manual">No live scoring? Enter it</button></div>
@@ -492,8 +501,9 @@ function addTournamentBlock(a) {
           ${[1, 2, 3, 4].map((n) => `<label class="field"><span>Round ${n}</span><input name="r${n}" type="number" inputmode="numeric" min="0" max="1440"${n === 1 ? " required" : ""}></label>`).join("")}</fieldset>
         <label class="field"><span>Place</span><input name="place" type="number" min="1" max="999" inputmode="numeric"></label>
         <label class="field"><span>Out of how many archers (optional)</span><input name="of" type="number" min="1" max="9999" inputmode="numeric"></label>
+        <label class="field"><span>Total X's (optional)</span><input name="xs" type="number" min="0" max="999" inputmode="numeric"></label>
         <p class="join-error pa-wide" id="pa-manual-err" role="alert" hidden></p>
-        <button class="btn btn-red pa-wide" type="submit">Save tournament</button></form>`}
+        <button class="btn btn-red pa-wide" type="submit">${editingId ? "Save changes" : "Save tournament"}</button>${editingId ? `<button class="btn btn-outline pa-wide" type="button" data-canceledit>Cancel editing</button>` : ""}</form>`}
   </section>`;
 }
 async function findTournaments(q) {
@@ -526,6 +536,24 @@ async function findTournaments(q) {
 }
 root.addEventListener("submit", async (e) => {
   const a = kids[cur];
+  if (e.target.classList.contains("pa-rfamform")) {
+    e.preventDefault();
+    const f = e.target, err = f.querySelector(".pa-rfam-err");
+    const vals = [...f.querySelectorAll("input")].map((i) => i.value === "" ? NaN : Math.round(+i.value));
+    const total = +f.dataset.total, sum = vals.reduce((t, n) => t + n, 0);
+    if (vals.some((n) => !(n >= 0))) { err.textContent = "Enter a score for every round."; return; }
+    if (sum !== total) { err.textContent = `Those add up to ${sum}, but the total is ${total}.`; return; }
+    try {
+      await addDoc(collection(db, "archerlog"), {
+        rosterId: a.id, email: String(viewer.email).toLowerCase(), type: "rounds", tid: f.dataset.tid, program: f.dataset.prog,
+        date: /^\d{4}-\d{2}-\d{2}$/.test(f.dataset.date) ? f.dataset.date : todayYmd(), rounds: vals, createdAt: serverTimestamp()
+      });
+      if (f.dataset.old) await deleteDoc(doc(db, "archerlog", f.dataset.old)).catch(() => {});
+      logs = await loadLogs();
+      render();
+    } catch { err.textContent = "That didn't save. Please try again."; }
+    return;
+  }
   if (e.target.id === "pa-find") {
     e.preventDefault();
     const q = e.target.elements.q.value.trim();
@@ -544,13 +572,16 @@ root.addEventListener("submit", async (e) => {
     if (!f.name.value.trim()) return bad("Please enter the tournament name.");
     if (!f.date.value) return bad("Please enter the date.");
     if (!rounds.length || rounds.some((n) => n > 1440)) return bad("Please enter a score for at least one round.");
-    const place = int(f.place.value), of = int(f.of.value);
+    const place = int(f.place.value), of = int(f.of.value), xs = int(f.xs.value);
+    if (xs != null && (xs < 0 || xs > 999)) return bad("X's should be a number from 0 to 999.");
     try {
       await addDoc(collection(db, "archerlog"), {
         rosterId: a.id, email: String(viewer.email).toLowerCase(), type: "tournament", program: f.program.value, date: f.date.value,
         location: f.location.value.trim(), name: f.name.value.trim(), org: f.org.value, bow: f.bow.value, division: f.division.value.trim(),
-        rounds, ...(place ? { place } : {}), ...(of ? { of } : {}), createdAt: serverTimestamp()
+        rounds, ...(place ? { place } : {}), ...(of ? { of } : {}), ...(xs != null ? { xs } : {}), createdAt: serverTimestamp()
       });
+      // Editing: the new copy is saved, so remove the old one.
+      if (editingId) { await deleteDoc(doc(db, "archerlog", editingId)).catch(() => {}); editingId = null; }
       logs = await loadLogs();
       sentNote = `Saved ${esc(f.name.value.trim())}.`;
       program = f.program.value; seasonSel = "";
@@ -631,7 +662,22 @@ function lineChart(pts, max, color) {
 
 root.addEventListener("click", async (e) => {
   const am = e.target.closest("[data-addmode]"), st = e.target.closest("[data-sendt]"), dl = e.target.closest("[data-dellog]"), po = e.target.closest("[data-pout]");
-  if (am) { addMode = am.dataset.addmode; sentNote = ""; render(); return; }
+  if (am) { addMode = am.dataset.addmode; sentNote = ""; editingId = null; render(); return; }
+  if (e.target.closest("[data-canceledit]")) { editingId = null; render(); return; }
+  const ed = e.target.closest("[data-editlog]");
+  if (ed) {
+    const l = logs.find((x) => x.id === ed.dataset.editlog);
+    if (!l) return;
+    editingId = l.id; addMode = "manual"; sentNote = "";
+    render();
+    const f = $("#pa-manual").elements;
+    f.name.value = l.name || ""; f.date.value = l.date || ""; f.location.value = l.location || ""; f.program.value = l.program || "indoor";
+    f.org.value = l.org || "other"; f.bow.value = l.bow || f.bow.value; f.division.value = l.division || "";
+    ["r1", "r2", "r3", "r4"].forEach((k, i) => { f[k].value = (l.rounds || [])[i] ?? ""; });
+    f.place.value = l.place || ""; f.of.value = l.of || ""; f.xs.value = l.xs ?? "";
+    $("#pa-manual").scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
   if (po) { practiceOut = +po.dataset.pout; render(); return; }
   if (dl) {
     if (!confirm("Delete this score?")) return;
