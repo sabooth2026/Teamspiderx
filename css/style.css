@@ -1131,3 +1131,4 @@ tr.ev-past td{opacity:.55}
 .pa-orgtag { display: inline-block; border-left: 3px solid var(--oc); padding-left: 8px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 @media (max-width: 900px) { .pa-orgs { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 520px) { .pa-orgs { grid-template-columns: 1fr; } }
+.tourn-refresh { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 16px 0 8px; }
