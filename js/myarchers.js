@@ -181,6 +181,8 @@ document.addEventListener("click", (e) => {
 function programOf(p, row) {
   const n = `${p.name || ""} ${p.source === "tfaa" ? "tfaa" : ""}`;
   if (p.venue === "indoor" || p.venue === "outdoor") return p.venue;
+  // HLSR Target is shot indoors (NRG Center), even though it's held in October.
+  if (orgOf(p) === "hlsr") return "indoor";
   if (p.org === "hlsr3d" || p.source === "asa" || /\basa\b|3-?d/i.test(n)) return "outdoor";
   if (/indoor|vegas|tfaa|lancaster/i.test(n)) return "indoor";
   if (/outdoor|target|field|3-?d|usat|720|gator cup|showdown|buckeye/i.test(n)) return "outdoor";
@@ -276,7 +278,7 @@ function historyFor(a) {
     const total = rr.reduce((t, n) => t + n, 0), org = ORG[l.org] ? l.org : "other", prog = l.program === "outdoor" ? "outdoor" : "indoor";
     const rmax = roundMax(org, prog);
     // One box with a multi-round total (566 for a 600): count the rounds from the total.
-    const split = rr.length === 1 && total > rmax;
+    const split = rr.length === 1 && total > rmax && org !== "asa" && org !== "hlsr3d";
     const rounds = split ? Math.ceil(total / rmax) : rr.length;
     out.push({
       id: l.id, manual: true, name: l.name, location: l.location || "", date: l.date, program: prog, org, season: seasonOf(l.date),
@@ -298,7 +300,7 @@ function chartSVG(pts, scale) {
   const vals = pts.map(val);
   let lo = Math.min(...vals), hi = Math.max(...vals);
   const pad = Math.max(3, (hi - lo) * 0.15);
-  lo = Math.max(0, Math.floor((lo - pad) / 5) * 5); hi = Math.min(scale, Math.ceil((hi + pad) / 5) * 5);
+  lo = Math.max(0, Math.floor((lo - pad) / 5) * 5); hi = Math.min(Math.max(scale, ...vals), Math.ceil((hi + pad) / 5) * 5);
   if (hi <= lo) hi = lo + 10;
   const ts = pts.map((p) => parseYmd(p.date)?.getTime() ?? 0);
   const t0 = Math.min(...ts), t1 = Math.max(...ts);
@@ -427,7 +429,7 @@ function render() {
       <div class="pa-org-row"><div><span class="pa-lab">Season best</span><span class="pa-big">${best.bestRound}</span></div>
         <div><span class="pa-lab">Average</span><span class="pa-big pa-big-s">${avg}</span></div>${xsTotal != null ? `
         <div><span class="pa-lab">${o.id === "asa" || o.id === "hlsr3d" ? "Total 12s" : "Total X's"}</span><span class="pa-big pa-big-s">${xsTotal}</span></div>` : ""}</div>
-      <span class="muted-s">Out of ${max} per round · best round at ${esc(best.name)} · ${totalRounds} round${totalRounds > 1 ? "s" : ""} in ${n} tournament${n > 1 ? "s" : ""}${guessed ? " · *some events only list a total, so it's split evenly" : ""}</span></div>`;
+      <span class="muted-s">${o.id === "hlsr3d" ? "Qualifying plus finals, so totals can go past 240" : `Out of ${max} per round`} · best round at ${esc(best.name)} · ${totalRounds} round${totalRounds > 1 ? "s" : ""} in ${n} tournament${n > 1 ? "s" : ""}${guessed ? " · *some events only list a total, so it's split evenly" : ""}</span></div>`;
   }).join("");
   const podiums = mine.filter((h) => h.podium).length;
   const stat = (lab, big, small, cls = "") => `<div class="pa-stat"><span class="pa-lab">${lab}</span><span class="pa-big">${big ?? "—"}</span><span class="muted-s ${cls}">${small}</span></div>`;
