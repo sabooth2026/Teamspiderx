@@ -1157,3 +1157,29 @@ tr.ev-past td{opacity:.55}
 .pa-rfam-lab { width: 100%; text-align: right; } .pa-rfamform input::placeholder { color: #737373; }
 .evreq-box { border: 1px solid #5A4415; background: #1A1408; padding: 16px 18px; margin: 0 0 18px; } .evreq-h { font: 800 22px var(--display); text-transform: uppercase; margin: 0 0 10px; } .evreq-list { list-style: none; margin: 0; padding: 0; } .evreq-list li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid #3A2E10; flex-wrap: wrap; }
 .pa-results-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-top: 16px; }
+/* My Archers: open an organization, all events, year over year */
+.pa-org-btn { font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; }
+.pa-org-btn:hover { border-color: #404040; border-top-color: var(--oc); background: #181818; }
+.pa-org-btn.is-open { border-color: var(--oc); background: #181818; }
+.pa-org-more { font-size: 13px; font-weight: 600; color: #D4D4D4; margin-top: 2px; }
+.pa-orgpanel { border-top: 3px solid var(--oc); display: flex; flex-direction: column; gap: 14px; }
+.pa-h3 { font: 800 24px/1 var(--display); text-transform: uppercase; margin: 0 0 4px; }
+.pa-src { display: inline-block; margin-top: 4px; padding: 1px 7px; font-size: 11px; color: #A3A3A3; border: 1px solid #404040; }
+.pa-all, .pa-yoy { display: flex; flex-direction: column; gap: 16px; }
+.pa-filters { display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: flex-end; }
+.pa-filters label { display: flex; flex-direction: column; gap: 6px; }
+.pa-filters select { min-height: 44px; padding: 8px 12px; background: #0F0F0F; color: #FFF; border: 1px solid #404040; font: 500 15px var(--body, Inter, system-ui, sans-serif); }
+.pa-count { margin-left: auto; padding-bottom: 10px; }
+.pa-more { align-self: center; }
+.pa-yoy-pick button { display: inline-flex; align-items: center; gap: 8px; }
+.pa-yoy-pick i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+.pa-yoy-pick small { font-family: Inter, system-ui, sans-serif; font-size: 12px; color: #A3A3A3; text-transform: none; letter-spacing: 0; }
+.pa-yoy-event { display: flex; flex-direction: column; gap: 10px; }
+.pa-yoy-name { font-weight: 700; }
+.pa-yoy-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.pa-yoy-card { background: #0F0F0F; border: 1px solid #262626; padding: 16px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.pa-yoy-best { border-color: var(--oc); }
+.pa-yoy-card .pa-big { font-size: 40px; }
+.pa-up { color: #4ADE80; font-size: 13px; font-weight: 600; }
+.pa-down { color: #F87171; font-size: 13px; font-weight: 600; }
+@media (max-width: 640px) { .pa-count { margin-left: 0; } }
