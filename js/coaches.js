@@ -1510,7 +1510,7 @@ async function loadTournaments() {
     <li class="tourn-item">
       <button class="tourn-open" data-open="${esc(t.id)}">
         <span class="tourn-name">${esc(t.name)}</span>
-        <span class="tourn-meta">${esc(t.startDate || "")} · ${esc(t.location || "")} · ${{ be: "Between Ends", eosa: "Eyes on Score (archive)", eos: "Eyes on Score", tfaa: "Texas Field Archery", asa: "ASA", ianseo: "Ianseo" }[t.source] || ""}</span>
+        <span class="tourn-meta">${esc(t.startDate || "")} · ${esc(t.location || "")} · ${{ be: "Between Ends", eosa: "Eyes on Score (archive)", eos: "Eyes on Score", tfaa: "Texas Field Archery", asa: "ASA", ianseo: "Ianseo", eosweb: "eyesonscore.com (saved copy)" }[t.source] || ""}</span>
       </button>
       <button class="link-btn danger" data-tdel="${esc(t.id)}">Remove</button>
     </li>`).join("") : `<li class="empty">No tournaments yet. Add one above.</li>`;
@@ -1808,6 +1808,14 @@ async function showResults(id, quiet) {
     box.scrollIntoView({ behavior: "smooth", block: "start" });
   }
   try {
+    // Old eyesonscore.com web pages: copied once into the public results, nothing to pull again.
+    if (t.source === "eosweb") {
+      const p = await readPublic(t.id);
+      if (!p) throw new Error("No saved copy of these results.");
+      renderSections(p.sections || []);
+      showPublicControls(p);
+      return;
+    }
     const { sections } = await computeResults(t.source, t.extId, (f, l) => !!matchRoster(f, l));
     applyRoundFix(t, sections);
     renderSections(sections);
@@ -2980,6 +2988,7 @@ $("#tourn-refresh").addEventListener("click", async (e) => {
   let ok = 0, bad = 0;
   for (const [i, t] of tournaments.entries()) {
     note.textContent = `Refreshing ${i + 1} of ${tournaments.length}: ${t.name}…`;
+    if (t.source === "eosweb") { ok++; continue; } // saved copy of an old eyesonscore.com page
     try {
       const { sections } = await computeResults(t.source, t.extId, (f, l) => !!matchRoster(f, l));
       applyRoundFix(t, sections);
