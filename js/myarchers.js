@@ -815,7 +815,7 @@ function lbGroupFor(a) {
 function lbHistories() {
   if (lbCache && lbCache.n === results.length) return lbCache.map;
   const map = new Map();
-  for (const x of lbBoard.archers || []) map.set(x.id, historyFor({ id: "lb-" + x.id, firstName: x.key, lastName: "" }));
+  for (const x of lbBoard.archers || []) map.set(x.id, historyFor({ id: x.id, firstName: x.key, lastName: "" }));
   lbCache = { n: results.length, map };
   return map;
 }
