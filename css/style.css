@@ -1438,3 +1438,12 @@ tr.ev-past td{opacity:.55}
 .pk-tally{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .pa-due,.pk-due{color:#F5B942;font-weight:700;font-size:14px;margin:0}
 .pa-pk-links{font-size:13px;display:block;margin-top:8px}
+/* Where a pin came from */
+.pa-pin-src{list-style:none;margin:-2px 0 8px 34px;padding:10px 12px;display:grid;gap:3px;font-size:14px;border:1px solid #404040;background:#0F0F0F}
+.pa-pin-src.is-tour{border-color:#1E4D2E;background:#08140D}
+.pa-src-lead{font-weight:700;font-size:13px;color:#D4D4D4}
+.pa-pin-src.is-tour .pa-src-lead{color:#4ADE80}
+.pa-src-score strong{font-size:17px}
+.pa-src-link{font-size:13px}
+.pa-pin-st{margin-left:34px;gap:6px 12px}
+.pa-pin-st .link-btn{font-size:13px}
