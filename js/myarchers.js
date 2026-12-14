@@ -15,7 +15,7 @@ import {
 import { getFirestore, collection, query, where, getDocs, getDoc, doc, addDoc, setDoc, deleteDoc, updateDoc, arrayUnion, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
 import { pcardHTML } from "./pcard.js?v=6";
-import { PINS, mergeChart, needText } from "./pins-core.js?v=3";
+import { PINS, mergeChart, needText, columnFor } from "./pins-core.js?v=4";
 import { BE_API, eosGet } from "./results-core.js?v=9";
 
 const app = initializeApp(firebaseConfig);
@@ -1396,6 +1396,20 @@ function pinLine(i, label, done, note) {
   return `<li class="pa-pin${done ? "" : " pa-pin-next"}"><span class="pa-dot" style="${done ? `background:${p.color}` : ""}" aria-hidden="true"></span>
     <div><strong>${esc(label)}</strong><span class="muted-s">${esc(note)}</span></div></li>`;
 }
+// Where a pin came from: the tournament (or score report), the score, and what the pin needed.
+function pinSource(a, hit, prog, pin) {
+  if (!hit || !(hit.how === "tournament" || hit.how === "score") || hit.score == null) return "";
+  const sel = columnFor(chart, prog, hit.bow || "", hit.round || "");
+  const need = sel ? needText(chart, sel, pin, hit.distance || "") : "";
+  const day = hit.date ? fmtDate(parseYmd(hit.date)) : "";
+  const tour = hit.how === "tournament";
+  const what = [hit.place, day, prog === "outdoor" && hit.distance ? hit.distance : ""].filter(Boolean).map(esc).join(" · ");
+  const lead = tour ? "✓ From a tournament" : hit.coachEntered ? "Score entered by a coach" : "Score report · approved by a coach";
+  return `<li class="pa-pin-src${tour ? " is-tour" : ""}"><span class="pa-src-lead">${lead}</span>
+    ${what ? `<span><strong>${what}</strong></span>` : ""}
+    <span class="pa-src-score">${tour && prog === "outdoor" ? "Best half" : "Shot"} <strong>${esc(hit.score)}</strong>${hit.x ? ` · ${esc(hit.x)}X` : ""}${need ? ` <span class="muted-s">· ${esc(PINS[pin].name)} needs ${esc(need)}</span>` : ""}</span>
+    ${hit.resultId ? `<a href="results.html?t=${encodeURIComponent(hit.resultId)}" target="_blank" rel="noopener" class="pa-src-link">See the results ↗</a>` : ""}</li>`;
+}
 function pinsBlock(a) {
   const log = (a.pinLog || []).slice().sort((x, y) => String(x.at || "").localeCompare(String(y.at || "")));
   const out = [];
@@ -1405,7 +1419,9 @@ function pinsBlock(a) {
     if (have >= 0) {
       const hit = [...log].reverse().find((l) => l.program === prog && l.pin === have);
       const when = hit && hit.at ? fmtDate(parseYmd(hit.at)) : "";
-      out.push(pinLine(have, `${name}: ${PINS[have].name} pin${PINS[have].elite && have === 7 ? " · SPIDERx Elite" : ""}`, true, [when ? `Earned ${when}` : "", hit && hit.score ? `score ${hit.score}` : ""].filter(Boolean).join(" · ") || "Current pin"));
+      const src = pinSource(a, hit, prog, have);
+      out.push(pinLine(have, `${name}: ${PINS[have].name} pin${PINS[have].elite && have === 7 ? " · SPIDERx Elite" : ""}`, true, src ? (hit && hit.at ? `Earned ${fmtDate(parseYmd(hit.at))}` : "") : [when ? `Earned ${when}` : "", hit && hit.score ? `score ${hit.score}` : ""].filter(Boolean).join(" · ") || "Current pin"));
+      if (src) out.push(src);
       const owedK = `${prog}:${have}`;
       const ow = owedOf(a);
       out.push(`<li class="pa-pin-st">${ow.includes(owedK) ? `<span class="pa-st pa-st-wait">To pick up</span>` : ow.includes(owedK + ":r") ? `<span class="pa-st pa-st-wait">Replacement to pick up · $${REPLACE_COST.toFixed(2)}</span>`
