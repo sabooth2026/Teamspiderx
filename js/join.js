@@ -188,7 +188,9 @@ function startForm(path, prefill = {}) {
   if (!existing) form.elements.plan.value = "monthly";
   $("#pick-label").textContent = existing ? "A coach will look for" : "In OrgMyRange you'll choose";
   $("#account-field").hidden = !existing;
-  $("#join-submit").textContent = existing ? "Send to a coach →" : "Continue to payment →";
+  $("#pay-section").hidden = mode !== "new";
+  if (mode === "new") { form.elements.pay.value = "online"; }
+  syncPay();
   list.innerHTML = (found.length && mode !== "new" ? found : [{ first: prefill.first, last: prefill.last }]).map((a, i) => archerFields(i, a)).join("");
   renumber();
   const f = form.elements;
@@ -197,6 +199,16 @@ function startForm(path, prefill = {}) {
   window.scrollTo({ top: 0 });
   $("#form-title").focus?.();
 }
+
+/* ---------------- New sign-ups: how will you pay? ---------------- */
+const payChoice = () => mode === "new" ? ((document.querySelector('input[name="pay"]:checked') || {}).value || "online") : "";
+function syncPay() {
+  const pay = payChoice();
+  $("#payhow-field").hidden = pay !== "already";
+  $("#pick-label").textContent = mode === "existing" || pay === "already" ? "A coach will look for" : pay === "unsure" ? "Your membership" : "In OrgMyRange you'll choose";
+  $("#join-submit").textContent = mode === "existing" || pay === "already" || pay === "unsure" ? "Send to a coach →" : "Continue to payment →";
+}
+document.querySelectorAll('input[name="pay"]').forEach((r) => r.addEventListener("change", syncPay));
 
 /* ---------------- Submit ---------------- */
 // Coaches can replace the registration packet (Coaches → Sign-ups); site/packet points to the current PDF.
@@ -244,6 +256,9 @@ form.addEventListener("submit", async (e) => {
     status: mode === "existing" ? "verify" : "pending", source: "website", createdAt: serverTimestamp()
   };
   if (mode === "existing" && f.accountName.value.trim()) data.accountName = f.accountName.value.trim().slice(0, 80);
+  const pay = payChoice();
+  if (pay) data.pay = pay;
+  if (pay === "already") data.payHow = f.payHow.value === "shop" ? "shop" : "phone";
   const btn = $("#join-submit");
   const label = btn.textContent;
   btn.disabled = true;
@@ -255,19 +270,26 @@ form.addEventListener("submit", async (e) => {
     btn.textContent = label;
     return fail("Sorry, we couldn't save this. Please try again, or email IamTeamSPIDERx@gmail.com.", btn);
   }
-  if (mode === "existing") showThanks({ parentFirst, archers });
+  if (mode === "existing" || pay === "already" || pay === "unsure") showThanks({ parentFirst, archers, pay, payHow: data.payHow });
   else showPay({ parentFirst, archers, membership, plan });
 });
 
 function setSteps(i) {
   document.querySelectorAll(".join-steps li").forEach((li, n) => { li.classList.toggle("is-current", n === i); li.classList.toggle("is-done", n < i); });
 }
-function showThanks({ parentFirst, archers }) {
+function showThanks({ parentFirst, archers, pay = "", payHow = "" }) {
   $("#join-step1").hidden = true;
   $("#join-thanks").hidden = false;
   setSteps(2);
   $("#thanks-title").textContent = `Thanks, ${parentFirst}. You're all set for now`;
-  $("#thanks-lede").textContent = `A coach will confirm ${joinNames(archers.map((a) => a.first))}'s membership in OrgMyRange and email you our team WhatsApp invite. If we can't find a payment, we'll reach out with how to start one.`;
+  const names = joinNames(archers.map((a) => a.first));
+  $("#thanks-lede").textContent = pay === "already"
+    ? `We told the coaches you already pay ${payHow === "shop" ? "at the shop" : "by phone"}. Once a coach confirms ${names}'s membership, you can sign in to My Archers with the email you just used.`
+    : pay === "unsure"
+      ? `A coach will call or text you about payment for ${names}. Once that's sorted, you can sign in to My Archers with the email you just used.`
+      : `A coach will confirm ${names}'s membership in OrgMyRange and email you our team WhatsApp invite. If we can't find a payment, we'll reach out with how to start one.`;
+  $("#thanks-steps").hidden = !pay;
+  $("#thanks-ma").hidden = !pay;
   window.scrollTo({ top: 0 });
   $("#thanks-title").focus();
 }
