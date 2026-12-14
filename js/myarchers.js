@@ -902,7 +902,7 @@ function challengesBlock(a) {
         ${Object.entries(CH_METRICS).map(([k, v], i) => `<label class="pa-chal-metric"><input type="radio" name="metric" value="${k}"${i ? "" : " checked"}><span>${v}</span></label>`).join("")}</fieldset>
       <div class="pa-form pa-form-row">
         <label class="field"><span>Target face (score challenges)</span><select name="face">${FACES.map((f) => `<option value="${f.id}">${esc(f.name)}${f.hint ? ` (${esc(f.hint)})` : ""}</option>`).join("")}</select></label>
-        <label class="field"><span>Starts (7 days)</span><input name="start" type="date" value="${next}" min="${today}"></label>
+        <label class="field"><span>Starts (7 days)</span><input name="start" type="date" value="${today}" min="${today}"></label>
         <label class="field"><span>Barebow bonus per 300</span><input name="bonus" type="number" min="0" max="60" value="20" inputmode="numeric"></label>
       </div>
       <fieldset><legend class="pa-lab">Challenge who? (up to 6)</legend>
