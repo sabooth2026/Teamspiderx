@@ -721,25 +721,30 @@ function whatsappSide(a) {
 
 /* ---------- Parents who shoot: a free "parent archer" profile in the same family ---------- */
 const myEmail = () => String(viewer && viewer.email || "").toLowerCase();
-const hasParentArcher = () => kids.some((k) => k.parentArcher && String(k.loginEmail || "") === myEmail());
+// Up to 2 parent archers per family login (mom and dad can both shoot).
+const parentCount = () => kids.filter((k) => k.parentArcher && String(k.loginEmail || "") === myEmail()).length;
 function parentInvite() {
-  if (coachView || selfView || hasParentArcher() || !kids.some((k) => !k.parentArcher)) return "";
+  const n = parentCount();
+  if (coachView || selfView || n >= 2 || !kids.some((k) => !k.parentArcher)) return "";
   return `<div class="pa-box pa-side-box pa-addbox">
-    <h2 class="pa-lab" style="color:#FF9A9A">Do you shoot too?</h2>
-    <p class="muted-s" style="color:#D4D4D4">Add yourself as an archer. It's <strong>free for SPIDERx parents</strong>: track your own scores, records and goals.</p>
-    <button type="button" class="btn ${addPanel === "me" ? "btn-outline" : "btn-red"}" data-addpanel="me" aria-expanded="${addPanel === "me"}">+ Add myself</button></div>`;
+    <h2 class="pa-lab" style="color:#FF9A9A">${n ? "Does another parent shoot?" : "Do you shoot too?"}</h2>
+    <p class="muted-s" style="color:#D4D4D4">${n ? "Add a second parent as an archer, also free. They share this family login and info." : "Add yourself as an archer. It's <strong>free for SPIDERx parents</strong>: track your own scores, records and goals."}</p>
+    <p class="muted-s">You will NOT be listed on the website.</p>
+    <button type="button" class="btn ${addPanel === "me" ? "btn-outline" : "btn-red"}" data-addpanel="me" aria-expanded="${addPanel === "me"}">${n ? "+ Add another parent" : "+ Add myself"}</button></div>`;
 }
 function parentForm() {
   const child = kids.find((k) => !k.parentArcher) || kids[0];
-  const [pf, ...pl] = String(child.parent || "").trim().split(/\s+/);
+  const second = parentCount() > 0;
+  const [pf, ...pl] = second ? [""] : String(child.parent || "").trim().split(/\s+/);
   const famName = child.lastName || pl.join(" ");
   const wa = waList(child);
   const y = new Date().getFullYear();
   return `<section class="pa-box pa-add" aria-labelledby="pa-me-h">
-    <div class="pa-chart-head"><h2 class="pa-h2" id="pa-me-h">Add yourself as an archer</h2><span><span class="pa-free">Free · parent archer</span> <button type="button" class="link-btn" data-closeadd>Close ✕</button></span></div>
+    <div class="pa-chart-head"><h2 class="pa-h2" id="pa-me-h">${second ? "Add another parent as an archer" : "Add yourself as an archer"}</h2><span><span class="pa-free">Free · parent archer</span> <button type="button" class="link-btn" data-closeadd>Close ✕</button></span></div>
     <form id="pa-me" class="pa-form" data-child="${esc(child.id)}" novalidate>
       <label class="field"><span>First name</span><input name="first" maxlength="60" required autocomplete="given-name" value="${esc(pf || "")}"></label>
-      <label class="field"><span>Last name</span><input name="last" maxlength="60" required autocomplete="family-name" value="${esc(pl.join(" ") || child.lastName || "")}"></label>
+      <label class="field"><span>Last name</span><input name="last" maxlength="60" required autocomplete="family-name" value="${esc(second ? "" : pl.join(" ") || child.lastName || "")}"></label>
+      <p class="muted-s pa-wide">Parent archers are NOT listed on the website. Only your family and the coaches see this profile.</p>
       <label class="field"><span>Birthday</span><input name="bday" type="date" required min="${y - 100}-01-01" max="${y - 18}-12-31"></label>
       <label class="field"><span>Men / women</span><select name="g" required><option value="">Choose…</option><option value="Male">Men</option><option value="Female">Women</option></select></label>
       <label class="field"><span>Bow style</span><select name="bow" required><option value="">Choose…</option>${["Compound", "Recurve", "Barebow", "Fixed Pins", "Bowhunter", "Traditional"].map((b) => `<option>${b}</option>`).join("")}</select></label>
@@ -1082,7 +1087,7 @@ function render() {
   <div class="pa-top">
     <div><p class="eyebrow">${coachView ? "Coach preview · what this parent sees" : "Parents"}</p><h1 class="h2">My Archers</h1>
       <p class="muted">${coachView ? "" : `Signed in as ${esc(viewer.email)} · `}<button type="button" class="link-btn" data-signout>Sign out</button></p></div>
-    ${kids.length > 1 ? `<div class="pa-tabs" role="tablist" aria-label="Choose archer">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur}" data-kid="${i}">${esc(k.firstName)}${k.parentArcher && String(k.loginEmail || "") === myEmail() ? " (you)" : ""}</button>`).join("")}</div>` : ""}
+    ${kids.length > 1 ? `<div class="pa-tabs" role="tablist" aria-label="Choose archer">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur}" data-kid="${i}">${esc(k.firstName)}${k.parentArcher ? " · parent" : ""}</button>`).join("")}</div>` : ""}
   </div>
 
   ${birthdayBlock(a)}
@@ -1675,7 +1680,8 @@ root.addEventListener("submit", async (e) => {
   const child = kids.find((k) => k.id === e.target.dataset.child);
   const email = myEmail();
   const slugp = (t) => String(t).toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  const id = `${slugp(first)}-${slugp(last)}-parent`.slice(0, 100);
+  let id = `${slugp(first)}-${slugp(last)}-parent`.slice(0, 100);
+  if (kids.some((k) => k.id === id)) id = `${id}-2`;
   const data = {
     firstName: first, lastName: last, gender: f.g.value, division: f.bow.value, birthDate: bday, birthYear: +bday.slice(0, 4),
     club: f.club.value.trim().slice(0, 80), email, loginEmail: email, parent: `${first} ${last}`, phone: String(child.phone || "").slice(0, 30),
