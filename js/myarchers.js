@@ -790,13 +790,25 @@ async function loadChallenges() {
   }
 }
 // Fair play: compound uses the inner 10 (10s that aren't X count 9) when other bows are in it; barebow gets bonus points per 300 vs other bows.
+// Per-archer handicap (hcap[rid] = { p: points per 300 round, i: "x" = only X's count 10 / "big" = full 10 ring / missing = auto by bow }).
+function chInner(c, rid) {
+  const h = (c.hcap || {})[rid] || {}, bow = (c.bows || {})[rid] || "", bows = Object.values(c.bows || {});
+  if (h.i === "x") return true;
+  if (h.i === "big") return false;
+  return bow === "Compound" && bows.some((b) => b !== "Compound");
+}
+function chPoints(c, rid) {
+  const h = (c.hcap || {})[rid] || {}, bow = (c.bows || {})[rid] || "", bows = Object.values(c.bows || {});
+  if (h.p != null && h.p !== "") return +h.p || 0;
+  return bow === "Barebow" && bows.some((b) => b !== "Barebow") ? +c.bonus || 0 : 0;
+}
 function chScore(c, rid, e) {
-  const bow = (c.bows || {})[rid] || "", bows = Object.values(c.bows || {});
   let v = +e.s || 0;
-  if (bow === "Compound" && bows.some((b) => b !== "Compound")) v -= +e.t || 0;
-  if (bow === "Barebow" && bows.some((b) => b !== "Barebow")) v += (+c.bonus || 0) * ((+e.o || 300) / 300);
+  if (chInner(c, rid)) v -= +e.t || 0;
+  v += chPoints(c, rid) * ((+e.o || 300) / 300);
   return Math.round(v * 10) / 10;
 }
+const chHcapText = (c, rid) => { const p = chPoints(c, rid), parts = []; if (p) parts.push(`${p > 0 ? "+" : ""}${p}/300`); if (chInner(c, rid)) parts.push("X = 10"); return parts.join(" · "); };
 function standings(c) {
   return (c.members || []).filter((rid) => (c.status || {})[rid] === "in").map((rid) => {
     const log = ((c.log || {})[rid] || []).filter((e) => e.d >= c.start && e.d <= c.end);
@@ -824,19 +836,24 @@ function challengeCard(c, a) {
       <span class="muted-s">${esc(fmtDate(parseYmd(c.start)))}–${esc(fmtDate(parseYmd(c.end)))} · ${done ? "finished" : live ? `${Math.round((parseYmd(c.end) - parseYmd(today)) / 864e5) + 1} days left` : "starts " + esc(fmtDate(parseYmd(c.start)))}</span></div>
     ${winner ? `<p class="pa-chal-win">🏆 <strong>${esc(winner.rid === a.id ? `${a.firstName} won!` : `${winner.name} won`)}</strong> with ${winner.val}${unit ? " " + unit : ""}</p>` : ""}
     <div class="pa-scroll"><table class="pa-table"><thead><tr><th>#</th><th>Archer</th>${isScore ? `<th class="num">Score</th><th class="num">Challenge</th>` : `<th class="num">${unit === "arrows" ? "Arrows" : "Days"}</th>`}<th class="num">${isScore ? "Rounds" : "Entries"}</th></tr></thead><tbody>
-      ${rows.map((r, i) => `<tr${r.rid === a.id ? ` class="pa-lb-me"` : ""}><td>${r.val ? i + 1 : "–"}</td><td>${esc(r.name)}${r.rid === a.id ? " (you)" : ""} <span class="muted-s">${esc(r.bow)}</span></td>${isScore ? `<td class="num">${r.rawv ?? "—"}</td><td class="num"><strong>${r.val ?? "—"}</strong></td>` : `<td class="num"><strong>${r.val || 0}</strong></td>`}<td class="num">${r.n}</td></tr>`).join("")}
+      ${rows.map((r, i) => `<tr${r.rid === a.id ? ` class="pa-lb-me"` : ""}><td>${r.val ? i + 1 : "–"}</td><td>${esc(r.name)}${r.rid === a.id ? " (you)" : ""} <span class="muted-s">${esc(r.bow)}${isScore && chHcapText(c, r.rid) ? ` · ${esc(chHcapText(c, r.rid))}` : ""}</span></td>${isScore ? `<td class="num">${r.rawv ?? "—"}</td><td class="num"><strong>${r.val ?? "—"}</strong></td>` : `<td class="num"><strong>${r.val || 0}</strong></td>`}<td class="num">${r.n}</td></tr>`).join("")}
     </tbody></table></div>
     ${pending.length && !done ? `<p class="muted-s">Waiting on: ${esc(pending.join(", "))}</p>` : ""}
-    ${isScore && Object.values(c.bows || {}).some((b, _, all) => all.some((x) => x !== b)) ? `<p class="muted-s">Fair play: compound counts only X's as 10 (inner 10)${+c.bonus ? `; barebow gets +${+c.bonus} per 300 round` : ""}.</p>` : ""}
+    ${isScore && (c.members || []).some((rid) => chHcapText(c, rid)) ? `<p class="muted-s">Handicaps: "X = 10" means only X's count as 10 (other 10s count 9); "+5/300" adds 5 points per 300 round.</p>` : ""}
     ${canLog ? `<form class="pa-form pa-form-row pa-chal-log" data-chal="${esc(c.id)}" novalidate>
       <label class="field"><span>Date</span><input name="d" type="date" value="${today}" min="${c.start}" max="${today < c.end ? today : c.end}" required></label>
       ${isScore ? `<label class="field"><span>Score${face ? ` (out of ${face.out})` : ""}</span><input name="s" type="number" min="0" max="1440" inputmode="numeric" required></label>
         <label class="field"><span>X's</span><input name="x" type="number" min="0" max="200" inputmode="numeric"></label>
-        ${bow === "Compound" ? `<label class="field"><span>10s (not X)</span><input name="t" type="number" min="0" max="200" inputmode="numeric" required></label>` : ""}`
+        ${chInner(c, a.id) ? `<label class="field"><span>10s (not X)</span><input name="t" type="number" min="0" max="200" inputmode="numeric" required></label>` : ""}`
       : `<label class="field"><span>Arrows shot</span><input name="a" type="number" min="1" max="1000" inputmode="numeric" ${c.metric === "arrows" ? "required" : ""}></label>`}
       <button class="btn btn-red" type="submit">Log it</button><p class="join-error pa-wide" role="alert" hidden></p></form>` : ""}
     ${!coachView && c.by === a.id && !done ? `<button type="button" class="link-btn danger" data-chaldel="${esc(c.id)}">Cancel this challenge</button>` : ""}
   </div>`;
+}
+function hcapRow(rid, name, bow) {
+  return `<div class="pa-hcap-row" data-hc="${esc(rid)}"><span class="pa-hcap-name">${esc(name)} <small>${esc(bow || "")}</small></span>
+    <label class="field"><span>Bonus points / 300</span><input name="hp_${esc(rid)}" type="number" min="-50" max="50" inputmode="numeric" placeholder="Auto"></label>
+    <label class="field"><span>10s count as</span><select name="hi_${esc(rid)}"><option value="">Auto (by bow)</option><option value="big">Big 10</option><option value="x">X's only</option></select></label></div>`;
 }
 function challengesBlock(a) {
   const mine = chals.filter((c) => (c.members || []).includes(a.id) && (c.status || {})[a.id] === "in");
@@ -866,8 +883,10 @@ function challengesBlock(a) {
         <label class="field"><span>Barebow bonus per 300</span><input name="bonus" type="number" min="0" max="60" value="20" inputmode="numeric"></label>
       </div>
       <fieldset><legend class="pa-lab">Challenge who? (up to 6)</legend>
-        <div class="pa-chal-pick">${pool.map((x) => `<label class="pa-chal-p"><input type="checkbox" name="who" value="${esc(x.id)}"><span>${esc(x.n)} <small>${esc(x.bow)}${x.ad ? " · adult" : ""}</small></span></label>`).join("")}</div></fieldset>
-      <p class="muted-s">Fair play like USA Archery: compound scores with the inner 10 (only X's count 10) and barebow gets the bonus above when other bows are in the challenge.</p>
+        <div class="pa-chal-pick">${pool.map((x) => `<label class="pa-chal-p"><input type="checkbox" name="who" value="${esc(x.id)}" data-n="${esc(x.n)}" data-bow="${esc(x.bow)}"><span>${esc(x.n)} <small>${esc(x.bow)}${x.ad ? " · adult" : ""}</small></span></label>`).join("")}</div></fieldset>
+      <fieldset class="pa-hcap"><legend class="pa-lab">Handicaps (score challenges)</legend>
+        <p class="muted-s">Even things out. Give anyone bonus points per 300 round (use a minus to take points away), and choose how their 10s count: <strong>Big 10</strong> (the whole 10 ring) or <strong>X's only</strong> (only X's count 10, other 10s count 9). Leave on Auto for the usual rule: compound shoots X's only and barebow gets the bonus above when other bows are in it.</p>
+        <div class="pa-hcap-rows" id="pa-hcap-rows">${hcapRow(a.id, `${a.firstName} (you)`, (lbBoard.archers || []).find((x) => x.id === a.id)?.bow || bowOf(a.division))}</div></fieldset>
       <p class="join-error" id="pa-chal-err" role="alert" hidden></p>
       <button class="btn btn-red" type="submit">Send challenge →</button></form>`
       : `<p class="muted">Challenges use the team list from the leaderboard. Ask a coach to turn on team leaderboards first.</p>`) : ""}
@@ -1973,9 +1992,17 @@ root.addEventListener("submit", async (e) => {
     const meB = board.find((x) => x.id === me.id);
     const names = { [me.id]: meB ? meB.n : shortName(me) }, bows = { [me.id]: (meB && meB.bow) || bowOf(me.division) };
     for (const id of who) { const x = board.find((b) => b.id === id); names[id] = x ? x.n : "Archer"; bows[id] = x ? x.bow : ""; }
+    const hcap = {};
+    for (const id of [me.id, ...who]) {
+      const pv = f.elements["hp_" + id] ? f.elements["hp_" + id].value.trim() : "", iv = f.elements["hi_" + id] ? f.elements["hi_" + id].value : "";
+      const h = {};
+      if (pv !== "") { const n = Math.round(+pv); if (!Number.isFinite(n) || n < -50 || n > 50) return err("Bonus points must be between -50 and 50."); h.p = n; }
+      if (iv === "x" || iv === "big") h.i = iv;
+      if (Object.keys(h).length) hcap[id] = h;
+    }
     const btn = f.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = "Sending…";
     try {
-      const ref = await addDoc(collection(db, "chal"), {
+      const ref = await addDoc(collection(db, "chal"), { ...(Object.keys(hcap).length ? { hcap } : {}),
         by: me.id, metric, face: f.elements.face.value, start, end, bonus: Math.max(0, Math.min(60, Math.round(+f.elements.bonus.value || 0))),
         members: [me.id, ...who], names, bows, emails: [myEmail()], status: { [me.id]: "in" }, log: {}, lastBy: me.id, createdAt: serverTimestamp()
       });
@@ -2035,3 +2062,12 @@ root.addEventListener("submit", async (e) => {
     await loadCoachChallenges(); render();
   } catch (ex) { err(saveError(ex)); }
 }, true);
+
+// Handicap rows follow the archers picked for a new challenge.
+root.addEventListener("change", (e) => {
+  const cb = e.target.closest && e.target.closest('#pa-chalnew input[name="who"]');
+  if (!cb) return;
+  const box = $("#pa-hcap-rows");
+  if (cb.checked) { if (!box.querySelector(`[data-hc="${CSS.escape(cb.value)}"]`)) box.insertAdjacentHTML("beforeend", hcapRow(cb.value, cb.dataset.n, cb.dataset.bow)); }
+  else box.querySelector(`[data-hc="${CSS.escape(cb.value)}"]`)?.remove();
+});
