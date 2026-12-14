@@ -1281,6 +1281,7 @@ function openArcher(a) {
   f.elements.usaTeam.checked = !!(a && a.usaTeam);
   f.elements.usaYear.value = (a && a.usaYear) || "";
   f.elements.usaDivision.value = (a && a.usaDivision) || "";
+  f.elements.waText.value = waToText(a && a.whatsapp);
   pendingPhoto = null;
   $("#archer-photo-note").textContent = "Standing, waist up, team jersey on. The archer is cut out of the background for their player card. Then zoom and move them below and click Save.";
   $("#archer-photo-now").textContent = !a ? "Add a photo now or later." : hasPhoto(a) ? `${a.firstName} has a player card photo. Upload a new one to replace it.` : `${a.firstName} doesn't have a photo yet.`;
@@ -1297,6 +1298,9 @@ $("#archer-form").addEventListener("submit", async (e) => {
   if (!data.firstName || !data.lastName) return flash("First and last name are required.", "err");
   if (data.birthDate && !/^\d{4}-\d{2}-\d{2}$/.test(data.birthDate)) return flash("Birthday must be a date.", "err");
   if (data.birthDate) data.birthYear = data.birthDate.slice(0, 4);
+  const wa = waFromText(f.elements.waText.value);
+  if (wa.bad) return flash(`WhatsApp: couldn't read "${wa.bad}". Use: Mom, Sarah, (281) 555-0123`, "err");
+  data.whatsapp = wa.list;
   const id = f.dataset.id || rosterId(data);
   data.usaTeam = f.elements.usaTeam.checked;
   data.usaYear = f.elements.usaYear.value.trim().slice(0, 4);
@@ -1424,7 +1428,7 @@ $("#import-confirm").addEventListener("click", async () => {
 });
 
 $("#export-roster").addEventListener("click", () => {
-  const ws = XLSX.utils.json_to_sheet(roster.map((a) => Object.fromEntries(FIELDS.map(([k, label]) => [label, a[k] || ""]))));
+  const ws = XLSX.utils.json_to_sheet(roster.map((a) => ({ ...Object.fromEntries(FIELDS.map(([k, label]) => [label, a[k] || ""])), "WhatsApp": waToText(a.whatsapp).replace(/\n/g, "; ") })));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Roster");
   XLSX.writeFile(wb, "SPIDERx roster.xlsx");
@@ -3198,4 +3202,43 @@ document.addEventListener("change", async (ev) => {
   catch (err) { flash("Couldn't save: " + err.message, "err"); }
   lbPublished = true;
   loadLeaderboard().catch(() => {});
+});
+
+/* ---------- WhatsApp numbers on the roster ---------- */
+const WA_RELS = ["Mom", "Dad", "Archer", "Guardian", "Grandparent", "Other"];
+function waNorm(v) {
+  const t = String(v || "").trim(), d = t.replace(/\D/g, "");
+  if (t.startsWith("+")) return d.length >= 8 && d.length <= 15 ? "+" + d : "";
+  if (d.length === 10) return "+1" + d;
+  if (d.length === 11 && d[0] === "1") return "+" + d;
+  return "";
+}
+const waFmt = (p) => { const m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(p || ""); return m ? `(${m[1]}) ${m[2]}-${m[3]}` : p; };
+const waToText = (list) => (Array.isArray(list) ? list : []).filter((c) => c && c.phone).map((c) => [c.rel || "Other", c.name || "", waFmt(c.phone)].join(", ")).join("\n");
+// One per line: "Who, Name, Number" (name optional). "Who" is Mom / Dad / Archer / Guardian / Grandparent / Other.
+function waFromText(text) {
+  const list = [];
+  for (const line of String(text || "").split(/\n/).map((l) => l.trim()).filter(Boolean)) {
+    const parts = line.split(",").map((x) => x.trim());
+    const phone = waNorm(parts[parts.length - 1]);
+    if (!phone) return { bad: line, list };
+    const relRaw = parts.length > 1 ? parts[0] : "Other";
+    const rel = WA_RELS.find((r) => r.toLowerCase() === relRaw.toLowerCase()) || "Other";
+    const name = (parts.length > 2 ? parts.slice(1, -1).join(", ") : rel === "Other" && parts.length > 1 ? relRaw : "").slice(0, 40);
+    if (!list.some((c) => c.phone === phone) && list.length < 8) list.push({ rel, name, phone });
+  }
+  return { list };
+}
+// Copy every saved WhatsApp number (for adding people to the team group).
+document.addEventListener("click", async (ev) => {
+  if (!ev.target.closest("#copy-whatsapp")) return;
+  const seen = new Set(), lines = [];
+  for (const a of roster) for (const c of Array.isArray(a.whatsapp) ? a.whatsapp : []) {
+    if (!c || !c.phone || seen.has(c.phone)) continue;
+    seen.add(c.phone);
+    lines.push(`${c.phone}\t${a.firstName} ${a.lastName} · ${c.rel || ""}${c.name ? " " + c.name : ""}`);
+  }
+  const withNums = roster.filter((a) => Array.isArray(a.whatsapp) && a.whatsapp.length).length;
+  try { await navigator.clipboard.writeText(lines.join("\n")); flash(`Copied ${lines.length} WhatsApp number${lines.length === 1 ? "" : "s"} (${withNums} of ${roster.length} archers have numbers).`); }
+  catch { flash("Couldn't copy. Use Export to Excel instead.", "err"); }
 });

@@ -664,6 +664,57 @@ function birthdayBlock(a) {
     <div class="pa-bday-acts"><button class="btn btn-red" type="submit">Save birthday</button>${has ? `<button type="button" class="link-btn" data-bdaycancel>Cancel</button>` : ""}</div>
     <p class="join-error pa-wide" id="pa-bday-err" role="alert" hidden></p></form>`;
 }
+
+/* ---------- WhatsApp numbers (saved on the archer's roster profile) ---------- */
+const WA_RELS = ["Mom", "Dad", "Archer", "Guardian", "Grandparent", "Other"];
+let waEdit = false;
+const waList = (a) => Array.isArray(a.whatsapp) ? a.whatsapp.filter((c) => c && c.phone) : [];
+// US numbers: 10 digits → +1. Numbers that start with + keep their country code.
+function normPhone(v) {
+  const t = String(v || "").trim(), d = t.replace(/\D/g, "");
+  if (t.startsWith("+")) return d.length >= 8 && d.length <= 15 ? "+" + d : "";
+  if (d.length === 10) return "+1" + d;
+  if (d.length === 11 && d[0] === "1") return "+" + d;
+  return "";
+}
+const fmtPhone = (p) => { const m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(p || ""); return m ? `(${m[1]}) ${m[2]}-${m[3]}` : p; };
+const waSnoozed = (a) => { try { return +localStorage.getItem("spx-wa-later-" + a.id) > Date.now(); } catch { return false; } };
+function waRow(c, i) {
+  return `<div class="pa-wa-row" data-warow>
+    <label class="field"><span>Who</span><select name="rel">${WA_RELS.map((r) => `<option${r === (c.rel || (i === 0 ? "Mom" : i === 1 ? "Dad" : "Archer")) ? " selected" : ""}>${r}</option>`).join("")}</select></label>
+    <label class="field"><span>Name</span><input name="nm" maxlength="40" value="${esc(c.name || "")}" placeholder="e.g. Sarah"></label>
+    <label class="field"><span>WhatsApp number</span><input name="ph" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" value="${esc(c.phone ? fmtPhone(c.phone) : "")}" placeholder="(281) 555-0123"></label>
+    <button type="button" class="link-btn danger pa-wa-del" data-wadel aria-label="Remove this number">Remove</button></div>`;
+}
+// Top-of-page box: asks for numbers until saved, and is the editor when "Edit" is tapped.
+function whatsappBlock(a) {
+  const list = waList(a);
+  if (coachView) return list.length ? "" : `<div class="pa-bday pa-wa"><div><strong>No WhatsApp numbers for ${esc(a.firstName)}</strong><p class="muted-s">The family sees a box here asking them to add them.</p></div></div>`;
+  if (list.length && !waEdit) return "";
+  if (!list.length && !waEdit && waSnoozed(a)) return "";
+  const rows = (list.length ? list : [{}, {}]).map(waRow).join("");
+  const others = kids.filter((k) => k.id !== a.id);
+  return `<form class="pa-wa-form" id="pa-wa" data-rid="${esc(a.id)}" novalidate>
+    <div class="pa-wa-head">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#25D366" stroke-width="2" aria-hidden="true"><path d="M3 21l1.7-5A8.5 8.5 0 1 1 8 19.3L3 21z"/><path d="M9 9.5c.5 2.5 2.5 4.5 5 5l1.3-1.3 2 1-.6 1.8c-4 .3-8.7-4.4-8.4-8.4L10.1 7l1 2z"/></svg>
+      <div><strong class="pa-bday-h">${list.length ? `WhatsApp numbers for ${esc(a.firstName)}` : "Add phone numbers for WhatsApp updates"}</strong>
+        <p class="muted-s">Team news, schedule changes and results come through WhatsApp. Add everyone who should get them: mom, dad, ${esc(a.firstName)}, or anyone else. Only coaches can see these numbers.</p></div></div>
+    <div class="pa-wa-rows">${rows}</div>
+    <button type="button" class="link-btn" data-waadd>+ Add another number</button>
+    ${others.length ? `<label class="pa-wa-copy"><input type="checkbox" name="copy" checked> Use these numbers for ${others.map((k) => esc(k.firstName)).join(" and ")} too</label>` : ""}
+    <div class="pa-bday-acts"><button class="btn btn-red" type="submit">Save numbers</button>
+      ${list.length ? `<button type="button" class="link-btn" data-wacancel>Cancel</button>` : `<button type="button" class="link-btn" data-walater>Remind me later</button>`}</div>
+    <p class="join-error" id="pa-wa-err" role="alert" hidden></p></form>`;
+}
+// Left column summary once numbers are saved.
+function whatsappSide(a) {
+  const list = waList(a);
+  if (!list.length || waEdit) return "";
+  return `<div class="pa-box pa-side-box"><h2 class="pa-lab">WhatsApp updates</h2>
+    <ul class="pa-wa-list">${list.map((c) => `<li><span>${esc(c.rel || "")}${c.name ? ` · ${esc(c.name)}` : ""}</span><span class="muted-s">${esc(fmtPhone(c.phone))}</span></li>`).join("")}</ul>
+    ${coachView ? "" : `<button type="button" class="link-btn" data-waedit>Edit numbers</button>`}</div>`;
+}
+
 // Exact age on a date (NFAA and the Texas Ringer go by age on the day you shoot).
 const hasBday = (a) => /^\d{4}-\d{2}-\d{2}$/.test(String(a.birthDate || ""));
 const ageOn = (bd, d) => { const [y, m, dd] = bd.split("-").map(Number); let age = d.getFullYear() - y; if (d.getMonth() + 1 < m || (d.getMonth() + 1 === m && d.getDate() < dd)) age--; return age; };
@@ -994,12 +1045,14 @@ function render() {
   </div>
 
   ${birthdayBlock(a)}
+  ${whatsappBlock(a)}
   ${ageUpBlock(a)}
   <div class="pa-layout">
     <aside class="pa-side" aria-label="About ${esc(a.firstName)}">
       <div class="pa-card">${cardFor(a)}
         <div class="pa-card-acts"><button type="button" class="btn btn-outline btn-sm" ${pre("photo")}>Send a new photo</button></div></div>
       ${divisionsPanel(a)}
+      ${whatsappSide(a)}
       <div class="pa-box pa-side-box">
         <h2 class="pa-lab">Pins &amp; teams</h2>
         <ul class="pa-pins">${pinsBlock(a)}</ul>
@@ -1376,6 +1429,12 @@ root.addEventListener("click", async (e) => {
     return;
   }
   if (po) { practiceKey = po.dataset.pface; render(); return; }
+  if (e.target.closest("[data-waedit]")) { waEdit = true; render(); $("#pa-wa")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+  if (e.target.closest("[data-wacancel]")) { waEdit = false; render(); return; }
+  if (e.target.closest("[data-walater]")) { try { localStorage.setItem("spx-wa-later-" + kids[cur].id, String(Date.now() + 14 * 864e5)); } catch { /* */ } render(); return; }
+  if (e.target.closest("[data-waadd]")) { const box = $("#pa-wa .pa-wa-rows"); if (box.children.length < 8) { box.insertAdjacentHTML("beforeend", waRow({ rel: "Other" }, 9)); box.lastElementChild.querySelector("input").focus(); } return; }
+  const wd = e.target.closest("[data-wadel]");
+  if (wd) { const box = wd.closest(".pa-wa-rows"); wd.closest("[data-warow]").remove(); if (!box.children.length) box.insertAdjacentHTML("beforeend", waRow({}, 0)); return; }
   const ap = e.target.closest("[data-addpanel]");
   if (ap) { addPanel = addPanel === ap.dataset.addpanel ? "" : ap.dataset.addpanel; editingId = null; sentNote = ""; render(); if (addPanel) $("#pa-addwrap")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
   if (e.target.closest("[data-closeadd]")) { addPanel = ""; editingId = null; render(); return; }
@@ -1533,3 +1592,29 @@ root.addEventListener("submit", async (e) => {
 
 // Remember which folded sections are open across re-renders.
 root.addEventListener("toggle", (e) => { const d = e.target; if (d.dataset && d.dataset.fold) folds[d.dataset.fold] = d.open; }, true);
+
+// Save WhatsApp numbers to the roster profile (rules let a family change only these fields).
+root.addEventListener("submit", async (e) => {
+  if (e.target.id !== "pa-wa") return;
+  e.preventDefault();
+  const f = e.target, err = (m) => { const x = $("#pa-wa-err"); x.textContent = m; x.hidden = false; };
+  const list = [];
+  for (const row of f.querySelectorAll("[data-warow]")) {
+    const rel = row.querySelector('[name="rel"]').value, name = row.querySelector('[name="nm"]').value.trim().slice(0, 40), raw = row.querySelector('[name="ph"]').value.trim();
+    if (!raw && !name) continue;
+    const phone = normPhone(raw);
+    if (!phone) { row.querySelector('[name="ph"]').focus(); return err(`Please check the number for ${name || rel}. Use a 10-digit US number, or start with + and the country code.`); }
+    if (!list.some((c) => c.phone === phone)) list.push({ rel: WA_RELS.includes(rel) ? rel : "Other", name, phone });
+  }
+  if (!list.length) return err("Add at least one WhatsApp number.");
+  const targets = [kids.find((k) => k.id === f.dataset.rid), ...(f.elements.copy && f.elements.copy.checked ? kids.filter((k) => k.id !== f.dataset.rid) : [])];
+  const btn = f.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = "Saving…";
+  try {
+    for (const k of targets) {
+      await setDoc(doc(db, "roster", k.id), { whatsapp: list, whatsappBy: String(viewer.email || "").toLowerCase(), whatsappAt: serverTimestamp() }, { merge: true });
+      k.whatsapp = list;
+    }
+    waEdit = false;
+    render();
+  } catch (ex) { btn.disabled = false; btn.textContent = "Save numbers"; err(saveError(ex)); }
+});
