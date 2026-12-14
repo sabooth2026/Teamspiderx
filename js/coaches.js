@@ -3318,21 +3318,23 @@ function ccScore(c, rid, e) {
   let v = +e.s || 0;
   if (bow === "Compound" && bows.some((b) => b !== "Compound")) v -= +e.t || 0;
   if (bow === "Barebow" && bows.some((b) => b !== "Barebow")) v += (+c.bonus || 0) * ((+e.o || 300) / 300);
-  return Math.round(v * 10) / 10;
+  return Math.min(Math.round(v * 10) / 10, +e.o || 300);
 }
 function ccStandings(c) {
   const ents = ccEntries[c.id] || {};
   return (c.members || []).map((rid) => {
     const en = ents[rid] || {}, log = (en.log || []).filter((e) => e.d >= c.start && e.d <= c.end);
-    const sc = log.filter((e) => e.s != null).map((e) => ccScore(c, rid, e));
+    const se = log.filter((e) => e.s != null), sc = se.map((e) => ccScore(c, rid, e)), xs = se.map((e) => +e.x || 0);
     const arrows = log.reduce((t, e) => t + (+e.a || 0), 0), days = new Set(log.map((e) => e.d)).size;
     let val = null;
     if (c.metric === "avg" && sc.length) val = Math.round(sc.reduce((t, n) => t + n, 0) / sc.length * 10) / 10;
-    if (c.metric === "best" && sc.length) val = Math.max(...sc);
+    let xv = null;
+    if (c.metric === "avg" && sc.length) xv = Math.round(xs.reduce((t, n) => t + n, 0) / xs.length * 10) / 10;
+    if (c.metric === "best" && sc.length) { let bi = 0; sc.forEach((v, i) => { if (v > sc[bi] || (v === sc[bi] && xs[i] > xs[bi])) bi = i; }); val = sc[bi]; xv = xs[bi]; }
     if (c.metric === "arrows" || (c.metric === "goal" && c.goalKind === "arrows")) val = arrows;
     if (c.metric === "days" || (c.metric === "goal" && c.goalKind === "days")) val = days;
-    return { rid, name: (c.names || {})[rid] || rid, bow: (c.bows || {})[rid] || "", out: !!en.out, logged: log.length > 0, val, arrows, days, hit: c.metric === "goal" ? (val || 0) >= (+c.goalN || 0) : false };
-  }).sort((x, y) => (y.val ?? -1) - (x.val ?? -1));
+    return { rid, name: (c.names || {})[rid] || rid, bow: (c.bows || {})[rid] || "", out: !!en.out, logged: log.length > 0, val, xv, arrows, days, hit: c.metric === "goal" ? (val || 0) >= (+c.goalN || 0) : false };
+  }).sort((x, y) => (y.val ?? -1) - (x.val ?? -1) || (y.xv ?? -1) - (x.xv ?? -1));
 }
 const ccUnit = (c) => c.metric === "arrows" || (c.metric === "goal" && c.goalKind === "arrows") ? "arrows" : c.metric === "days" || (c.metric === "goal" && c.goalKind === "days") ? "days" : "";
 async function loadCoachChallenges() {
@@ -3413,7 +3415,7 @@ function renderCoachChallenges() {
         <span class="muted-s">${esc(CC_METRICS[c.metric])}${c.metric === "goal" ? ` · ${c.goalN} ${esc(c.goalKind)}` : ""}${(c.metric === "avg" || c.metric === "best") ? ` · ${esc((CC_FACES.find((f) => f[0] === c.face) || [, ""])[1])}` : ""} · ${esc(ccFmt(c.start))}–${esc(ccFmt(c.end))} · ${esc(c.whoLabel || c.who)}${c.repeat ? " · repeats weekly" : ""} · ${done ? "ended" : running ? "running" : "starts soon"}</span></div>
       <p class="muted-s">${inN} in · ${outN} sat out · ${quiet} haven't logged yet${c.prize ? ` · Prize: ${esc(c.prize)}` : ""}</p>
       ${rows.length ? `<div class="table-wrap"><table class="ctable"><thead><tr><th>#</th><th>Archer</th><th>Bow</th><th>${unit ? esc(unit[0].toUpperCase() + unit.slice(1)) : "Score"}</th>${c.metric === "goal" ? "<th>Goal</th>" : ""}</tr></thead><tbody>
-        ${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td>${esc(r.bow)}</td><td><strong>${r.val ?? "—"}</strong></td>${c.metric === "goal" ? `<td>${r.hit ? "✓ hit" : ""}</td>` : ""}</tr>`).join("")}
+        ${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td>${esc(r.bow)}</td><td><strong>${r.val ?? "—"}</strong>${r.xv != null ? ` <span class="muted-s">${r.xv}X</span>` : ""}</td>${c.metric === "goal" ? `<td>${r.hit ? "✓ hit" : ""}</td>` : ""}</tr>`).join("")}
       </tbody></table></div>` : `<p class="muted-s">Nothing logged yet.</p>`}
       ${posted}
       <div class="cc-acts">

@@ -806,21 +806,25 @@ function chScore(c, rid, e) {
   let v = +e.s || 0;
   if (chInner(c, rid)) v -= +e.t || 0;
   v += chPoints(c, rid) * ((+e.o || 300) / 300);
-  return Math.round(v * 10) / 10;
+  // A handicap can never push a round past a perfect score: 291 + 10 is 300, and ties go to X's.
+  return Math.min(Math.round(v * 10) / 10, +e.o || 300);
 }
 const chHcapText = (c, rid) => { const p = chPoints(c, rid), parts = []; if (p) parts.push(`${p > 0 ? "+" : ""}${p}/300`); if (chInner(c, rid)) parts.push("X = 10"); return parts.join(" · "); };
 function standings(c) {
   return (c.members || []).filter((rid) => (c.status || {})[rid] === "in").map((rid) => {
     const log = ((c.log || {})[rid] || []).filter((e) => e.d >= c.start && e.d <= c.end);
-    const sc = log.filter((e) => e.s != null && e.s !== "").map((e) => chScore(c, rid, e));
-    const raw = log.filter((e) => e.s != null && e.s !== "").map((e) => +e.s);
-    let val = null, rawv = null;
-    if (c.metric === "avg" && sc.length) { val = one(sc.reduce((t, n) => t + n, 0) / sc.length); rawv = one(raw.reduce((t, n) => t + n, 0) / raw.length); }
-    if (c.metric === "best" && sc.length) { val = Math.max(...sc); rawv = Math.max(...raw); }
+    const se = log.filter((e) => e.s != null && e.s !== "");
+    const sc = se.map((e) => chScore(c, rid, e)), raw = se.map((e) => +e.s), xs = se.map((e) => +e.x || 0);
+    let val = null, rawv = null, xv = null;
+    if (c.metric === "avg" && sc.length) { val = one(sc.reduce((t, n) => t + n, 0) / sc.length); rawv = one(raw.reduce((t, n) => t + n, 0) / raw.length); xv = one(xs.reduce((t, n) => t + n, 0) / xs.length); }
+    if (c.metric === "best" && sc.length) {
+      let bi = 0; sc.forEach((v, i) => { if (v > sc[bi] || (v === sc[bi] && xs[i] > xs[bi])) bi = i; });
+      val = sc[bi]; rawv = raw[bi]; xv = xs[bi];
+    }
     if (c.metric === "arrows") val = log.reduce((t, e) => t + (+e.a || 0), 0);
     if (c.metric === "days") val = new Set(log.map((e) => e.d)).size;
-    return { rid, name: (c.names || {})[rid] || "Archer", bow: (c.bows || {})[rid] || "", val, rawv, n: c.metric === "avg" || c.metric === "best" ? sc.length : log.length };
-  }).sort((x, y) => (y.val ?? -1) - (x.val ?? -1));
+    return { rid, name: (c.names || {})[rid] || "Archer", bow: (c.bows || {})[rid] || "", val, rawv, xv, n: c.metric === "avg" || c.metric === "best" ? sc.length : log.length };
+  }).sort((x, y) => (y.val ?? -1) - (x.val ?? -1) || (y.xv ?? -1) - (x.xv ?? -1));
 }
 function challengeCard(c, a) {
   const today = todayYmd(), done = c.end < today, live = c.start <= today && !done;
@@ -835,11 +839,11 @@ function challengeCard(c, a) {
     <div class="pa-chal-top"><strong>${esc(CH_METRICS[c.metric] || "")}${isScore && face ? ` · ${esc(face.name)}` : ""}</strong>
       <span class="muted-s">${esc(fmtDate(parseYmd(c.start)))}–${esc(fmtDate(parseYmd(c.end)))} · ${done ? "finished" : live ? `${Math.round((parseYmd(c.end) - parseYmd(today)) / 864e5) + 1} days left` : "starts " + esc(fmtDate(parseYmd(c.start)))}</span></div>
     ${winner ? `<p class="pa-chal-win">🏆 <strong>${esc(winner.rid === a.id ? `${a.firstName} won!` : `${winner.name} won`)}</strong> with ${winner.val}${unit ? " " + unit : ""}</p>` : ""}
-    <div class="pa-scroll"><table class="pa-table"><thead><tr><th>#</th><th>Archer</th>${isScore ? `<th class="num">Score</th><th class="num">Challenge</th>` : `<th class="num">${unit === "arrows" ? "Arrows" : "Days"}</th>`}<th class="num">${isScore ? "Rounds" : "Entries"}</th></tr></thead><tbody>
-      ${rows.map((r, i) => `<tr${r.rid === a.id ? ` class="pa-lb-me"` : ""}><td>${r.val ? i + 1 : "–"}</td><td>${esc(r.name)}${r.rid === a.id ? " (you)" : ""} <span class="muted-s">${esc(r.bow)}${isScore && chHcapText(c, r.rid) ? ` · ${esc(chHcapText(c, r.rid))}` : ""}</span></td>${isScore ? `<td class="num">${r.rawv ?? "—"}</td><td class="num"><strong>${r.val ?? "—"}</strong></td>` : `<td class="num"><strong>${r.val || 0}</strong></td>`}<td class="num">${r.n}</td></tr>`).join("")}
+    <div class="pa-scroll"><table class="pa-table"><thead><tr><th>#</th><th>Archer</th>${isScore ? `<th class="num">Score</th><th class="num">Challenge</th><th class="num">X's</th>` : `<th class="num">${unit === "arrows" ? "Arrows" : "Days"}</th>`}<th class="num">${isScore ? "Rounds" : "Entries"}</th></tr></thead><tbody>
+      ${rows.map((r, i) => `<tr${r.rid === a.id ? ` class="pa-lb-me"` : ""}><td>${r.val ? i + 1 : "–"}</td><td>${esc(r.name)}${r.rid === a.id ? " (you)" : ""} <span class="muted-s">${esc(r.bow)}${isScore && chHcapText(c, r.rid) ? ` · ${esc(chHcapText(c, r.rid))}` : ""}</span></td>${isScore ? `<td class="num">${r.rawv ?? "—"}</td><td class="num"><strong>${r.val ?? "—"}</strong></td><td class="num">${r.xv ?? "—"}</td>` : `<td class="num"><strong>${r.val || 0}</strong></td>`}<td class="num">${r.n}</td></tr>`).join("")}
     </tbody></table></div>
     ${pending.length && !done ? `<p class="muted-s">Waiting on: ${esc(pending.join(", "))}</p>` : ""}
-    ${isScore && (c.members || []).some((rid) => chHcapText(c, rid)) ? `<p class="muted-s">Handicaps: "X = 10" means only X's count as 10 (other 10s count 9); "+5/300" adds 5 points per 300 round.</p>` : ""}
+    ${isScore && (c.members || []).some((rid) => chHcapText(c, rid)) ? `<p class="muted-s">Handicaps: "X = 10" means only X's count as 10 (other 10s count 9); "+5/300" adds 5 points per 300 round. A handicap can't go past a perfect score, and ties go to the most X's.</p>` : ""}
     ${canLog ? `<form class="pa-form pa-form-row pa-chal-log" data-chal="${esc(c.id)}" novalidate>
       <label class="field"><span>Date</span><input name="d" type="date" value="${today}" min="${c.start}" max="${today < c.end ? today : c.end}" required></label>
       ${isScore ? `<label class="field"><span>Score${face ? ` (out of ${face.out})` : ""}</span><input name="s" type="number" min="0" max="1440" inputmode="numeric" required></label>
