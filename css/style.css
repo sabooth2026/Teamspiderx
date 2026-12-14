@@ -1257,3 +1257,12 @@ tr.ev-past td{opacity:.55}
 .lb-set { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
 .lb-row { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
 .lb-row input { width: 20px; height: 20px; margin-top: 3px; flex: none; }
+.pa-bday { display: grid; grid-template-columns: auto 1fr 200px auto; gap: 14px 18px; align-items: end; padding: 18px 20px; margin: 0 0 22px; background: #1A0A0D; border: 1px solid #5A1A24; border-left: 4px solid #C8102E; }
+.pa-bday > svg { align-self: center; }
+.pa-bday-txt { align-self: center; display: flex; flex-direction: column; gap: 4px; }
+.pa-bday-h { font-size: 18px; letter-spacing: .02em; }
+.pa-bday .field { margin: 0; }
+.pa-bday-acts { display: flex; gap: 12px; align-items: center; }
+.pa-bday .pa-wide { grid-column: 1 / -1; }
+.pa-bday-line { margin-top: 10px; }
+@media (max-width: 760px) { .pa-bday { grid-template-columns: 1fr; } .pa-bday > svg { display: none; } }
