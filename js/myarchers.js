@@ -1158,7 +1158,7 @@ root.addEventListener("click", async (e) => {
 });
 
 /* ---------- Parent gives someone a login: accinv/{email}__{rosterId}; they get in when they sign in with that email ---------- */
-let myInvites = [], invForm = false, invMsg = "";
+let myInvites = [], invForm = false, invMsg = "", rfamOpen = "";
 const isOwner = (a) => !coachView && !selfView && String(a.loginEmail || "") === myEmail();
 function accessBox(a) {
   if (!isOwner(a)) return "";
@@ -1588,14 +1588,15 @@ function render() {
           <div class="pa-chart-head"><h3 class="pa-h3">${tableAll ? "All" : "Latest"} ${program} tournaments</h3>
             ${mine.length > 5 ? `<button type="button" class="link-btn" data-tableall aria-expanded="${tableAll}">${tableAll ? "Show latest 5 ▲" : `Show all ${mine.length} ▼`}</button>` : ""}</div>
       ${mine.length ? `<div class="pa-scroll"><table class="pa-table"><thead><tr><th>Date</th><th>Tournament</th><th>Org</th><th>Division</th><th class="num">Score</th><th class="num">Xs</th><th class="num">Place</th></tr></thead><tbody>
-        ${shown.map((h) => `<tr><td class="muted-s">${esc(fmtDate(parseYmd(h.date)))}</td><td>${h.manual ? `<strong>${esc(h.name)}</strong> <span class="pa-mine">Entered by family</span>${h.location ? `<br><span class="muted-s">${esc(h.location)}</span>` : ""}${coachView ? "" : ` <button type="button" class="link-btn" data-editlog="${esc(h.id)}">Edit</button>`} <button type="button" class="link-btn danger" data-dellog="${esc(h.id)}">Delete</button>` : `<a href="results.html?t=${encodeURIComponent(h.id)}">${esc(h.name)}</a>`}${h.live ? ` <span class="pa-live">Live</span>` : ""}</td><td><span class="pa-orgtag" style="--oc:${ORG[h.org].color}">${esc(ORG[h.org].name)}</span></td><td class="muted-s">${esc(h.cat)}</td>
-          <td class="num"><span class="pa-score">${h.score ?? "—"}</span>${h.rs ? `<br><span class="muted-s">${h.rs.join(" + ")}</span>${h.famFix ? `<br><span class="pa-mine">Manual entry</span>` : ""}` : h.rounds > 1 ? `<br><span class="muted-s">${h.rounds} rounds · ~${h.perRound} each</span>` : ""}${!h.manual && !coachView && h.rounds > 1 && (!h.rs || h.famFix) ? `
-            ${(() => {
-              const form = `<form class="pa-rfamform" data-tid="${esc(h.tid)}" data-total="${h.score}" data-date="${esc(h.date)}" data-program="${h.program}" data-old="${esc(h.famFix || "")}">
-                <span class="muted-s pa-rfam-lab">Round scores:</span>${Array.from({ length: h.rounds }, (_, i) => `<input type="number" min="0" max="720" inputmode="numeric" aria-label="Round ${i + 1} score" placeholder="R${i + 1}" value="${h.famFix ? h.rs[i] : ""}">`).join("")}
-                <button class="btn btn-red btn-sm" type="submit">Save</button><span class="pa-rfam-err" role="alert"></span></form>`;
-              return h.famFix ? `<details class="pa-rfam"><summary>Change</summary>${form}</details>` : form;
-            })()}` : ""}</td><td class="num">${h.xs ?? ""}</td><td class="num${h.podium ? " pa-gold" : ""}">${esc(h.place)}</td></tr>`).join("")}
+        ${shown.map((h) => { const needR = !h.manual && !coachView && h.rounds > 1 && (!h.rs || h.famFix); return `<tr><td class="muted-s">${esc(fmtDate(parseYmd(h.date)))}</td><td>${h.manual ? `<strong>${esc(h.name)}</strong> <span class="pa-mine">Entered by family</span>${h.location ? `<br><span class="muted-s">${esc(h.location)}</span>` : ""}${coachView ? "" : ` <button type="button" class="link-btn" data-editlog="${esc(h.id)}">Edit</button>`} <button type="button" class="link-btn danger" data-dellog="${esc(h.id)}">Delete</button>` : `<a href="results.html?t=${encodeURIComponent(h.id)}">${esc(h.name)}</a>`}${h.live ? ` <span class="pa-live">Live</span>` : ""}${needR ? `<br><button type="button" class="link-btn pa-rfam-btn" data-rfam="${esc(h.tid)}" aria-expanded="${rfamOpen === h.tid}">${h.famFix ? "✎ Change round scores" : "✎ Enter round scores"}</button>` : ""}</td><td><span class="pa-orgtag" style="--oc:${ORG[h.org].color}">${esc(ORG[h.org].name)}</span></td><td class="muted-s">${esc(h.cat)}</td>
+          <td class="num"><span class="pa-score">${h.score ?? "—"}</span>${h.rs ? `<br><span class="muted-s">${h.rs.join(" + ")}</span>${h.famFix ? `<br><span class="pa-mine">Manual entry</span>` : ""}` : h.rounds > 1 ? `<br><span class="muted-s">${h.rounds} rounds · ~${h.perRound} each</span>` : ""}</td><td class="num">${h.xs ?? ""}</td><td class="num${h.podium ? " pa-gold" : ""}">${esc(h.place)}</td></tr>${needR && rfamOpen === h.tid ? `<tr class="pa-rfam-row"><td colspan="7">
+            <form class="pa-rfamform" data-tid="${esc(h.tid)}" data-total="${h.score}" data-date="${esc(h.date)}" data-program="${h.program}" data-old="${esc(h.famFix || "")}">
+              <strong class="pa-rfam-lab">Round scores for ${esc(h.name)}</strong>
+              <span class="muted-s pa-rfam-lab">They must add up to the published total of <strong>${h.score}</strong>.</span>
+              <span class="pa-rfam-ins">${Array.from({ length: h.rounds }, (_, i) => `<label><span class="muted-s">Round ${i + 1}</span><input type="number" min="0" max="720" inputmode="numeric" aria-label="Round ${i + 1} score" value="${h.famFix ? h.rs[i] : ""}"></label>`).join("")}</span>
+              <span class="pa-rfam-sum muted-s" aria-live="polite"></span>
+              <span class="pa-rfam-acts"><button class="btn btn-red btn-sm" type="submit">Save</button><button type="button" class="link-btn" data-rfam="${esc(h.tid)}">Cancel</button></span>
+              <span class="pa-rfam-err" role="alert"></span></form></td></tr>` : ""}`; }).join("")}
       </tbody></table></div>` : `<p class="muted">No ${program} tournaments yet.</p>`}
           <div class="pa-results-cta">
             <button type="button" class="btn ${allOpen ? "btn-outline" : "btn-red"} btn-sm" data-allopen aria-expanded="${allOpen}" aria-controls="pa-all">${allOpen ? "Hide every event" : `Every event, all orgs &amp; seasons (${hist.length})`}</button>
@@ -1712,6 +1713,7 @@ root.addEventListener("submit", async (e) => {
       });
       if (f.dataset.old) await deleteDoc(doc(db, "archerlog", f.dataset.old)).catch(() => {});
       logs = await loadLogs();
+      rfamOpen = "";
       render();
     } catch (ex) { err.textContent = saveError(ex); }
     return;
@@ -1942,6 +1944,8 @@ root.addEventListener("click", async (e) => {
     } catch (ex) { chalMsg = "That didn't save: " + saveError(ex); }
     await loadCoachChallenges(); render(); return;
   }
+  const rf = e.target.closest("[data-rfam]");
+  if (rf) { rfamOpen = rfamOpen === rf.dataset.rfam ? "" : rf.dataset.rfam; render(); if (rfamOpen) document.querySelector(".pa-rfamform input")?.focus(); return; }
   if (e.target.closest("[data-invform]")) { invForm = !invForm; invMsg = ""; render(); return; }
   const ir = e.target.closest("[data-invrm]");
   if (ir) {
@@ -2319,4 +2323,14 @@ root.addEventListener("submit", async (e) => {
     invForm = false; invMsg = `Done. ${email} can now sign in at teamspiderx.com/myarchers and see ${a.firstName}.`;
     render();
   } catch (ex) { btn.disabled = false; err(ex && ex.code === "permission-denied" ? "We couldn't add that. Only the main parent login can give access, and your email needs to be verified (Google sign-in works)." : saveError(ex)); }
+});
+
+// Running total while typing round scores.
+root.addEventListener("input", (e) => {
+  const f = e.target.closest(".pa-rfamform");
+  if (!f) return;
+  const vals = [...f.querySelectorAll("input")].map((i) => +i.value || 0), sum = vals.reduce((t, n) => t + n, 0), total = +f.dataset.total;
+  const out = f.querySelector(".pa-rfam-sum");
+  out.textContent = `Adds up to ${sum} of ${total}${sum === total ? " ✓" : ""}`;
+  out.classList.toggle("is-ok", sum === total);
 });
