@@ -664,24 +664,57 @@ function birthdayBlock(a) {
     <div class="pa-bday-acts"><button class="btn btn-red" type="submit">Save birthday</button>${has ? `<button type="button" class="link-btn" data-bdaycancel>Cancel</button>` : ""}</div>
     <p class="join-error pa-wide" id="pa-bday-err" role="alert" hidden></p></form>`;
 }
-const bdayLine = (a) => !coachView && /^\d{4}-\d{2}-\d{2}$/.test(String(a.birthDate || "")) && !bdayEdit
-  ? `<p class="muted-s pa-bday-line">Birthday: ${esc(fmtDate(parseYmd(a.birthDate)))} · ${esc(classIn(birthYearOf(a), new Date().getFullYear()))} <button type="button" class="link-btn" data-bdayedit>Change</button></p>` : "";
+// Exact age on a date (NFAA and the Texas Ringer go by age on the day you shoot).
+const hasBday = (a) => /^\d{4}-\d{2}-\d{2}$/.test(String(a.birthDate || ""));
+const ageOn = (bd, d) => { const [y, m, dd] = bd.split("-").map(Number); let age = d.getFullYear() - y; if (d.getMonth() + 1 < m || (d.getMonth() + 1 === m && d.getDate() < dd)) age--; return age; };
+const nfaaClass = (age) => age < 12 ? "Cub" : age <= 14 ? "Youth" : age <= 17 ? "Young Adult" : age <= 49 ? "Adult" : age <= 59 ? "Senior" : age <= 69 ? "Silver Senior" : "Master Senior";
+const ringerClass = (age) => age <= 13 ? "13U" : age <= 17 ? "17U" : "Adult";
+const nextBday = (bd, from) => { const [, m, d] = bd.split("-").map(Number); let x = new Date(from.getFullYear(), m - 1, d); if (x < today0()) x = new Date(from.getFullYear() + 1, m - 1, d); return x; };
+function divisionsOf(a) {
+  const now = today0(), by = birthYearOf(a);
+  if (!by) return null;
+  const out = { usa: classIn(by, now.getFullYear()) };
+  if (hasBday(a)) { const age = ageOn(a.birthDate, now); out.age = age; out.nfaa = nfaaClass(age); out.ringer = ringerClass(age); }
+  return out;
+}
+// Under the player card: the archer's divisions once a birthday is on file.
+function divisionsPanel(a) {
+  const dv = divisionsOf(a);
+  if (!dv) return "";
+  const row = (org, val, note) => `<li><span class="pa-div-org">${org}</span><strong>${esc(val)}</strong><span class="muted-s">${note}</span></li>`;
+  return `<div class="pa-divs"><p class="pa-lab">${esc(a.firstName)}'s divisions${dv.age != null ? ` · age ${dv.age}` : ""}</p>
+    <ul>${row("USA Archery", dv.usa, "changes Jan 1")}${dv.nfaa ? row("NFAA / TFAA", dv.nfaa, "changes on birthday") + row("Texas Ringer", dv.ringer, "changes on birthday") : ""}</ul>
+    ${dv.nfaa ? "" : `<p class="muted-s">Add the full birthday to see NFAA and Texas Ringer divisions.</p>`}
+    ${!coachView && hasBday(a) && !bdayEdit ? `<p class="muted-s">Birthday: ${esc(fmtDate(parseYmd(a.birthDate)))} · <button type="button" class="link-btn" data-bdayedit>Change</button></p>` : ""}</div>`;
+}
+// Move-up alerts: USA Archery on January 1 (shown Aug–Dec); NFAA and Texas Ringer on the birthday (shown 60 days ahead).
 function ageUpBlock(a) {
-  const by = birthYearOf(a), now = new Date(), y = now.getFullYear();
-  if (!by || now.getMonth() < 7) return ""; // August to December, before the change on January 1
-  const from = classIn(by, y), to = classIn(by, y + 1);
-  if (from === to) return "";
-  try { if (localStorage.getItem(`spx-ageup-${a.id}-${y + 1}`)) return ""; } catch { /* */ }
-  const bow = bowOf(a.division) || "Compound", d = OUT_DIST[bow] || OUT_DIST.Compound;
-  const lines = [`USA Archery class: ${from} → <strong>${to}</strong> (a new group to compare against)`];
-  lines.push(d[from] !== d[to] ? `Outdoor distance (${esc(bow.toLowerCase())}): ${d[from]}m → <strong>${d[to]}m</strong>` : `Outdoor distance (${esc(bow.toLowerCase())}): stays <strong>${d[to]}m</strong>`);
-  lines.push(`Indoor: still 18m (20 yards), same pin chart`);
+  const dv = divisionsOf(a);
+  if (!dv) return "";
+  const now = today0(), y = now.getFullYear(), by = birthYearOf(a), items = [];
+  if (now.getMonth() >= 7) {
+    const from = classIn(by, y), to = classIn(by, y + 1);
+    if (from !== to) {
+      const bow = bowOf(a.division) || "Compound", d = OUT_DIST[bow] || OUT_DIST.Compound;
+      items.push({ key: `usa-${y + 1}`, when: `January 1, ${y + 1}`, head: `USA Archery: ${from} → <strong>${to}</strong>`,
+        notes: [d[from] !== d[to] ? `Outdoor distance (${esc(bow.toLowerCase())}): ${d[from]}m → <strong>${d[to]}m</strong>` : `Outdoor distance (${esc(bow.toLowerCase())}): stays ${d[to]}m`, "Indoor stays 18m"] });
+    }
+  }
+  if (hasBday(a)) {
+    const nb = nextBday(a.birthDate, now), days = Math.round((nb - now) / 864e5);
+    if (days <= 60) {
+      const before = dv.age, after = ageOn(a.birthDate, nb), when = fmtDate(nb), k = nb.toISOString().slice(0, 10);
+      if (nfaaClass(before) !== nfaaClass(after)) items.push({ key: `nfaa-${k}`, when, head: `NFAA / TFAA: ${nfaaClass(before)} → <strong>${nfaaClass(after)}</strong>`, notes: ["Goes by age on the first day of each tournament"] });
+      if (ringerClass(before) !== ringerClass(after)) items.push({ key: `ringer-${k}`, when, head: `Texas Ringer: ${ringerClass(before)} → <strong>${ringerClass(after)}</strong>`, notes: ["Goes by age on the day you shoot"] });
+    }
+  }
+  const show = items.filter((it) => { try { return !localStorage.getItem(`spx-ageup-${a.id}-${it.key}`); } catch { return true; } });
+  if (!show.length) return "";
   return `<div class="pa-ageup" role="status">
     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#F5B942" stroke-width="2" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
-    <div><strong>${esc(a.firstName)} moves up to ${to} on January 1, ${y + 1}</strong>
-      <ul>${lines.map((l) => `<li>${l}</li>`).join("")}</ul>
-      <p class="muted-s">Age classes go by the year of the birthday. Some events (NFAA, TFAA, ASA) use their own age groups.</p></div>
-    <button type="button" class="btn btn-outline btn-sm" data-ageup="${esc(a.id)}-${y + 1}">Got it</button></div>`;
+    <div><strong>${esc(a.firstName)} is moving up</strong>
+      <ul>${show.map((it) => `<li>${it.head} on <strong>${esc(it.when)}</strong><span class="muted-s"> · ${it.notes.join(" · ")}</span></li>`).join("")}</ul></div>
+    <button type="button" class="btn btn-outline btn-sm" data-ageup="${esc(show.map((it) => `${a.id}-${it.key}`).join("|"))}">Got it</button></div>`;
 }
 
 const PR_DAYS = 30;
@@ -954,7 +987,7 @@ function render() {
   ${ageUpBlock(a)}
   <section class="pa-hero">
     <div class="pa-card">${cardFor(a)}
-      <div class="pa-card-acts"><button type="button" class="btn btn-outline btn-sm" ${pre("photo")}>Send a new photo</button></div>${bdayLine(a)}</div>
+      <div class="pa-card-acts"><button type="button" class="btn btn-outline btn-sm" ${pre("photo")}>Send a new photo</button></div>${divisionsPanel(a)}</div>
     <div class="pa-right">
       <div class="pa-seg" role="group" aria-label="Indoor or outdoor">${progs.map((p) => `<button type="button" aria-pressed="${p === program}" data-prog="${p}">${p === "indoor" ? "Indoor" : "Outdoor"}<small>${hist.filter((h) => h.program === p).length}</small></button>`).join("")}</div>
       ${seasons.length ? `<div class="pa-chips" role="group" aria-label="Season">${[...seasons, "all"].map((x) => `<button type="button" aria-pressed="${x === seasonSel}" data-season="${x}">${x === "all" ? "All seasons" : `${x} season`}</button>`).join("")}</div>` : ""}
@@ -1323,7 +1356,7 @@ root.addEventListener("click", async (e) => {
   if (e.target.closest("[data-bdayedit]")) { bdayEdit = true; render(); $("#pa-bday")?.scrollIntoView({ block: "center" }); return; }
   if (e.target.closest("[data-bdaycancel]")) { bdayEdit = false; render(); return; }
   const au = e.target.closest("[data-ageup]");
-  if (au) { try { localStorage.setItem("spx-ageup-" + au.dataset.ageup, "1"); } catch { /* */ } render(); return; }
+  if (au) { try { au.dataset.ageup.split("|").forEach((k) => localStorage.setItem("spx-ageup-" + k, "1")); } catch { /* */ } render(); return; }
   if (e.target.closest("[data-goalform]")) { goalForm = !goalForm; render(); return; }
   const lm = e.target.closest("[data-lbmode]"), lg2 = e.target.closest("[data-lbg]"), lk = e.target.closest("[data-lbkey]"), lo = e.target.closest("[data-lbopt]");
   if (lm) { lbMode = lm.dataset.lbmode; render(); return; }
