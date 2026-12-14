@@ -701,6 +701,7 @@ $("#paid-form").addEventListener("submit", (e) => {
 
 // "Email to pay": a ready-to-send Gmail message with the OrgMyRange payment steps. The coach reviews and sends it.
 function payReason(a) {
+  if (a.parentArcher) return "";
   if (!isMember(a)) return "unpaid";
   if (a.feeWaived) return "";
   const st = expiryState(expiryOf(a));
@@ -743,6 +744,7 @@ function payMailLink(a) {
   return `<a class="linkbtn pay-mail" href="${esc(payMailUrl(a))}" target="_blank" rel="noopener" data-paymail="${esc(a.id)}">✉ Email to pay</a>${sent}`;
 }
 function memberCell(a) {
+  if (a.parentArcher) return `<span class="member-parent">Parent archer · free</span><div class="muted-s">Added on My Archers${a.childId ? "" : ""}</div>`;
   if (!isMember(a)) return `<span class="muted-s">Not confirmed</span><button type="button" class="linkbtn" data-paydate="${esc(a.id)}">+ Set membership</button>${payMailLink(a)}`;
   const famN = familyOf(a).length;
   const plan = (a.plan === "yearly" ? "Yearly" : a.plan === "monthly" ? "Monthly" : "") + (famN ? ` family plan (${famN + 1} archers)` : "");
@@ -949,7 +951,7 @@ function renderRoster() {
   $("#roster-count").textContent = `${roster.length} archer${roster.length === 1 ? "" : "s"}`;
   $("#roster-body").innerHTML = rows.length ? rows.map((a) => `
     <tr>
-      <td><div class="rname">${photoThumb(a)}<div><strong>${esc(a.firstName)} ${esc(a.lastName)}</strong>${a.photoRelease === false ? ` <span class="nophoto-tag">No photo release</span>` : ""}<div>${photoTag(a)}</div></div></div>${familyCell(a)}</td>
+      <td><div class="rname">${photoThumb(a)}<div><strong>${esc(a.firstName)} ${esc(a.lastName)}</strong>${a.parentArcher ? ` <span class="parent-tag">Parent archer</span>` : ""}${a.photoRelease === false ? ` <span class="nophoto-tag">No photo release</span>` : ""}<div>${photoTag(a)}</div></div></div>${familyCell(a)}</td>
       <td>${memberCell(a)}</td>
       <td><span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${a.publicShow === true}" data-show="${esc(a.id)}" aria-label="Show ${esc(a.firstName)} ${esc(a.lastName)} on the public team page"><span></span></button>${a.publicShow === true ? "Shown" : "Hidden"}</span></td>
       <td><span class="switch-wrap"><button type="button" class="switch switch-usa" role="switch" aria-checked="${a.usaTeam === true}" data-usa="${esc(a.id)}" aria-label="${esc(a.firstName)} ${esc(a.lastName)} is on Team USA"><span></span></button>${a.usaTeam === true ? `<img class="usa-star-sm" src="images/team-usa-star.webp" alt="">${esc(a.usaYear || "")}` : "No"}</span></td>
@@ -3153,7 +3155,7 @@ const lbGender = (g) => { const s = String(g || "").trim().toLowerCase(); return
 const lbBirth = (a) => { const y = +String(a.birthDate || "").slice(0, 4) || +a.birthYear || +((String(a.notes || "").match(/\bborn\s+(\d{4})\b/i) || [])[1]); return y > 1900 && y < 2100 ? y : null; };
 const lbClass = (a) => {
   const by = lbBirth(a);
-  if (by) { const age = new Date().getFullYear() - by; return age <= 12 ? "U13" : age <= 14 ? "U15" : age <= 17 ? "U18" : age <= 20 ? "U21" : "Senior"; }
+  if (by) { const age = new Date().getFullYear() - by; return age <= 12 ? "U13" : age <= 14 ? "U15" : age <= 17 ? "U18" : age <= 20 ? "U21" : age >= 70 ? "70+" : age >= 60 ? "60+" : age >= 50 ? "50+" : "Senior"; }
   const c = String(a.ageClass || "").trim().toUpperCase();
   return /^(U13|U15|U18|U21)$/.test(c) ? c : c === "SENIOR" ? "Senior" : "";
 };
@@ -3161,7 +3163,8 @@ const lbSeason = (d) => { const x = d ? new Date(d + "T12:00:00") : null; if (!x
 async function publishLeaderboard() {
   const archers = roster.filter((a) => a.firstName && lbBow(a.division)).map((a) => ({
     id: a.id, n: `${String(a.firstName).trim()} ${a.lastName ? String(a.lastName).trim()[0].toUpperCase() + "." : ""}`.trim(),
-    key: nameKey(a.firstName, a.lastName), bow: lbBow(a.division), cls: lbClass(a), g: lbGender(a.gender)
+    key: nameKey(a.firstName, a.lastName), bow: lbBow(a.division), cls: lbClass(a), g: lbGender(a.gender),
+    ad: !!a.parentArcher || ["Senior", "50+", "60+", "70+"].includes(lbClass(a))
   }));
   if (lbSettings.practice) {
     const season = lbSeason(new Date().toISOString().slice(0, 10));

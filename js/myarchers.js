@@ -639,7 +639,8 @@ function yoyBlock(hist) {
 /* ---------- age-up alert, personal records, goals, practice vs tournament, team leaderboard ---------- */
 const birthYearOf = (a) => { const y = +String(a.birthDate || "").slice(0, 4) || +a.birthYear || +((String(a.notes || "").match(/\bborn\s+(\d{4})\b/i) || [])[1]); return y > 1900 && y < 2100 ? y : null; };
 // USA Archery: age class by the calendar year of a birthday (U13 through the year you turn 12, U15 → 14, U18 → 17, U21 → 20).
-const classIn = (by, year) => { const age = year - by; return age <= 12 ? "U13" : age <= 14 ? "U15" : age <= 17 ? "U18" : age <= 20 ? "U21" : "Senior"; };
+const classIn = (by, year) => { const age = year - by; return age <= 12 ? "U13" : age <= 14 ? "U15" : age <= 17 ? "U18" : age <= 20 ? "U21" : age >= 70 ? "70+" : age >= 60 ? "60+" : age >= 50 ? "50+" : "Senior"; };
+const isAdultCls = (c) => ["Senior", "50+", "60+", "70+"].includes(c);
 const bowOf = (d) => { const s = String(d || "").toLowerCase(); return /fixed|pins/.test(s) ? "Fixed Pins" : /bare/.test(s) ? "Barebow" : /hunter|bhfs/.test(s) ? "Bowhunter" : /recurve|olympic/.test(s) ? "Recurve" : /compound|freestyle/.test(s) ? "Compound" : ""; };
 const genderOf = (g) => { const s = String(g || "").trim().toLowerCase(); return /^(f|w|girl|wom)/.test(s) ? "W" : /^(m|b|boy|man)/.test(s) ? "M" : ""; };
 // Outdoor (USA Archery) distance in metres by bow and age class.
@@ -649,6 +650,7 @@ const OUT_DIST = {
   "Fixed Pins": { U13: 30, U15: 40, U18: 50, U21: 50, Senior: 50 },
   Barebow: { U13: 30, U15: 30, U18: 50, U21: 50, Senior: 50 }
 };
+for (const b of Object.values(OUT_DIST)) b["50+"] = b["60+"] = b["70+"] = b.Senior;
 // Ask families for the birthday (sets age class, age-up alert and leaderboard group). Saved to the archer's roster profile.
 let bdayEdit = false;
 function birthdayBlock(a) {
@@ -701,7 +703,7 @@ function whatsappBlock(a) {
         <p class="muted-s">Team news, schedule changes and results come through WhatsApp. Add everyone who should get them: mom, dad, ${esc(a.firstName)}, or anyone else. Only coaches can see these numbers.</p></div></div>
     <div class="pa-wa-rows">${rows}</div>
     <button type="button" class="link-btn" data-waadd>+ Add another number</button>
-    ${others.length ? `<label class="pa-wa-copy"><input type="checkbox" name="copy" checked> Use these numbers for ${others.map((k) => esc(k.firstName)).join(" and ")} too</label>` : ""}
+    ${others.length ? `<p class="muted-s">Family numbers: these are shared with ${others.map((k) => esc(k.firstName)).join(" and ")}.</p>` : ""}
     <div class="pa-bday-acts"><button class="btn btn-red" type="submit">Save numbers</button>
       ${list.length ? `<button type="button" class="link-btn" data-wacancel>Cancel</button>` : `<button type="button" class="link-btn" data-walater>Remind me later</button>`}</div>
     <p class="join-error" id="pa-wa-err" role="alert" hidden></p></form>`;
@@ -711,8 +713,42 @@ function whatsappSide(a) {
   const list = waList(a);
   if (!list.length || waEdit) return "";
   return `<div class="pa-box pa-side-box"><h2 class="pa-lab">WhatsApp updates</h2>
+    ${kids.length > 1 ? `<span class="pa-famtag">Family</span>` : ""}
     <ul class="pa-wa-list">${list.map((c) => `<li><span>${esc(c.rel || "")}${c.name ? ` · ${esc(c.name)}` : ""}</span><span class="muted-s">${esc(fmtPhone(c.phone))}</span></li>`).join("")}</ul>
-    ${coachView ? "" : `<button type="button" class="link-btn" data-waedit>Edit numbers</button>`}</div>`;
+    ${coachView ? "" : `<button type="button" class="link-btn" data-waedit>${kids.length > 1 ? "Edit family numbers" : "Edit numbers"}</button>`}</div>`;
+}
+
+
+/* ---------- Parents who shoot: a free "parent archer" profile in the same family ---------- */
+const myEmail = () => String(viewer && viewer.email || "").toLowerCase();
+const hasParentArcher = () => kids.some((k) => k.parentArcher && String(k.loginEmail || "") === myEmail());
+function parentInvite() {
+  if (coachView || selfView || hasParentArcher() || !kids.some((k) => !k.parentArcher)) return "";
+  return `<div class="pa-box pa-side-box pa-addbox">
+    <h2 class="pa-lab" style="color:#FF9A9A">Do you shoot too?</h2>
+    <p class="muted-s" style="color:#D4D4D4">Add yourself as an archer. It's <strong>free for SPIDERx parents</strong>: track your own scores, records and goals.</p>
+    <button type="button" class="btn ${addPanel === "me" ? "btn-outline" : "btn-red"}" data-addpanel="me" aria-expanded="${addPanel === "me"}">+ Add myself</button></div>`;
+}
+function parentForm() {
+  const child = kids.find((k) => !k.parentArcher) || kids[0];
+  const [pf, ...pl] = String(child.parent || "").trim().split(/\s+/);
+  const famName = child.lastName || pl.join(" ");
+  const wa = waList(child);
+  const y = new Date().getFullYear();
+  return `<section class="pa-box pa-add" aria-labelledby="pa-me-h">
+    <div class="pa-chart-head"><h2 class="pa-h2" id="pa-me-h">Add yourself as an archer</h2><span><span class="pa-free">Free · parent archer</span> <button type="button" class="link-btn" data-closeadd>Close ✕</button></span></div>
+    <form id="pa-me" class="pa-form" data-child="${esc(child.id)}" novalidate>
+      <label class="field"><span>First name</span><input name="first" maxlength="60" required autocomplete="given-name" value="${esc(pf || "")}"></label>
+      <label class="field"><span>Last name</span><input name="last" maxlength="60" required autocomplete="family-name" value="${esc(pl.join(" ") || child.lastName || "")}"></label>
+      <label class="field"><span>Birthday</span><input name="bday" type="date" required min="${y - 100}-01-01" max="${y - 18}-12-31"></label>
+      <label class="field"><span>Men / women</span><select name="g" required><option value="">Choose…</option><option value="Male">Men</option><option value="Female">Women</option></select></label>
+      <label class="field"><span>Bow style</span><select name="bow" required><option value="">Choose…</option>${["Compound", "Recurve", "Barebow", "Fixed Pins", "Bowhunter", "Traditional"].map((b) => `<option>${b}</option>`).join("")}</select></label>
+      <label class="field"><span>Usual range (optional)</span><input name="club" maxlength="80" placeholder="e.g. Texas Archery"></label>
+      <div class="pa-wide pa-famnote"><strong>You'll join the ${esc(famName)} family</strong>
+        <span class="muted-s">Same login, same family info. You and ${esc(kids.filter((k) => !k.parentArcher).map((k) => k.firstName).join(" and "))} share the family email${wa.length ? ` and WhatsApp numbers (${wa.map((c) => esc(c.rel + (c.name ? " · " + c.name : ""))).join(", ")})` : " and WhatsApp numbers"}. Change a number once and it updates for everyone.</span></div>
+      <p class="join-error pa-wide" id="pa-me-err" role="alert" hidden></p>
+      <button class="btn btn-red pa-wide" type="submit">Add me →</button>
+    </form></section>`;
 }
 
 // Exact age on a date (NFAA and the Texas Ringer go by age on the day you shoot).
@@ -733,8 +769,9 @@ function divisionsPanel(a) {
   const dv = divisionsOf(a);
   if (!dv) return "";
   const row = (org, val, note) => `<li><span class="pa-div-org">${org}</span><strong>${esc(val)}</strong><span class="muted-s">${note}</span></li>`;
-  return `<div class="pa-divs"><p class="pa-lab">${esc(a.firstName)}'s divisions${dv.age != null ? ` · age ${dv.age}` : ""}</p>
-    <ul>${row("USA Archery", dv.usa, "changes Jan 1")}${dv.nfaa ? row("NFAA / TFAA", dv.nfaa, "changes on birthday") + row("Texas Ringer", dv.ringer, "changes on birthday") : ""}</ul>
+  const usaTxt = ["50+", "60+", "70+"].includes(dv.usa) ? `${dv.usa} or Senior` : dv.usa;
+  return `<div class="pa-divs"><p class="pa-lab">${esc(a.firstName)}'s divisions${dv.age != null ? ` · age ${dv.age}` : ""}${a.parentArcher ? " · parent archer" : ""}</p>
+    <ul>${row("USA Archery", usaTxt, "changes Jan 1")}${dv.nfaa ? row("NFAA / TFAA", dv.nfaa, "changes on birthday") + row("Texas Ringer", dv.ringer, "changes on birthday") : ""}</ul>
     ${dv.nfaa ? "" : `<p class="muted-s">Add the full birthday to see NFAA and Texas Ringer divisions.</p>`}
     ${!coachView && hasBday(a) && !bdayEdit ? `<p class="muted-s">Birthday: ${esc(fmtDate(parseYmd(a.birthDate)))} · <button type="button" class="link-btn" data-bdayedit>Change</button></p>` : ""}</div>`;
 }
@@ -876,9 +913,11 @@ function leaderboardBlock(a) {
   if (!grp.bow) return "";
   const gsel = lbG || grp.g || "all";
   // Your own archer always uses the age class from their saved birthday; everyone else uses the coach-published list.
-  const team = (lbBoard.archers || []).map((x) => x.id === a.id ? { ...x, cls: grp.cls, bow: grp.bow, g: grp.g || x.g } : x);
+  const team = (lbBoard.archers || []).map((x) => x.id === a.id ? { ...x, cls: grp.cls, bow: grp.bow, g: grp.g || x.g, ad: !!a.parentArcher || isAdultCls(grp.cls) } : x);
   if (!team.some((x) => x.id === a.id)) team.push({ id: a.id, n: `${a.firstName} ${String(a.lastName || "").slice(0, 1)}.`, key: nameKey(`${a.firstName}${a.lastName}`), bow: grp.bow, cls: grp.cls, g: grp.g });
-  const sameBow = team.filter((x) => x.bow === grp.bow && (x.id === a.id || !lbHidden.has(x.id)));
+  const adultOf = (x) => x.ad === true || isAdultCls(x.cls);
+  const meAdult = !!a.parentArcher || isAdultCls(grp.cls);
+  const sameBow = team.filter((x) => x.bow === grp.bow && (x.id === a.id ? true : !lbHidden.has(x.id) && adultOf(x) === meAdult));
   // Age: your class when at least 3 archers in it are known, otherwise all ages (most birthdays aren't in yet).
   const known = grp.cls ? sameBow.filter((x) => x.cls === grp.cls).length : 0;
   const asel = lbAge || (known >= 3 ? grp.cls : "all");
@@ -906,10 +945,10 @@ function leaderboardBlock(a) {
   const hidden = lbHidden.has(a.id);
   return `<section class="pa-box pa-lb">
     <div class="pa-chart-head"><div><h2 class="pa-h2">Team leaderboard</h2>
-      <p class="muted-s">${esc(grp.bow)} · ${asel === "all" ? "all ages" : esc(asel)} · ${gName} · ${seasonSel === "all" ? "all seasons" : esc(seasonSel) + " season"} · ${program}${meIdx >= 0 ? ` · <strong>${esc(a.firstName)} is ${ordinal(meIdx + 1)} of ${rows.length}</strong>` : ""}</p></div>
+      <p class="muted-s">${esc(grp.bow)} · ${asel === "all" ? (meAdult ? "adults" : "all youth ages") : esc(asel)} · ${gName} · ${seasonSel === "all" ? "all seasons" : esc(seasonSel) + " season"} · ${program}${meIdx >= 0 ? ` · <strong>${esc(a.firstName)} is ${ordinal(meIdx + 1)} of ${rows.length}</strong>` : ""}</p></div>
       ${lbBoard.practice ? `<div class="pa-chips" role="group" aria-label="Scores"><button type="button" aria-pressed="${lbMode !== "practice"}" data-lbmode="tour">Tournaments</button><button type="button" aria-pressed="${lbMode === "practice"}" data-lbmode="practice">Practice</button></div>` : ""}</div>
     <div class="pa-lb-filters"><div class="pa-chips" role="group" aria-label="Men or women">${[["M", "Men"], ["W", "Women"], ["all", "Everyone"]].map(([v, l]) => `<button type="button" aria-pressed="${gsel === v}" data-lbg="${v}">${l}</button>`).join("")}</div>
-      <div class="pa-chips" role="group" aria-label="Age class">${grp.cls ? `<button type="button" aria-pressed="${asel === grp.cls}" data-lbage="${esc(grp.cls)}">${esc(grp.cls)} only</button>` : ""}<button type="button" aria-pressed="${asel === "all"}" data-lbage="all">All ages</button></div></div>
+      <div class="pa-chips" role="group" aria-label="Age class">${grp.cls ? `<button type="button" aria-pressed="${asel === grp.cls}" data-lbage="${esc(grp.cls)}">${esc(grp.cls)} only</button>` : ""}<button type="button" aria-pressed="${asel === "all"}" data-lbage="all">${meAdult ? "All adults" : "All ages"}</button></div></div>
     ${keys.length ? `<div class="pa-chips" role="group" aria-label="Organization or target face">${keys.map((k) => `<button type="button" aria-pressed="${k.id === lbKey}" data-lbkey="${k.id}">${esc(k.name)}</button>`).join("")}</div>
     <div class="pa-scroll"><table class="pa-table"><thead><tr><th>#</th><th>Archer</th><th class="num">Best</th><th class="num">Average</th></tr></thead><tbody>
       ${rows.map((r, i) => ({ r, i })).filter(({ r, i }) => lbFull || i < 5 || r.x.id === a.id).map(({ r, i }) => `<tr${r.x.id === a.id ? ` class="pa-lb-me"` : ""}><td>${i + 1}</td><td>${esc(r.x.n)}${r.x.id === a.id ? " (you)" : ""}</td><td class="num">${r.best}</td><td class="num">${r.avg}</td></tr>`).join("")}
@@ -965,27 +1004,29 @@ function cardFor(a) {
 
 function membershipBlock() {
   if (selfView) return "";
-  const members = kids.filter(isMember);
-  const exp = kids.map(expiryOf).filter(Boolean).sort((x, y) => x - y)[0] || null;
+  const fam = kids.filter((k) => !k.parentArcher);
+  if (!fam.length) return "";
+  const members = fam.filter(isMember);
+  const exp = fam.map(expiryOf).filter(Boolean).sort((x, y) => x - y)[0] || null;
   const days = exp ? Math.round((exp - today0()) / 864e5) : null;
-  const waived = kids.length && kids.every((a) => a.memberStatus === "waived" || a.feeWaived);
-  const sum = (f) => kids.reduce((n, a) => n + (+a[f] || 0), 0);
+  const waived = fam.length && fam.every((a) => a.memberStatus === "waived" || a.feeWaived);
+  const sum = (f) => fam.reduce((n, a) => n + (+a[f] || 0), 0);
   const team = sum("teamFee"), range = sum("rangeFee");
-  const plan = (kids.find((a) => a.plan) || {}).plan, rplan = (kids.find((a) => a.rangePlan) || {}).rangePlan || plan;
+  const plan = (fam.find((a) => a.plan) || {}).plan, rplan = (fam.find((a) => a.rangePlan) || {}).rangePlan || plan;
   const per = (p) => p === "yearly" ? " a year" : p === "monthly" ? " a month" : "";
-  const n = Math.min(kids.length, 3);
+  const n = Math.min(fam.length, 3);
   const pkg = plan === "yearly" ? `New Yearly Team SPIDERx (${n} Archer)` : `New Team SPIDERx (${n} Archer)`;
   let status, scls = "";
   if (!members.length) { status = "Not confirmed yet"; scls = "pa-warn"; }
   else if (days != null && days < 0) { status = "⚠ Expired"; scls = "pa-bad"; }
   else if (waived) { status = "✓ Fee waived"; scls = "pa-ok"; }
-  else { status = members.length < kids.length ? `✓ Paid for ${members.map((a) => a.firstName).join(", ")}` : "✓ Paid"; scls = "pa-ok"; }
+  else { status = members.length < fam.length ? `✓ Paid for ${members.map((a) => a.firstName).join(", ")}` : "✓ Paid"; scls = "pa-ok"; }
   const needsPay = !members.length || (days != null && days <= 30);
   return `<section class="pa-box pa-member" aria-labelledby="pa-mem-h">
     <div class="pa-member-head"><div><p class="eyebrow">Family</p><h2 class="pa-h2" id="pa-mem-h">Membership</h2></div>
       ${waived ? "" : `<a class="btn ${needsPay ? "btn-red" : "btn-outline"}" href="${ORGMYRANGE}" target="_blank" rel="noopener">${members.length ? "Renew" : "Pay"} in OrgMyRange ↗</a>`}</div>
     <div class="pa-mgrid pa-mgrid-3">
-      <div><span class="pa-lab">Status</span><strong class="${scls}">${esc(status)}</strong><span class="muted-s">${esc(kids.map((a) => a.firstName).join(" and "))}</span></div>
+      <div><span class="pa-lab">Status</span><strong class="${scls}">${esc(status)}</strong><span class="muted-s">${esc(fam.map((a) => a.firstName).join(" and "))}</span></div>
       <div><span class="pa-lab">Team SPIDERx</span><strong>${waived ? "Waived" : team ? money(team) + per(plan) : "—"}</strong><span class="muted-s">${waived ? "" : esc(pkg)}</span></div>
       <div><span class="pa-lab">${days != null && days < 0 ? "Ended" : "Renews"}</span><strong class="${days != null && days <= 30 ? "pa-warn" : ""}">${exp ? fmtDate(exp) : "—"}</strong><span class="muted-s">${days == null ? "" : days < 0 ? `${-days} days ago` : days === 0 ? "Today" : `In ${days} days`}</span></div>
     </div>
@@ -1041,7 +1082,7 @@ function render() {
   <div class="pa-top">
     <div><p class="eyebrow">${coachView ? "Coach preview · what this parent sees" : "Parents"}</p><h1 class="h2">My Archers</h1>
       <p class="muted">${coachView ? "" : `Signed in as ${esc(viewer.email)} · `}<button type="button" class="link-btn" data-signout>Sign out</button></p></div>
-    ${kids.length > 1 ? `<div class="pa-tabs" role="tablist" aria-label="Choose archer">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur}" data-kid="${i}">${esc(k.firstName)}</button>`).join("")}</div>` : ""}
+    ${kids.length > 1 ? `<div class="pa-tabs" role="tablist" aria-label="Choose archer">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur}" data-kid="${i}">${esc(k.firstName)}${k.parentArcher && String(k.loginEmail || "") === myEmail() ? " (you)" : ""}</button>`).join("")}</div>` : ""}
   </div>
 
   ${birthdayBlock(a)}
@@ -1053,6 +1094,7 @@ function render() {
         <div class="pa-card-acts"><button type="button" class="btn btn-outline btn-sm" ${pre("photo")}>Send a new photo</button></div></div>
       ${divisionsPanel(a)}
       ${whatsappSide(a)}
+      ${parentInvite()}
       <div class="pa-box pa-side-box">
         <h2 class="pa-lab">Pins &amp; teams</h2>
         <ul class="pa-pins">${pinsBlock(a)}</ul>
@@ -1068,7 +1110,7 @@ function render() {
     </aside>
 
     <div class="pa-main">
-      ${addPanel === "tournament" ? `<div id="pa-addwrap">${addTournamentBlock(a)}</div>` : addPanel === "practice" ? `<div id="pa-addwrap">${practiceBlock(a)}</div>` : ""}
+      ${addPanel === "tournament" ? `<div id="pa-addwrap">${addTournamentBlock(a)}</div>` : addPanel === "practice" ? `<div id="pa-addwrap">${practiceBlock(a)}</div>` : addPanel === "me" ? `<div id="pa-addwrap">${parentForm()}</div>` : ""}
 
       <section class="pa-sec" aria-labelledby="pa-glance-h">
         <div class="pa-sec-h"><h2 class="pa-h2" id="pa-glance-h">At a glance</h2></div>
@@ -1607,7 +1649,7 @@ root.addEventListener("submit", async (e) => {
     if (!list.some((c) => c.phone === phone)) list.push({ rel: WA_RELS.includes(rel) ? rel : "Other", name, phone });
   }
   if (!list.length) return err("Add at least one WhatsApp number.");
-  const targets = [kids.find((k) => k.id === f.dataset.rid), ...(f.elements.copy && f.elements.copy.checked ? kids.filter((k) => k.id !== f.dataset.rid) : [])];
+  const targets = [kids.find((k) => k.id === f.dataset.rid), ...kids.filter((k) => k.id !== f.dataset.rid)];
   const btn = f.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = "Saving…";
   try {
     for (const k of targets) {
@@ -1617,4 +1659,40 @@ root.addEventListener("submit", async (e) => {
     waEdit = false;
     render();
   } catch (ex) { btn.disabled = false; btn.textContent = "Save numbers"; err(saveError(ex)); }
+});
+
+// Create the parent's own free archer profile (rules: signed-in, owns the child named in childId, own email only).
+root.addEventListener("submit", async (e) => {
+  if (e.target.id !== "pa-me") return;
+  e.preventDefault();
+  const f = e.target.elements, err = (m, el) => { const x = $("#pa-me-err"); x.textContent = m; x.hidden = false; el && el.focus(); };
+  const first = f.first.value.trim().slice(0, 60), last = f.last.value.trim().slice(0, 60), bday = f.bday.value, y = new Date().getFullYear();
+  if (!first) return err("Please enter your first name.", f.first);
+  if (!last) return err("Please enter your last name.", f.last);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(bday) || +bday.slice(0, 4) > y - 18 || +bday.slice(0, 4) < y - 100) return err("Please pick your birthday from the calendar.", f.bday);
+  if (!f.g.value) return err("Please choose men or women.", f.g);
+  if (!f.bow.value) return err("Please choose your bow style.", f.bow);
+  const child = kids.find((k) => k.id === e.target.dataset.child);
+  const email = myEmail();
+  const slugp = (t) => String(t).toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const id = `${slugp(first)}-${slugp(last)}-parent`.slice(0, 100);
+  const data = {
+    firstName: first, lastName: last, gender: f.g.value, division: f.bow.value, birthDate: bday, birthYear: +bday.slice(0, 4),
+    club: f.club.value.trim().slice(0, 80), email, loginEmail: email, parent: `${first} ${last}`, phone: String(child.phone || "").slice(0, 30),
+    parentArcher: true, memberStatus: "parent", publicShow: false, childId: child.id,
+    notes: `Parent archer (free), added on My Archers ${new Date().toLocaleDateString("en-US")}.`, createdAt: serverTimestamp()
+  };
+  const wa = waList(child);
+  if (wa.length) data.whatsapp = wa;
+  const btn = e.target.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = "Adding…";
+  try {
+    await setDoc(doc(db, "roster", id), data);
+    kids.push({ id, ...data });
+    addPanel = ""; cur = kids.length - 1; program = ""; seasonSel = "all";
+    render();
+    window.scrollTo({ top: 0 });
+  } catch (ex) {
+    btn.disabled = false; btn.textContent = "Add me →";
+    err(ex && ex.code === "permission-denied" ? "We couldn't add you. You may already have an archer profile, or your email isn't verified yet. Ask a coach to help." : saveError(ex));
+  }
 });
