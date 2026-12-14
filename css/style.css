@@ -1392,3 +1392,17 @@ tr.ev-past td{opacity:.55}
 /* Parent gives someone a login */
 .pa-inv{display:grid;gap:8px;margin:8px 0}
 .pa-inv-acts{display:flex;gap:10px;align-items:center}
+/* Practice pin approver + parent OK + automatic tournament pins */
+.pr-kind{margin:4px 0 14px}
+.pr-kind .pr-lab{display:block;font-weight:700;margin-bottom:6px}
+.pr-kind .seg{margin-bottom:6px}
+.pr-kind .field{max-width:360px;margin:6px 0}
+.pa-pinok{border-color:#F5B942;margin-bottom:18px}
+.pa-pinok-row{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:start;padding:12px 0;border-top:1px solid rgba(255,255,255,.08)}
+.pa-pinok-acts{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pa-pinok-img{display:block;max-width:min(420px,100%);margin-top:8px;border-radius:8px}
+@media (max-width:640px){.pa-pinok-row{grid-template-columns:auto 1fr}.pa-pinok-acts{grid-column:1/-1}}
+.tp-box{border:1px solid rgba(74,222,128,.35);border-radius:12px;padding:12px 16px;margin-bottom:16px}
+.tp-h{font-size:16px;margin:8px 0}
+.tp-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.tp-list li{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
