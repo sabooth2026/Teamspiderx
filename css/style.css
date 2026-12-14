@@ -1436,3 +1436,5 @@ tr.ev-past td{opacity:.55}
 .pk-evt-h{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}
 .pk-evt-name{margin:0;font-size:20px}
 .pk-tally{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pa-due,.pk-due{color:#F5B942;font-weight:700;font-size:14px;margin:0}
+.pa-pk-links{font-size:13px;display:block;margin-top:8px}
