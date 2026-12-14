@@ -1478,7 +1478,8 @@ async function loadFamilyTournaments() {
       <div class="muted-s">Sent by ${esc(r.email || "a parent")}${(() => { const a = roster.find((x) => x.id === r.rosterId); return a ? ` (${esc(a.firstName)} ${esc(a.lastName)})` : ""; })()}. Approve pulls every SPIDERx archer's score and puts it on the Results page.</div></div>
     <div class="row-actions"><button class="btn btn-red btn-sm" data-treq-ok="${esc(r.id)}">Approve</button><button class="link-btn danger" data-treq-no="${esc(r.id)}">Decline</button></div></li>`).join("") + famEntries.map((l) => `<li>
     <div><strong>${esc(who(l))}</strong> · ${esc(l.name)} <span class="muted-s">${esc(fmtDate(parseYmd(l.date) || new Date()))}${l.location ? " · " + esc(l.location) : ""}</span>
-      <div class="muted-s">${esc([l.program === "outdoor" ? "Outdoor" : "Indoor", l.bow, l.division].filter(Boolean).join(" · "))} · Score <strong>${total(l)}</strong>${(l.rounds || []).length > 1 ? ` (${l.rounds.join(" + ")})` : ""}${l.xs != null ? ` · ${l.xs} X's` : ""}${l.place ? ` · ${ordinal(l.place)}${l.of ? ` of ${l.of}` : ""} place` : ""}</div></div>
+      <div class="muted-s">${esc([l.program === "outdoor" ? "Outdoor" : "Indoor", l.bow, l.division].filter(Boolean).join(" · "))} · Score <strong>${total(l)}</strong>${(l.rounds || []).length > 1 ? ` (${l.rounds.join(" + ")})` : ""}${l.xs != null ? ` · ${l.xs} X's` : ""}${l.place ? ` · ${ordinal(l.place)}${l.of ? ` of ${l.of}` : ""} place` : ""}</div>
+      <div class="famt-link">${/^https?:\/\//i.test(l.link || "") ? `🔗 <a href="${esc(l.link)}" target="_blank" rel="noopener noreferrer">${esc((() => { try { const u = new URL(l.link); return u.hostname.replace(/^www\./, "") + (u.pathname.length > 1 ? u.pathname.slice(0, 40) + (u.pathname.length > 40 ? "…" : "") : ""); } catch { return l.link.slice(0, 60); } })())} ↗</a> <span class="muted-s">check the scores match</span>` : `<span class="pin-warn">No results link given</span>`}</div></div>
     <div class="row-actions"><button class="btn btn-red btn-sm" data-famt-ok="${esc(l.id)}">Approve</button><button class="link-btn" data-famt-no="${esc(l.id)}">Keep private</button></div></li>`).join("");
 }
 $("#famt-list").addEventListener("click", async (ev) => {
@@ -1514,14 +1515,9 @@ $("#famt-list").addEventListener("click", async (ev) => {
         sections: [{ name: "Scores (entered by family, approved by a coach)", innerLabel: "Xs", bracket: false, rows: [row] }],
         keys: [a ? nameKey(a.firstName, a.lastName) : l.rosterId], updated: new Date().toISOString()
       };
-      if (isAdultRec(a)) {
-        await writePublic("fam-" + l.id, payload, true);
-        await deleteDoc(doc(db, "results", "fam-" + l.id)).catch(() => {});
-        flash(`Approved: ${row.name} · ${l.name}. Adult archer, so it's on My Archers only, not the public site.`);
-      } else {
-        await setDoc(doc(db, "results", "fam-" + l.id), { data: JSON.stringify(payload), updatedAt: serverTimestamp() });
-        flash(`Approved: ${row.name} · ${l.name} is on the Results page.`);
-      }
+      if (l.link) payload.link = l.link;
+      await setDoc(doc(db, "results", "fam-" + l.id), { data: JSON.stringify(payload), updatedAt: serverTimestamp() });
+      flash(`Approved: ${row.name} · ${l.name} is on the Results page.`);
     }
   } catch (err) { flash("Couldn't save: " + err.message, "err"); }
   loadFamilyTournaments().catch(() => {});
@@ -1911,7 +1907,11 @@ async function readPublic(id) {
 }
 // Parent archers are never on the public site: their rows move to presults/{rosterId}, which only
 // that family and coaches can read. full = a fresh pull of the tournament (so stale private rows are cleared too).
+// Adults' scores used to be split into presults (private). Everyone's scores are public now, so this passes the payload through.
 async function splitPrivate(id, payload, full) {
+  return payload;
+}
+async function splitPrivateOld(id, payload, full) {
   if (!roster.length) await loadRoster().catch(() => {});
   const pk = new Map(roster.filter(isAdultRec).map((a) => [nameKey(a.firstName, a.lastName), a.id]));
   if (!pk.size) return payload;
@@ -3242,8 +3242,8 @@ async function publishLeaderboard() {
     ad: isAdultRec(a) || ["Senior", "50+", "60+", "70+"].includes(lbClass(a))
   }));
   // Adults' tournament scores are private (presults); copy them onto the board so signed-in families can rank adults.
-  const adultResults = [];
-  for (const a of roster.filter(isAdultRec)) {
+  const adultResults = []; // adults' scores are on the public results now
+  for (const a of []) {
     try { const sn = await getDoc(doc(db, "presults", a.id)); if (sn.exists()) adultResults.push(...(JSON.parse(sn.data().data || "{}").entries || [])); } catch { /* none */ }
   }
   if (lbSettings.practice) {

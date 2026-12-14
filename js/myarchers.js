@@ -349,7 +349,8 @@ onAuthStateChanged(auth, async (user) => {
   }
   const [res, pc, cm, lg, priv] = await Promise.all([loadResults(), loadSite("pinchart"), loadSite("cutouts"), loadLogs(), loadPrivateResults(), loadBoard(), loadChallenges(), loadCoachChallenges(), loadPicks()]);
   logs = lg;
-  results = [...res, ...priv];
+  // Adults' scores are public now; old private copies only fill in a tournament that isn't on the public page.
+  { const pubIds = new Set(res.map((p) => p.id)); results = [...res, ...priv.filter((p) => !pubIds.has(p.id))]; }
   try { chart = mergeChart(pc.json ? JSON.parse(pc.json) : null); } catch { chart = mergeChart(null); }
   try { cutMap = cm.data ? JSON.parse(cm.data) : {}; } catch { cutMap = {}; }
   cur = 0; program = ""; seasonSel = "";
@@ -1728,6 +1729,7 @@ function addTournamentBlock(a) {
         <label class="field pa-wide"><span>Tournament name</span><input name="name" required maxlength="120"></label>
         <label class="field"><span>Date</span><input name="date" type="date" required max="${todayYmd()}"></label>
         <label class="field"><span>Location</span><input name="location" maxlength="120" placeholder="City or range"></label>
+        <label class="field pa-wide"><span>Link to the posted results</span><input name="link" type="url" maxlength="500" placeholder="https://… (where the scores are posted online)"></label>
         <label class="field"><span>Indoor or outdoor</span><select name="program">${["indoor", "outdoor"].map((v) => `<option value="${v}"${v === program ? " selected" : ""}>${v === "indoor" ? "Indoor" : "Outdoor"}</option>`).join("")}</select></label>
         <label class="field"><span>Organization</span><select name="org">${ORGS.map((o) => `<option value="${o.id}">${esc(o.name)}</option>`).join("")}</select></label>
         <label class="field"><span>Bow type</span><select name="bow">${BOWS.map((b) => opt(b, /recurve/i.test(a.bow || "") ? "Recurve" : /barebow/i.test(a.bow || "") ? "Barebow" : /fixed|hunter/i.test(a.bow || "") ? "Fixed Pins / Bowhunter" : "Compound")).join("")}</select></label>
@@ -1810,8 +1812,10 @@ root.addEventListener("submit", async (e) => {
     if (!rounds.length || rounds.some((n) => n > 1440)) return bad("Please enter a score for at least one round.");
     const place = int(f.place.value), of = int(f.of.value), xs = int(f.xs.value);
     if (xs != null && (xs < 0 || xs > 999)) return bad("X's should be a number from 0 to 999.");
+    const link = f.link.value.trim();
+    if (link && !/^https?:\/\/[^\s]+\.[^\s]+$/i.test(link)) return bad("The results link should start with https://");
     try {
-      await addDoc(collection(db, "archerlog"), {
+      await addDoc(collection(db, "archerlog"), { ...(link ? { link: link.slice(0, 500) } : {}),
         rosterId: a.id, email: String(viewer.email).toLowerCase(), type: "tournament", program: f.program.value, date: f.date.value,
         location: f.location.value.trim(), name: f.name.value.trim(), org: f.org.value, bow: f.bow.value, division: f.division.value.trim(),
         rounds, ...(place ? { place } : {}), ...(of ? { of } : {}), ...(xs != null ? { xs } : {}), createdAt: serverTimestamp()
@@ -1995,7 +1999,7 @@ root.addEventListener("click", async (e) => {
     f.name.value = l.name || ""; f.date.value = l.date || ""; f.location.value = l.location || ""; f.program.value = l.program || "indoor";
     f.org.value = l.org || "other"; f.bow.value = l.bow || f.bow.value; f.division.value = l.division || "";
     ["r1", "r2", "r3", "r4"].forEach((k, i) => { f[k].value = (l.rounds || [])[i] ?? ""; });
-    f.place.value = l.place || ""; f.of.value = l.of || ""; f.xs.value = l.xs ?? "";
+    f.place.value = l.place || ""; f.of.value = l.of || ""; f.xs.value = l.xs ?? ""; f.link.value = l.link || "";
     $("#pa-manual").scrollIntoView({ behavior: "smooth", block: "center" });
     return;
   }
