@@ -23,7 +23,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#0A0A0A">
-<link rel="stylesheet" href="css/style.css?v=84">
+<link rel="stylesheet" href="css/style.css?v=85">
 </head>
 <body>
 
@@ -55,20 +55,35 @@
 
     <div id="join-find">
       <p class="eyebrow">Join or renew</p>
-      <h1 class="h2">Is your archer already on Team SPIDERx?</h1>
-      <p class="page-lede">Current families: look up your archer so we can match you to your membership. New to the team? <button type="button" class="link-btn" id="find-skip">Skip this and sign up as a new family →</button></p>
-      <form id="find-form" class="join-panel join-find-panel" novalidate>
-        <h2>Find my archer</h2>
-        <div class="join-grid">
-          <label class="jfield"><span>Archer's first name</span><input name="first" autocomplete="off" maxlength="60" required></label>
-          <label class="jfield"><span>Archer's last name</span><input name="last" autocomplete="off" maxlength="60" required></label>
-        </div>
-        <label class="jfield"><span>Your email or mobile phone (the one you gave the team)</span><input name="contact" autocomplete="email" maxlength="120" required></label>
-        <p id="find-error" class="join-error" role="alert" hidden></p>
-        <button class="btn btn-red btn-lg" type="submit" id="find-submit">Find my archer</button>
-        <p class="muted-s">We only check for a match. We never show other archers or anything from our team list.</p>
-      </form>
-      <div id="find-result" aria-live="polite"></div>
+      <h1 class="h2">Welcome to Team SPIDERx</h1>
+      <p class="page-lede">Pick the one that fits your family.</p>
+      <div class="join-paths">
+        <section class="join-panel join-path join-path-new" aria-labelledby="jp-new">
+          <p class="join-path-tag">First time here</p>
+          <h2 id="jp-new">Sign up</h2>
+          <p>New to the team, or this is your first time on the website. Tell us about your archer, then choose how you'll pay.</p>
+          <ul class="join-path-list"><li>About 3 minutes</li><li>Add up to 3 archers</li><li>Already paying? You can say so</li></ul>
+          <button type="button" class="btn btn-red btn-lg" id="find-skip">Sign up (first time) →</button>
+        </section>
+        <section class="join-path-find">
+          <form id="find-form" class="join-panel join-find-panel join-path" novalidate>
+            <p class="join-path-tag join-path-tag-muted">Already on the team</p>
+            <h2>Find my archer</h2>
+            <p class="muted-s">Your archer already shoots with us. Find them to renew, or to link your membership.</p>
+            <div class="join-grid">
+              <label class="jfield"><span>Archer's first name</span><input name="first" autocomplete="off" maxlength="60" required></label>
+              <label class="jfield"><span>Archer's last name</span><input name="last" autocomplete="off" maxlength="60" required></label>
+            </div>
+            <label class="jfield"><span>Your email or mobile phone (the one you gave the team)</span><input name="contact" autocomplete="email" maxlength="120" required></label>
+            <p id="find-error" class="join-error" role="alert" hidden></p>
+            <button class="btn btn-outline btn-lg" type="submit" id="find-submit">Find my archer</button>
+            <p class="muted-s">We only check for a match. We never show other archers or anything from our team list.</p>
+          </form>
+          <div id="find-result" aria-live="polite"></div>
+        </section>
+      </div>
+      <div class="join-ma-bar"><span><strong>Just want to see scores and pins?</strong> <span class="muted-s">Families who are already signed up use My Archers.</span></span>
+        <a class="btn btn-outline" href="myarchers.html">Go to My Archers →</a></div>
     </div>
 
     <div id="join-step1" hidden>
@@ -107,6 +122,16 @@
           <p class="muted-s">Monthly membership: $30 for 1 archer, $50 for 2, $65 for 3 or more. Covers pins and ribbons. Not included: organization memberships, tournament entries, and range fees at practice locations. Archers need their own equipment.</p>
         </section>
 
+        <section class="join-panel" id="pay-section" aria-labelledby="jh-pay" hidden>
+          <h2 id="jh-pay">How will you pay?</h2>
+          <div class="join-plans join-pay-opts" role="radiogroup" aria-labelledby="jh-pay">
+            <label class="join-plan"><input type="radio" name="pay" value="online" checked><span><strong>Pay online now in OrgMyRange</strong><span class="muted-s">We'll show you exactly what to pick, step by step.</span></span></label>
+            <label class="join-plan"><input type="radio" name="pay" value="already"><span><strong>I'm already paying</strong><span class="muted-s">I already pay for the membership. I just need website access.</span></span></label>
+            <label class="join-plan"><input type="radio" name="pay" value="unsure"><span><strong>I'm not sure</strong><span class="muted-s">Send it in and a coach will call or text you about payment.</span></span></label>
+          </div>
+          <label class="jfield join-payhow" id="payhow-field" hidden><span>How did you pay?</span><select name="payHow"><option value="phone">By phone</option><option value="shop">At the shop</option></select></label>
+        </section>
+
         <section class="join-panel">
           <p>Please read the <a href="docs/Team-SPIDERx-Registration-2026-2027.pdf" data-packet target="_blank" rel="noopener">2026–2027 registration packet (PDF)</a>: team policies, the waiver and release of liability, the photo release, and the code of conduct.</p>
           <label class="join-check"><input type="checkbox" name="waiver" required><span>I'm the parent or legal guardian of the archers above. I've read the registration packet and agree to the team policies, the waiver and release of liability, and the code of conduct.</span></label>
@@ -123,6 +148,12 @@
       <p class="eyebrow">All set</p>
       <h1 class="h2" id="thanks-title" tabindex="-1">Thanks. You're all set for now</h1>
       <p class="page-lede" id="thanks-lede"></p>
+      <ol class="pay-steps" id="thanks-steps" hidden>
+        <li><strong>A coach confirms your sign-up</strong><span>Usually within a day.</span></li>
+        <li><strong>Sign in to My Archers</strong><span>Use Google, or set a password with the email you just gave us.</span></li>
+        <li><strong>Add your archer's birthday and WhatsApp numbers</strong><span>So you get team updates and the right age class.</span></li>
+      </ol>
+      <a class="btn btn-outline btn-lg" id="thanks-ma" href="myarchers.html" hidden>Go to My Archers →</a>
     </div>
 
     <div id="join-step2" hidden>
@@ -164,7 +195,7 @@
     </div>
   </div>
 </footer>
-<script type="module" src="js/join.js?v=3"></script>
+<script type="module" src="js/join.js?v=4"></script>
 <script>try { if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } catch (e) {}</script>
 </body>
 </html>
