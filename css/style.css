@@ -1447,3 +1447,14 @@ tr.ev-past td{opacity:.55}
 .pa-src-link{font-size:13px}
 .pa-pin-st{margin-left:34px;gap:6px 12px}
 .pa-pin-st .link-btn{font-size:13px}
+/* Round scores: full-width row under the tournament (works on phones) */
+.pa-rfam-btn{font-size:13px;margin-top:4px}
+.pa-rfam-row td{background:#0F0F0F;border-top:0}
+.pa-rfam-row .pa-rfamform{display:grid;gap:8px;justify-content:start;text-align:left;margin:0;position:sticky;left:0;max-width:calc(100vw - 64px)}
+.pa-rfam-row .pa-rfam-lab{width:auto;text-align:left}
+.pa-rfam-ins{display:flex;flex-wrap:wrap;gap:10px}
+.pa-rfam-ins label{display:grid;gap:4px}
+.pa-rfam-row .pa-rfamform input{width:96px;min-height:44px;font-size:17px}
+.pa-rfam-sum.is-ok{color:#4ADE80}
+.pa-rfam-acts{display:flex;gap:14px;align-items:center}
+.pa-rfam-row .pa-rfam-err{text-align:left}
