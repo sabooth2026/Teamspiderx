@@ -474,11 +474,11 @@ $("#signup-body").addEventListener("click", async (e) => {
 let roster = [];
 const FIELDS = [
   ["firstName", "First name"], ["lastName", "Last name"], ["gender", "Gender"], ["division", "Division"],
-  ["ageClass", "Age class"], ["group", "Team group"], ["club", "Local range / club"], ["usaNumber", "USA Archery #"],
+  ["ageClass", "Age class"], ["birthYear", "Birth year"], ["group", "Team group"], ["club", "Local range / club"], ["usaNumber", "USA Archery #"],
   ["parent", "Parent / guardian"], ["phone", "Phone"], ["email", "Email"], ["city", "City"], ["state", "State"], ["notes", "Notes"]
 ];
 const HEADER_MAP = {
-  "first name": "firstName", "last name": "lastName", gender: "gender", division: "division", "age class": "ageClass",
+  "first name": "firstName", "last name": "lastName", gender: "gender", division: "division", "age class": "ageClass", "birth year": "birthYear",
   "target face": "group", "team group": "group", "local range or club": "club", club: "club", "parent or guardian name": "parent",
   "parent / guardian": "parent", "phone number": "phone", phone: "phone", "email address": "email", email: "email",
   city: "city", state: "state", "usa archery #": "usaNumber", "usa archery number": "usaNumber", "member number": "usaNumber",
@@ -515,6 +515,7 @@ async function loadRoster(republish) {
   publishPublicKeys().then(() => photoSubs.length && refreshPendingPhotos()).catch(() => {});
   if (!loadRoster.reqsDone) { loadRoster.reqsDone = true; processTourReqs().catch(() => {}); loadEventReqs().catch(() => {}); loadFamilyTournaments().catch(() => {}); }
   loadAccess().catch(() => {});
+  loadLeaderboard().catch(() => {});
 }
 // Tournaments parents sent from My Archers (live-scoring ones). Added to Tournaments and published to the
 // Results page (every SPIDERx archer's score) as soon as a coach opens this page.
@@ -3135,4 +3136,64 @@ $("#coach-alert").addEventListener("click", (ev) => {
   openTab(b.dataset.alertTab);
   const box = b.dataset.alertBox;
   setTimeout(() => { (box && document.querySelector(box) && !document.querySelector(box).hidden ? document.querySelector(box) : document.getElementById("panel-" + b.dataset.alertTab))?.scrollIntoView({ behavior: "smooth", block: "start" }); }, 700);
+});
+
+/* ---------- My Archers team leaderboard (lb/board) ---------- */
+// Coaches turn it on; the board lists each archer's first name + last initial, bow, USA Archery age class and men/women.
+// Tournament scores come from the public results; practice averages (if switched on) are worked out here from family entries.
+let lbSettings = { on: false, practice: false }, lbPublished = false;
+const lbBow = (d) => { const s = String(d || "").toLowerCase(); return /fixed|pins/.test(s) ? "Fixed Pins" : /bare/.test(s) ? "Barebow" : /hunter|bhfs/.test(s) ? "Bowhunter" : /recurve|olympic/.test(s) ? "Recurve" : /compound|freestyle/.test(s) ? "Compound" : ""; };
+const lbGender = (g) => { const s = String(g || "").trim().toLowerCase(); return /^(f|w|girl|wom)/.test(s) ? "W" : /^(m|b|boy|man)/.test(s) ? "M" : ""; };
+const lbBirth = (a) => { const y = +a.birthYear || +((String(a.notes || "").match(/\bborn\s+(\d{4})\b/i) || [])[1]); return y > 1900 && y < 2100 ? y : null; };
+const lbClass = (a) => {
+  const by = lbBirth(a);
+  if (by) { const age = new Date().getFullYear() - by; return age <= 12 ? "U13" : age <= 14 ? "U15" : age <= 17 ? "U18" : age <= 20 ? "U21" : "Senior"; }
+  const c = String(a.ageClass || "").trim().toUpperCase();
+  return /^(U13|U15|U18|U21)$/.test(c) ? c : c === "SENIOR" ? "Senior" : "";
+};
+const lbSeason = (d) => { const x = d ? new Date(d + "T12:00:00") : null; if (!x || isNaN(x)) return ""; const y = x.getMonth() >= 7 ? x.getFullYear() : x.getFullYear() - 1; return `${y}–${String(y + 1).slice(2)}`; };
+async function publishLeaderboard() {
+  const archers = roster.filter((a) => a.firstName && lbBow(a.division)).map((a) => ({
+    id: a.id, n: `${String(a.firstName).trim()} ${a.lastName ? String(a.lastName).trim()[0].toUpperCase() + "." : ""}`.trim(),
+    key: nameKey(a.firstName, a.lastName), bow: lbBow(a.division), cls: lbClass(a), g: lbGender(a.gender)
+  }));
+  if (lbSettings.practice) {
+    const season = lbSeason(new Date().toISOString().slice(0, 10));
+    const snap = await getDocs(query(collection(db, "archerlog"), where("type", "==", "practice")));
+    const agg = {};
+    snap.forEach((d) => {
+      const l = d.data();
+      if (!l.face || lbSeason(l.date) !== season || !(l.outOf > 0)) return;
+      ((agg[l.rosterId] = agg[l.rosterId] || {})[l.face] = agg[l.rosterId][l.face] || []).push(l.score);
+    });
+    for (const x of archers) {
+      const faces = agg[x.id];
+      if (!faces) continue;
+      x.pr = {};
+      for (const [face, list] of Object.entries(faces)) x.pr[face] = { best: Math.max(...list), avg: Math.round((list.reduce((t, n) => t + n, 0) / list.length) * 10) / 10, n: list.length };
+    }
+  }
+  await setDoc(doc(db, "lb", "board"), { on: lbSettings.on, practice: lbSettings.practice, data: JSON.stringify({ archers, updated: new Date().toISOString() }), updatedAt: serverTimestamp() });
+}
+async function loadLeaderboard() {
+  try { const s = await getDoc(doc(db, "lb", "board")); if (s.exists()) lbSettings = { on: !!s.data().on, practice: !!s.data().practice }; } catch { /* */ }
+  let hidden = 0;
+  try { (await getDocs(collection(db, "lbopt"))).forEach((d) => { if (d.data().hide) hidden++; }); } catch { /* */ }
+  $("#lb-on").checked = lbSettings.on;
+  $("#lb-practice").checked = lbSettings.practice;
+  $("#lb-practice").disabled = !lbSettings.on;
+  $("#lb-state").textContent = lbSettings.on ? `· On${lbSettings.practice ? " (with practice)" : ""}` : "· Off";
+  const noAge = roster.filter((a) => !lbClass(a)).length;
+  $("#lb-note").textContent = `${hidden} famil${hidden === 1 ? "y has" : "ies have"} hidden their archer.` + (noAge ? ` ${noAge} archer${noAge === 1 ? " has" : "s have"} no birth year (or a U13/U15/U18/U21 age class) on the roster, so they're grouped by bow and men/women only. Add a Birth year in Edit to place them.` : "");
+  // Keep the board fresh: republish once per visit while it's on.
+  if (lbSettings.on && !lbPublished && roster.length) { lbPublished = true; publishLeaderboard().catch(() => {}); }
+}
+document.addEventListener("change", async (ev) => {
+  if (ev.target.id !== "lb-on" && ev.target.id !== "lb-practice") return;
+  lbSettings[ev.target.id === "lb-on" ? "on" : "practice"] = ev.target.checked;
+  if (!lbSettings.on) lbSettings.practice = false;
+  try { await publishLeaderboard(); flash(lbSettings.on ? `Team leaderboards are on${lbSettings.practice ? ", with practice scores" : ""}.` : "Team leaderboards are off."); }
+  catch (err) { flash("Couldn't save: " + err.message, "err"); }
+  lbPublished = true;
+  loadLeaderboard().catch(() => {});
 });
