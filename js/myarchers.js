@@ -790,7 +790,56 @@ function parentForm() {
 
 /* ---------- Weekly challenges: up to 6 teammates, 7 days, only the people in it (and coaches) can see it ---------- */
 let chals = [], invites = [], chalForm = false, chalMsg = "";
-const CH_METRICS = { avg: "Best average score", best: "Best single score", arrows: "Most arrows shot", days: "Most days shot" };
+const CH_METRICS = { darrows: "Most arrows each day", dhigh: "High score each day", ou: "Over / Under your average", avg: "Best average score", best: "Best single score", arrows: "Most arrows (week total)", days: "Most days shot" };
+const CH_HINT = { darrows: "2 points for the most arrows each day, 1 each for a tie", dhigh: "Your best round each day; 2 points for the high score, 1 each for a tie", ou: "Beat your own season average: over = 2, exactly = 1, under = 0, each day" };
+const CH_DAILY = new Set(["darrows", "dhigh", "ou"]);
+const CH_SCORE = new Set(["avg", "best", "dhigh", "ou"]);
+// Today's entries from the OTHER archers stay sealed until midnight, so nobody can wait and beat them by one.
+const chSealed = (c, rid, me) => !coachView && rid !== me && c.end >= todayYmd();
+const chLog = (c, rid, me) => ((c.log || {})[rid] || []).filter((e) => e.d >= c.start && e.d <= c.end && !(chSealed(c, rid, me) && e.d >= todayYmd()));
+// Season average on a target face (practice logged on the site + tournament rounds), for Over / Under.
+const OU_ORGS = { nfaa5: ["nfaa", "tfaa", "sywab"], fita18: ["usa", "hlsr", "4h"], vegas: ["vegas"], ringer: ["ringer"], lancaster: ["lancaster"], fita: ["usa"], otarget: ["usa"] };
+function seasonAvg(a, faceId) {
+  const f = FACE[faceId];
+  if (!f) return { avg: null, n: 0 };
+  const season = seasonOf(todayYmd()), vals = [];
+  for (const l of logs) if (l.rosterId === a.id && l.type === "practice" && l.face === faceId && +l.outOf === f.out && seasonOf(l.date) === season) vals.push(+l.score);
+  for (const h of historyFor(a)) {
+    if (h.season !== season || h.program !== f.program || !(OU_ORGS[faceId] || []).includes(h.org) || !h.rounds) continue;
+    for (const r of h.rs || Array(h.rounds).fill(h.perRound)) vals.push(f.out === 720 && h.rmax === 360 ? r * 2 : r);
+  }
+  return { avg: vals.length ? Math.round(vals.reduce((t, n) => t + n, 0) / vals.length) : null, n: vals.length };
+}
+const chDays = (c) => { const out = []; for (let d = c.start; d <= c.end; d = ymdAdd(d, 1)) out.push(d); return out; };
+function chDayVal(c, rid, list) {
+  if (c.metric === "darrows") { const n = list.reduce((t, e) => t + (+e.a || 0), 0); return n > 0 ? n : null; }
+  const sc = list.filter((e) => e.s != null && e.s !== "");
+  if (!sc.length) return null;
+  return c.metric === "dhigh" ? Math.max(...sc.map((e) => chScore(c, rid, e))) : Math.max(...sc.map((e) => +e.s));
+}
+// Daily points: each finished day, the top value gets 2 (a tie at the top: 1 each). Over / Under: over your line 2, on it 1.
+function chDaily(c, me) {
+  const today = todayYmd(), done = c.end < today, ids = (c.members || []).filter((rid) => (c.status || {})[rid] === "in");
+  const grid = {}, pts = {};
+  for (const rid of ids) { grid[rid] = {}; pts[rid] = 0; }
+  for (const d of chDays(c)) {
+    const open = done || d < today;
+    for (const rid of ids) {
+      const all = ((c.log || {})[rid] || []).filter((e) => e.d === d);
+      const hidden = !open && chSealed(c, rid, me);
+      grid[rid][d] = { v: hidden ? null : chDayVal(c, rid, all), logged: all.length > 0, hidden, open, p: null };
+    }
+    if (!open || d > today) continue;
+    if (c.metric === "ou") {
+      for (const rid of ids) { const line = +((c.lines || {})[rid]), v = grid[rid][d].v; const p = v == null || !line ? 0 : v > line ? 2 : v === line ? 1 : 0; grid[rid][d].p = p; pts[rid] += p; }
+    } else {
+      const vs = ids.map((rid) => grid[rid][d].v).filter((v) => v != null);
+      const top = vs.length ? Math.max(...vs) : null, n = ids.filter((rid) => grid[rid][d].v === top).length;
+      for (const rid of ids) { const p = top != null && grid[rid][d].v === top ? (n > 1 ? 1 : 2) : 0; grid[rid][d].p = p; pts[rid] += p; }
+    }
+  }
+  return { ids, grid, pts };
+}
 const ymdAdd = (ymd, n) => { const d = parseYmd(ymd); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const shortName = (k) => `${k.firstName} ${String(k.lastName || "").slice(0, 1)}.`.trim();
 async function loadChallenges() {
@@ -829,9 +878,14 @@ function chScore(c, rid, e) {
   return Math.min(Math.round(v * 10) / 10, +e.o || 300);
 }
 const chHcapText = (c, rid) => { const p = chPoints(c, rid), parts = []; if (p) parts.push(`${p > 0 ? "+" : ""}${p}/300`); if (chInner(c, rid)) parts.push("X = 10"); return parts.join(" · "); };
-function standings(c) {
+function standings(c, me) {
+  if (CH_DAILY.has(c.metric)) {
+    const D = chDaily(c, me);
+    return D.ids.map((rid) => ({ rid, name: (c.names || {})[rid] || "Archer", bow: (c.bows || {})[rid] || "", val: D.pts[rid], n: chLog(c, rid, me).length }))
+      .sort((x, y) => y.val - x.val);
+  }
   return (c.members || []).filter((rid) => (c.status || {})[rid] === "in").map((rid) => {
-    const log = ((c.log || {})[rid] || []).filter((e) => e.d >= c.start && e.d <= c.end);
+    const log = chLog(c, rid, me);
     const se = log.filter((e) => e.s != null && e.s !== "");
     const sc = se.map((e) => chScore(c, rid, e)), raw = se.map((e) => +e.s), xs = se.map((e) => +e.x || 0);
     let val = null, rawv = null, xv = null;
@@ -847,20 +901,24 @@ function standings(c) {
 }
 function challengeCard(c, a) {
   const today = todayYmd(), done = c.end < today, live = c.start <= today && !done;
-  const rows = standings(c), face = FACE[c.face];
-  const isScore = c.metric === "avg" || c.metric === "best";
+  const rows = standings(c, a.id), face = FACE[c.face];
+  const isScore = CH_SCORE.has(c.metric), daily = CH_DAILY.has(c.metric);
   const pending = (c.members || []).filter((rid) => !(c.status || {})[rid]).map((rid) => (c.names || {})[rid]).filter(Boolean);
   const winner = done && rows[0] && rows[0].val ? rows[0] : null;
+  const tied = winner ? rows.filter((r) => r.val === winner.val) : [];
   const canLog = !coachView && live && (c.status || {})[a.id] === "in";
   const bow = (c.bows || {})[a.id] || "";
-  const unit = c.metric === "arrows" ? "arrows" : c.metric === "days" ? "days" : "";
+  const unit = daily ? "points" : c.metric === "arrows" ? "arrows" : c.metric === "days" ? "days" : "";
+  const sealedToday = !done && (c.members || []).some((rid) => rid !== a.id && ((c.log || {})[rid] || []).some((e) => e.d === today));
   return `<div class="pa-chal${winner ? " is-done" : ""}">
     <div class="pa-chal-top"><strong>${esc(CH_METRICS[c.metric] || "")}${isScore && face ? ` · ${esc(face.name)}` : ""}</strong>
       <span class="muted-s">${esc(fmtDate(parseYmd(c.start)))}–${esc(fmtDate(parseYmd(c.end)))} · ${done ? "finished" : live ? `${Math.round((parseYmd(c.end) - parseYmd(today)) / 864e5) + 1} days left` : "starts " + esc(fmtDate(parseYmd(c.start)))}</span></div>
-    ${winner ? `<p class="pa-chal-win">🏆 <strong>${esc(winner.rid === a.id ? `${a.firstName} won!` : `${winner.name} won`)}</strong> with ${winner.val}${unit ? " " + unit : ""}</p>` : ""}
-    <div class="pa-scroll"><table class="pa-table"><thead><tr><th>#</th><th>Archer</th>${isScore ? `<th class="num">Score</th><th class="num">Challenge</th><th class="num">X's</th>` : `<th class="num">${unit === "arrows" ? "Arrows" : "Days"}</th>`}<th class="num">${isScore ? "Rounds" : "Entries"}</th></tr></thead><tbody>
+    ${winner ? `<p class="pa-chal-win">🏆 <strong>${tied.length > 1 ? `Tie: ${esc(tied.map((r) => r.rid === a.id ? a.firstName : r.name).join(" & "))}` : esc(winner.rid === a.id ? `${a.firstName} won!` : `${winner.name} won`)}</strong> with ${winner.val}${unit ? " " + unit : ""}</p>` : ""}
+    ${CH_HINT[c.metric] ? `<p class="muted-s">${esc(CH_HINT[c.metric])}. Most points after 7 days wins.</p>` : ""}
+    ${daily ? chDailyGrid(c, a, rows) : `<div class="pa-scroll"><table class="pa-table"><thead><tr><th>#</th><th>Archer</th>${isScore ? `<th class="num">Score</th><th class="num">Challenge</th><th class="num">X's</th>` : `<th class="num">${unit === "arrows" ? "Arrows" : "Days"}</th>`}<th class="num">${isScore ? "Rounds" : "Entries"}</th></tr></thead><tbody>
       ${rows.map((r, i) => `<tr${r.rid === a.id ? ` class="pa-lb-me"` : ""}><td>${r.val ? i + 1 : "–"}</td><td>${esc(r.name)}${r.rid === a.id ? " (you)" : ""} <span class="muted-s">${esc(r.bow)}${isScore && chHcapText(c, r.rid) ? ` · ${esc(chHcapText(c, r.rid))}` : ""}</span></td>${isScore ? `<td class="num">${r.rawv ?? "—"}</td><td class="num"><strong>${r.val ?? "—"}</strong></td><td class="num">${r.xv ?? "—"}</td>` : `<td class="num"><strong>${r.val || 0}</strong></td>`}<td class="num">${r.n}</td></tr>`).join("")}
-    </tbody></table></div>
+    </tbody></table></div>`}
+    ${!done && !coachView ? `<p class="muted-s pa-seal">🔒 Today's entries from the others show after midnight${sealedToday ? " (someone has already logged today)" : ""}. Yours shows right away.</p>` : ""}
     ${pending.length && !done ? `<p class="muted-s">Waiting on: ${esc(pending.join(", "))}</p>` : ""}
     ${isScore && (c.members || []).some((rid) => chHcapText(c, rid)) ? `<p class="muted-s">Handicaps: "X = 10" means only X's count as 10 (other 10s count 9); "+5/300" adds 5 points per 300 round. A handicap can't go past a perfect score, and ties go to the most X's.</p>` : ""}
     ${canLog ? `<form class="pa-form pa-form-row pa-chal-log" data-chal="${esc(c.id)}" novalidate>
@@ -868,10 +926,23 @@ function challengeCard(c, a) {
       ${isScore ? `<label class="field"><span>Score${face ? ` (out of ${face.out})` : ""}</span><input name="s" type="number" min="0" max="1440" inputmode="numeric" required></label>
         <label class="field"><span>X's</span><input name="x" type="number" min="0" max="200" inputmode="numeric"></label>
         ${chInner(c, a.id) ? `<label class="field"><span>10s (not X)</span><input name="t" type="number" min="0" max="200" inputmode="numeric" required></label>` : ""}`
-      : `<label class="field"><span>Arrows shot</span><input name="a" type="number" min="1" max="1000" inputmode="numeric" ${c.metric === "arrows" ? "required" : ""}></label>`}
+      : `<label class="field"><span>Arrows shot</span><input name="a" type="number" min="1" max="1000" inputmode="numeric" ${c.metric === "arrows" || c.metric === "darrows" ? "required" : ""}></label>`}
       <button class="btn btn-red" type="submit">Log it</button><p class="join-error pa-wide" role="alert" hidden></p></form>` : ""}
     ${!coachView && c.by === a.id && !done ? `<button type="button" class="link-btn danger" data-chaldel="${esc(c.id)}">Cancel this challenge</button>` : ""}
   </div>`;
+}
+function chDailyGrid(c, a, rows) {
+  const D = chDaily(c, a.id), today = todayYmd(), days = chDays(c);
+  const dn = (d) => { const x = parseYmd(d); return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].at(x.getDay())} ${x.getDate()}`; };
+  const cell = (rid, d) => {
+    const g = D.grid[rid][d];
+    if (g.hidden) return g.logged ? `<span class="pa-chd-lock">🔒</span>` : "";
+    if (g.v == null) return g.open && d <= today ? `<span class="muted-s">–</span>` : "";
+    return `${g.v}${g.p != null ? `<small class="pa-chd-p pa-chd-p${g.p}">${g.p ? "+" + g.p : "0"}</small>` : rid === a.id ? `<small class="muted-s">so far</small>` : ""}`;
+  };
+  return `<div class="pa-scroll"><table class="pa-table pa-chd"><thead><tr><th>Archer</th>${c.metric === "ou" ? `<th class="num">Line</th>` : ""}${days.map((d) => `<th class="num${d === today ? " is-today" : ""}">${dn(d)}</th>`).join("")}<th class="num">Points</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr${r.rid === a.id ? ` class="pa-lb-me"` : ""}><td>${esc(r.name)}${r.rid === a.id ? " (you)" : ""} <span class="muted-s">${esc(r.bow)}</span></td>${c.metric === "ou" ? `<td class="num">${(c.lines || {})[r.rid] ?? "—"}</td>` : ""}${days.map((d) => `<td class="num${d === today ? " is-today" : ""}">${cell(r.rid, d)}</td>`).join("")}<td class="num"><strong>${r.val}</strong></td></tr>`).join("")}
+  </tbody></table></div>`;
 }
 function hcapRow(rid, name, bow) {
   return `<div class="pa-hcap-row" data-hc="${esc(rid)}"><span class="pa-hcap-name">${esc(name)} <small>${esc(bow || "")}</small></span>
@@ -884,7 +955,7 @@ function challengesBlock(a) {
   const today = todayYmd();
   const active = mine.filter((c) => c.end >= today).sort((x, y) => x.start.localeCompare(y.start));
   const past = mine.filter((c) => c.end < today).sort((x, y) => y.end.localeCompare(x.end));
-  const won = past.filter((c) => { const r = standings(c)[0]; return r && r.val && r.rid === a.id; }).length;
+  const won = past.filter((c) => { const r = standings(c, a.id)[0]; return r && r.val && r.rid === a.id; }).length;
   const pool = lbBoard && lbBoard.archers ? lbBoard.archers.filter((x) => x.id !== a.id && !lbHidden.has(x.id)) : [];
   const ccHtml = coachChalBlock(a);
   if (coachView && !mine.length && !myInv.length && !ccHtml) return "";
@@ -899,7 +970,8 @@ function challengesBlock(a) {
       ${coachView ? "" : `<span class="pa-chal-acts"><button type="button" class="btn btn-red btn-sm" data-chalyes="${esc(iv.id)}">Accept</button><button type="button" class="btn btn-outline btn-sm" data-chalno="${esc(iv.id)}">Decline</button></span>`}</div>`).join("")}
     ${chalForm && !coachView ? (pool.length ? `<form id="pa-chalnew" class="pa-chal-new" data-rid="${esc(a.id)}" novalidate>
       <fieldset class="pa-chal-metrics"><legend class="pa-lab">What are you competing on?</legend>
-        ${Object.entries(CH_METRICS).map(([k, v], i) => `<label class="pa-chal-metric"><input type="radio" name="metric" value="${k}"${i ? "" : " checked"}><span>${v}</span></label>`).join("")}</fieldset>
+        ${Object.entries(CH_METRICS).map(([k, v], i) => `<label class="pa-chal-metric"><input type="radio" name="metric" value="${k}"${i ? "" : " checked"}><span>${v}${CH_HINT[k] ? `<small>${esc(CH_HINT[k])}</small>` : ""}</span></label>`).join("")}</fieldset>
+      <div class="pa-ou-line" id="pa-ou-line" hidden></div>
       <div class="pa-form pa-form-row">
         <label class="field"><span>Target face (score challenges)</span><select name="face">${FACES.map((f) => `<option value="${f.id}">${esc(f.name)}${f.hint ? ` (${esc(f.hint)})` : ""}</option>`).join("")}</select></label>
         <label class="field"><span>Starts (7 days)</span><input name="start" type="date" value="${today}" min="${today}"></label>
@@ -1972,7 +2044,19 @@ root.addEventListener("click", async (e) => {
     if (!iv) return;
     (cy || cn).disabled = true;
     try {
-      await updateDoc(doc(db, "chal", iv.cid), cy ? { [`status.${iv.rid}`]: "in", emails: arrayUnion(myEmail()), lastBy: iv.rid } : { [`status.${iv.rid}`]: "out", lastBy: iv.rid });
+      const up = cy ? { [`status.${iv.rid}`]: "in", emails: arrayUnion(myEmail()), lastBy: iv.rid } : { [`status.${iv.rid}`]: "out", lastBy: iv.rid };
+      if (cy && iv.metric === "ou") {
+        const k = kids.find((x) => x.id === iv.rid), sa = k ? seasonAvg(k, iv.face) : { avg: null, n: 0 };
+        let lv = sa.n >= 3 ? sa.avg : null;
+        if (lv == null) {
+          const typed = prompt(`Over / Under: what's your usual score on this target? (Only ${sa.n} round${sa.n === 1 ? "" : "s"} on the site this season, so type your own line.)`, sa.avg || "");
+          if (typed === null) { (cy || cn).disabled = false; return; }
+          lv = Math.round(+typed);
+          if (!(lv > 0)) { chalMsg = "Enter a number for your line."; render(); return; }
+        } else if (!confirm(`Your line is ${lv} (your season average from ${sa.n} rounds). Beat it each day for 2 points. Accept?`)) { (cy || cn).disabled = false; return; }
+        up[`lines.${iv.rid}`] = lv;
+      }
+      await updateDoc(doc(db, "chal", iv.cid), up);
       await deleteDoc(doc(db, "chalinv", iv.id)).catch(() => {});
       chalMsg = cy ? "You're in! Log your scores during the week." : "Challenge declined.";
     } catch (ex) { chalMsg = "That didn't save: " + saveError(ex); }
@@ -2222,6 +2306,12 @@ root.addEventListener("submit", async (e) => {
     const start = f.elements.start.value;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || start < todayYmd()) return err("Pick a start date from today on.");
     const metric = f.elements.metric.value, end = ymdAdd(start, 6);
+    let lines = null;
+    if (metric === "ou") {
+      const lv = Math.round(+(f.elements.ouline ? f.elements.ouline.value : ""));
+      if (!(lv > 0)) return err("Over / Under: enter your line (your average score on that target).");
+      lines = { [me.id]: lv };
+    }
     const board = lbBoard.archers || [];
     const meB = board.find((x) => x.id === me.id);
     const names = { [me.id]: meB ? meB.n : shortName(me) }, bows = { [me.id]: (meB && meB.bow) || bowOf(me.division) };
@@ -2236,7 +2326,7 @@ root.addEventListener("submit", async (e) => {
     }
     const btn = f.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = "Sending…";
     try {
-      const ref = await addDoc(collection(db, "chal"), { ...(Object.keys(hcap).length ? { hcap } : {}),
+      const ref = await addDoc(collection(db, "chal"), { ...(Object.keys(hcap).length ? { hcap } : {}), ...(lines ? { lines } : {}),
         by: me.id, metric, face: f.elements.face.value, start, end, bonus: Math.max(0, Math.min(60, Math.round(+f.elements.bonus.value || 0))),
         members: [me.id, ...who], names, bows, emails: [myEmail()], status: { [me.id]: "in" }, log: {}, lastBy: me.id, createdAt: serverTimestamp()
       });
@@ -2261,7 +2351,7 @@ root.addEventListener("submit", async (e) => {
       entry.s = sc; entry.o = (FACE[c.face] || {}).out || 300; entry.x = Math.round(+el.x.value || 0);
       if (el.t) { if (el.t.value === "") return err("Compound: enter how many 10s were not X's."); entry.t = Math.round(+el.t.value || 0); }
     }
-    if (el.a) { const n = Math.round(+el.a.value || 0); if (c.metric === "arrows" && !(n > 0)) return err("How many arrows?"); if (n) entry.a = n; }
+    if (el.a) { const n = Math.round(+el.a.value || 0); if ((c.metric === "arrows" || c.metric === "darrows") && !(n > 0)) return err("How many arrows?"); if (n) entry.a = n; }
     if (entry.s == null && !entry.a) return err("Add a score or arrows.");
     try {
       await updateDoc(doc(db, "chal", c.id), { [`log.${a.id}`]: arrayUnion(entry), lastBy: a.id });
@@ -2333,4 +2423,18 @@ root.addEventListener("input", (e) => {
   const out = f.querySelector(".pa-rfam-sum");
   out.textContent = `Adds up to ${sum} of ${total}${sum === total ? " ✓" : ""}`;
   out.classList.toggle("is-ok", sum === total);
+});
+
+// Over / Under: show the creator's line under the format picker.
+root.addEventListener("change", (e) => {
+  const f = e.target.closest("#pa-chalnew");
+  if (!f || !["metric", "face"].includes(e.target.name)) return;
+  const box = document.getElementById("pa-ou-line"), me = kids.find((k) => k.id === f.dataset.rid);
+  if (!box || !me) return;
+  const on = f.elements.metric.value === "ou";
+  box.hidden = !on;
+  if (!on) { box.innerHTML = ""; return; }
+  const sa = seasonAvg(me, f.elements.face.value);
+  box.innerHTML = `<label class="field"><span>Your line (score to beat each day)</span><input name="ouline" type="number" min="1" max="1440" inputmode="numeric" value="${sa.avg ?? ""}"${sa.n >= 3 ? " readonly" : ""}></label>
+    <p class="muted-s">${sa.n >= 3 ? `Your season average on ${esc(FACE[f.elements.face.value].name)}: ${sa.avg} from ${sa.n} rounds. Everyone else's line is their own average, set when they accept.` : `Only ${sa.n} round${sa.n === 1 ? "" : "s"} on this target this season, so type your usual score.`}</p>`;
 });
