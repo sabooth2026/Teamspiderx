@@ -3083,6 +3083,7 @@ function accPicker(key, ticked, extra) {
   </div>`;
 }
 const relText = (r) => r === "self" ? "the archer (self)" : "parent / guardian";
+let accInv = []; // logins a parent gave (accinv/{email}__{rosterId}); no coach approval needed
 async function loadAccess() {
   const [rq, ok] = await Promise.all([
     getDocs(query(collection(db, "accessreqs"), where("status", "==", "pending"))),
@@ -3090,6 +3091,7 @@ async function loadAccess() {
   ]);
   accReqs = rq.docs.map((d) => ({ uid: d.id, ...d.data() }));
   accOk = ok.docs.map((d) => ({ uid: d.id, ...d.data() })).sort((a, b) => String(a.name || a.email).localeCompare(String(b.name || b.email)));
+  try { accInv = (await getDocs(collection(db, "accinv"))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch { accInv = []; }
   renderAccess();
 }
 function renderAccess() {
@@ -3104,8 +3106,8 @@ function renderAccess() {
       ${accPicker(r.uid, tick, sug)}</div>
       <div class="row-actions"><button class="btn btn-red btn-sm" data-acc-ok="${esc(r.uid)}">Approve</button><button class="link-btn danger" data-acc-no="${esc(r.uid)}">Decline</button></div></li>`;
   }).join("");
-  $("#acc-approved").hidden = !accOk.length;
-  $("#acc-count").textContent = `${accOk.length} login${accOk.length === 1 ? "" : "s"} · people whose email isn't the roster email, or extra family members`;
+  $("#acc-approved").hidden = !accOk.length && !accInv.length;
+  $("#acc-count").textContent = `${accOk.length + accInv.length} login${accOk.length + accInv.length === 1 ? "" : "s"} · people whose email isn't the roster email, or extra family members`;
   $("#acc-ok-list").innerHTML = accOk.map((g) => {
     const names = (g.rosterIds || []).map((id) => roster.find((a) => a.id === id)).filter(Boolean).map(rosterName);
     return `<li data-acc-uid="${esc(g.uid)}"><div class="acc-who"><strong>${esc(g.name || g.email)}</strong> <span class="muted-s">${esc(g.email)} · ${relText(g.relation)}</span>
@@ -3113,6 +3115,11 @@ function renderAccess() {
       ${accEdit === g.uid ? accPicker(g.uid, g.rosterIds || [], []) : ""}</div>
       <div class="row-actions">${accEdit === g.uid ? `<button class="btn btn-red btn-sm" data-acc-save="${esc(g.uid)}">Save archers</button><button class="link-btn" data-acc-cancel>Cancel</button>`
         : `<button class="link-btn" data-acc-edit="${esc(g.uid)}">Change archers</button><button class="link-btn danger" data-acc-remove="${esc(g.uid)}">Remove access</button>`}</div></li>`;
+  }).join("") + accInv.map((g) => {
+    const a = roster.find((x) => x.id === g.rid);
+    return `<li><div class="acc-who"><strong>${esc(g.email)}</strong> <span class="muted-s">${g.relation === "self" ? "the archer" : g.relation === "parent" ? "parent / guardian" : "family"}</span> <span class="parent-tag">Added by parent</span>
+      <div>Sees: ${a ? esc(rosterName(a)) : esc(g.name || g.rid)} <span class="muted-s">· added by ${esc(g.by)}</span></div></div>
+      <div class="row-actions"><button class="link-btn danger" data-accinv-rm="${esc(g.id)}">Remove access</button></div></li>`;
   }).join("");
 }
 const pickedIds = (key) => [...document.querySelectorAll(`[data-acc-pick="${CSS.escape(key)}"] input[type=checkbox]:checked`)].map((i) => i.value);
@@ -3481,3 +3488,11 @@ document.addEventListener("click", async (ev) => {
   await loadCoachChallenges(); renderCoachChallenges();
 });
 $("#cc-box") && $("#cc-box").addEventListener("toggle", (e) => { if (e.target.open && !ccLoaded) loadCoachChallenges().then(renderCoachChallenges).catch((err) => { $("#cc-body").innerHTML = `<p class="muted-s">Couldn't load: ${esc(err.message)}</p>`; }); });
+
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-accinv-rm]");
+  if (!b) return;
+  if (!confirm("Remove this login's access?")) return;
+  try { await deleteDoc(doc(db, "accinv", b.dataset.accinvRm)); flash("Access removed."); } catch (err) { flash("Couldn't remove: " + err.message, "err"); }
+  loadAccess().catch(() => {});
+});

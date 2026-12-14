@@ -305,9 +305,18 @@ onAuthStateChanged(auth, async (user) => {
         byAccess = (await Promise.all(acc.rosterIds.map((id) => getDoc(doc(db, "roster", id)).catch(() => null))))
           .filter((s) => s && s.exists()).map((s) => ({ id: s.id, ...s.data() }));
       }
-      kids = [...byEmail, ...byAccess.filter((k) => !byEmail.some((x) => x.id === k.id))];
+      // 3) Archers a parent gave this email access to (accinv/{email}__{rosterId}).
+      let invs = [];
+      try { invs = (await getDocs(query(collection(db, "accinv"), where("email", "==", email)))).docs.map((d) => d.data()); } catch { /* none */ }
+      const have = new Set([...byEmail, ...byAccess].map((k) => k.id));
+      const byInv = (await Promise.all(invs.filter((i) => !have.has(i.rid)).map((i) => getDoc(doc(db, "roster", i.rid)).catch(() => null))))
+        .filter((s2) => s2 && s2.exists()).map((s2) => ({ id: s2.id, ...s2.data() }));
+      kids = [...byEmail, ...byAccess.filter((k) => !byEmail.some((x) => x.id === k.id)), ...byInv];
       // The archer's own login: no payment details.
-      selfView = !!acc && acc.relation === "self" && !byEmail.length;
+      selfView = !byEmail.length && ((!!acc && acc.relation === "self") || (!acc && invs.length > 0 && invs.every((i) => i.relation === "self")));
+      // Logins this parent has given out.
+      myInvites = [];
+      if (byEmail.length) { try { myInvites = (await getDocs(query(collection(db, "accinv"), where("by", "==", email)))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch { /* */ } }
     }
   } catch {
     kids = [];
@@ -982,6 +991,27 @@ function pinPanel(a, hist) {
   </section>`;
 }
 
+
+/* ---------- Parent gives someone a login: accinv/{email}__{rosterId}; they get in when they sign in with that email ---------- */
+let myInvites = [], invForm = false, invMsg = "";
+const isOwner = (a) => !coachView && !selfView && String(a.loginEmail || "") === myEmail();
+function accessBox(a) {
+  if (!isOwner(a)) return "";
+  const mine = myInvites.filter((i) => i.rid === a.id);
+  return `<div class="pa-box pa-side-box"><h2 class="pa-lab">Who can see ${esc(a.firstName)}</h2>
+    <ul class="pa-wa-list"><li><span>You</span><span class="muted-s">parent · owner</span></li>
+      ${mine.map((i) => `<li><span>${esc(i.email)}</span><span class="muted-s">${i.relation === "self" ? esc(a.firstName) : i.relation === "parent" ? "parent / guardian" : "family"} · <button type="button" class="link-btn danger" data-invrm="${esc(i.id)}">Remove</button></span></li>`).join("")}</ul>
+    ${invMsg ? `<p class="pa-sent" role="status">${esc(invMsg)}</p>` : ""}
+    ${invForm ? `<form id="pa-inv" class="pa-inv" data-rid="${esc(a.id)}" novalidate>
+      <label class="field"><span>Their email</span><input name="email" type="email" autocomplete="off" maxlength="120" required placeholder="name@example.com"></label>
+      <label class="field"><span>Who is it?</span><select name="rel"><option value="self">${esc(a.firstName)} (the archer)</option><option value="parent">Another parent / guardian</option><option value="family">Grandparent / family</option></select></label>
+      <p class="muted-s">${esc(a.firstName)} sees scores, pins, goals, challenges and practice, not membership or payments. A parent or family member sees everything you see.</p>
+      <p class="join-error" id="pa-inv-err" role="alert" hidden></p>
+      <span class="pa-inv-acts"><button class="btn btn-red btn-sm" type="submit">Give access</button><button type="button" class="link-btn" data-invform>Cancel</button></span></form>`
+      : `<button type="button" class="btn btn-outline btn-sm" data-invform>+ Give someone access</button>`}
+    <p class="muted-s">We don't email them. Tell them to go to teamspiderx.com/myarchers and sign in with Google (or that email). They're in right away.</p></div>`;
+}
+
 // Exact age on a date (NFAA and the Texas Ringer go by age on the day you shoot).
 const hasBday = (a) => /^\d{4}-\d{2}-\d{2}$/.test(String(a.birthDate || ""));
 const ageOn = (bd, d) => { const [y, m, dd] = bd.split("-").map(Number); let age = d.getFullYear() - y; if (d.getMonth() + 1 < m || (d.getMonth() + 1 === m && d.getDate() < dd)) age--; return age; };
@@ -1331,6 +1361,7 @@ function render() {
         <div class="pa-card-acts"><button type="button" class="btn btn-outline btn-sm" ${pre("photo")}>Send a new photo</button></div></div>
       ${divisionsPanel(a)}
       ${whatsappSide(a)}
+      ${accessBox(a)}
       ${parentInvite()}
       <div class="pa-box pa-side-box">
         <h2 class="pa-lab">Pins &amp; teams</h2>
@@ -1725,6 +1756,14 @@ root.addEventListener("click", async (e) => {
     } catch (ex) { chalMsg = "That didn't save: " + saveError(ex); }
     await loadCoachChallenges(); render(); return;
   }
+  if (e.target.closest("[data-invform]")) { invForm = !invForm; invMsg = ""; render(); return; }
+  const ir = e.target.closest("[data-invrm]");
+  if (ir) {
+    if (!confirm("Remove this login's access?")) return;
+    try { await deleteDoc(doc(db, "accinv", ir.dataset.invrm)); myInvites = myInvites.filter((i) => i.id !== ir.dataset.invrm); invMsg = "Access removed."; }
+    catch (ex) { invMsg = "Couldn't remove: " + saveError(ex); }
+    render(); return;
+  }
   if (e.target.closest("[data-pinall]")) { pinShowAll = true; render(); return; }
   const pu = e.target.closest("[data-pinuse]");
   if (pu) {
@@ -2074,4 +2113,23 @@ root.addEventListener("change", (e) => {
   const box = $("#pa-hcap-rows");
   if (cb.checked) { if (!box.querySelector(`[data-hc="${CSS.escape(cb.value)}"]`)) box.insertAdjacentHTML("beforeend", hcapRow(cb.value, cb.dataset.n, cb.dataset.bow)); }
   else box.querySelector(`[data-hc="${CSS.escape(cb.value)}"]`)?.remove();
+});
+
+// Give an email access to this archer.
+root.addEventListener("submit", async (e) => {
+  if (e.target.id !== "pa-inv") return;
+  e.preventDefault();
+  const f = e.target, a = kids.find((k) => k.id === f.dataset.rid), err = (m) => { const x = $("#pa-inv-err"); x.textContent = m; x.hidden = false; };
+  const email = f.elements.email.value.trim().toLowerCase(), rel = f.elements.rel.value;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return err("Please enter a valid email.");
+  if (email === myEmail()) return err("That's your own email. You already have access.");
+  const id = `${email}__${a.id}`;
+  const btn = f.querySelector('button[type="submit"]'); btn.disabled = true;
+  try {
+    const data = { email, rid: a.id, relation: ["self", "parent", "family"].includes(rel) ? rel : "family", name: String(a.firstName || "").slice(0, 60), by: myEmail(), createdAt: serverTimestamp() };
+    await setDoc(doc(db, "accinv", id), data);
+    myInvites = [...myInvites.filter((i) => i.id !== id), { id, ...data }];
+    invForm = false; invMsg = `Done. ${email} can now sign in at teamspiderx.com/myarchers and see ${a.firstName}.`;
+    render();
+  } catch (ex) { btn.disabled = false; err(ex && ex.code === "permission-denied" ? "We couldn't add that. Only the main parent login can give access, and your email needs to be verified (Google sign-in works)." : saveError(ex)); }
 });
