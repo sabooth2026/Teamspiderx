@@ -1333,3 +1333,8 @@ tr.ev-past td{opacity:.55}
 .join-payhow { max-width: 320px; margin-top: 14px; }
 #thanks-steps { margin: 24px 0; }
 @media (max-width: 860px) { .join-paths { grid-template-columns: 1fr; } }
+/* Parent archers */
+.pa-free, .member-parent { display: inline-block; background: #08140D; border: 1px solid #1E4D2E; color: #4ADE80; font-size: 13px; font-weight: 700; padding: 3px 10px; }
+.parent-tag { display: inline-block; background: #161026; border: 1px solid #3B2A66; color: #C4B5FD; font-size: 12px; font-weight: 700; padding: 1px 8px; margin-left: 6px; }
+.pa-famnote { display: flex; flex-direction: column; gap: 4px; background: #161026; border: 1px solid #3B2A66; padding: 14px 16px; }
+.pa-famtag { align-self: flex-start; background: #161026; border: 1px solid #3B2A66; color: #C4B5FD; font-size: 12px; font-weight: 700; padding: 1px 8px; }
