@@ -806,7 +806,7 @@ function gapBlock(a, hist) {
 }
 
 // Team leaderboard: coaches publish the team list (lb/board); families can hide their archer (lbopt/{rosterId}).
-let lbBoard = null, lbHidden = new Set(), lbMode = "tour", lbG = "", lbKey = "", lbAge = "", lbCache = null;
+let lbBoard = null, lbHidden = new Set(), lbMode = "tour", lbG = "", lbKey = "", lbAge = "", lbCache = null, lbFull = false;
 function lbGroupFor(a) {
   const me = lbBoard && (lbBoard.archers || []).find((x) => x.id === a.id);
   const by = birthYearOf(a);
@@ -861,8 +861,8 @@ function leaderboardBlock(a) {
       <div class="pa-chips" role="group" aria-label="Age class">${grp.cls ? `<button type="button" aria-pressed="${asel === grp.cls}" data-lbage="${esc(grp.cls)}">${esc(grp.cls)} only</button>` : ""}<button type="button" aria-pressed="${asel === "all"}" data-lbage="all">All ages</button></div></div>
     ${keys.length ? `<div class="pa-chips" role="group" aria-label="Organization or target face">${keys.map((k) => `<button type="button" aria-pressed="${k.id === lbKey}" data-lbkey="${k.id}">${esc(k.name)}</button>`).join("")}</div>
     <div class="pa-scroll"><table class="pa-table"><thead><tr><th>#</th><th>Archer</th><th class="num">Best</th><th class="num">Average</th></tr></thead><tbody>
-      ${rows.map((r, i) => `<tr${r.x.id === a.id ? ` class="pa-lb-me"` : ""}><td>${i + 1}</td><td>${esc(r.x.n)}${r.x.id === a.id ? " (you)" : ""}</td><td class="num">${r.best}</td><td class="num">${r.avg}</td></tr>`).join("")}
-    </tbody></table></div>` : `<p class="muted">No ${lbMode === "practice" ? "practice" : "tournament"} scores in this group ${seasonSel === "all" ? "yet" : "this season"}.</p>`}
+      ${rows.map((r, i) => ({ r, i })).filter(({ r, i }) => lbFull || i < 5 || r.x.id === a.id).map(({ r, i }) => `<tr${r.x.id === a.id ? ` class="pa-lb-me"` : ""}><td>${i + 1}</td><td>${esc(r.x.n)}${r.x.id === a.id ? " (you)" : ""}</td><td class="num">${r.best}</td><td class="num">${r.avg}</td></tr>`).join("")}
+    </tbody></table></div>${rows.length > 5 ? `<button type="button" class="link-btn" data-lbfull>${lbFull ? "Show top 5 ▲" : `Show all ${rows.length} ▼`}</button>` : ""}` : `<p class="muted">No ${lbMode === "practice" ? "practice" : "tournament"} scores in this group ${seasonSel === "all" ? "yet" : "this season"}.</p>`}
     ${asel !== "all" ? `<p class="muted-s">Only archers with a birthday on file are placed in an age class. Others show under All ages.</p>` : ""}
     <p class="muted-s">First name and last initial only. Seen only by signed-in SPIDERx families, never on the public website.${lbMode === "practice" ? " Practice scores are entered by families." : " Best = best single round."}</p>
     ${coachView ? "" : `<div class="pa-lb-opt"><span><strong>Show ${esc(a.firstName)} on team leaderboards</strong><br><span class="muted-s">${hidden ? `Hidden: other families don't see ${esc(a.firstName)}.` : `Turn off to hide ${esc(a.firstName)}. You'll still see the board.`}</span></span>
@@ -985,6 +985,7 @@ function render() {
   const stat = (lab, big, small, cls = "") => `<div class="pa-stat"><span class="pa-lab">${lab}</span><span class="pa-big">${big ?? "—"}</span><span class="muted-s ${cls}">${small}</span></div>`;
   const pre = (page) => `data-go="${page}"`;
 
+  const shown = tableAll ? mine : mine.slice(0, 5);
   root.innerHTML = `
   <div class="pa-top">
     <div><p class="eyebrow">${coachView ? "Coach preview · what this parent sees" : "Parents"}</p><h1 class="h2">My Archers</h1>
@@ -994,25 +995,50 @@ function render() {
 
   ${birthdayBlock(a)}
   ${ageUpBlock(a)}
-  <section class="pa-hero">
-    <div class="pa-card">${cardFor(a)}
-      <div class="pa-card-acts"><button type="button" class="btn btn-outline btn-sm" ${pre("photo")}>Send a new photo</button></div>${divisionsPanel(a)}</div>
-    <div class="pa-right">
-      <div class="pa-seg" role="group" aria-label="Indoor or outdoor">${progs.map((p) => `<button type="button" aria-pressed="${p === program}" data-prog="${p}">${p === "indoor" ? "Indoor" : "Outdoor"}<small>${hist.filter((h) => h.program === p).length}</small></button>`).join("")}</div>
-      ${seasons.length ? `<div class="pa-chips" role="group" aria-label="Season">${[...seasons, "all"].map((x) => `<button type="button" aria-pressed="${x === seasonSel}" data-season="${x}">${x === "all" ? "All seasons" : `${x} season`}</button>`).join("")}</div>` : ""}
-      <p class="muted-s pa-summary">${mine.length} ${program} tournament${mine.length === 1 ? "" : "s"} · ${podiums} podium${podiums === 1 ? "" : "s"} (top 3). Scores are per round, so a 2-round (600) or 4-round (1200) event compares with a single 300.</p>
-      ${orgCards ? "" : `<p class="muted">No ${program} tournament scores${seasonSel === "all" ? "" : " this season"} yet.</p>`}
-      <div class="pa-orgs">${orgCards}${practiceCard(a)}</div>
-      ${orgOpen === "practice" ? practicePanel(a) : orgOpen ? orgPanel(ORG[orgOpen], openList, seasonSel === "all" ? "all seasons" : `the ${seasonSel} season`) : ""}
-    </div>
-  </section>
+  <div class="pa-layout">
+    <aside class="pa-side" aria-label="About ${esc(a.firstName)}">
+      <div class="pa-card">${cardFor(a)}
+        <div class="pa-card-acts"><button type="button" class="btn btn-outline btn-sm" ${pre("photo")}>Send a new photo</button></div></div>
+      ${divisionsPanel(a)}
+      <div class="pa-box pa-side-box">
+        <h2 class="pa-lab">Pins &amp; teams</h2>
+        <ul class="pa-pins">${pinsBlock(a)}</ul>
+      </div>
+      <div class="pa-box pa-side-box pa-addbox">
+        <h2 class="pa-lab">Add a score</h2>
+        ${coachView ? `<p class="muted-s">Families add tournaments, practice and pin scores here. Tournaments and pins go to you to approve.</p>` : `
+        <button type="button" class="btn ${addPanel === "tournament" ? "btn-outline" : "btn-red"}" data-addpanel="tournament" aria-expanded="${addPanel === "tournament"}">+ Tournament</button>
+        <button type="button" class="btn ${addPanel === "practice" ? "btn-red" : "btn-outline"}" data-addpanel="practice" aria-expanded="${addPanel === "practice"}">+ Practice</button>
+        <button type="button" class="btn btn-outline" ${pre("pin")}>+ Pin score</button>
+        <p class="muted-s">New pins and photos go to your coach to approve first.</p>`}
+      </div>
+    </aside>
 
-  <section class="pa-lower">
-    <div class="pa-box">
-      <div class="pa-chart-head"><h2 class="pa-h2">${program === "indoor" ? "Indoor" : "Outdoor"} tournaments</h2>
-        <button type="button" class="btn ${allOpen ? "btn-outline" : "btn-red"} btn-sm" data-allopen aria-expanded="${allOpen}" aria-controls="pa-all">${allOpen ? "Hide all events" : `Show all events (${hist.length})`}</button></div>
+    <div class="pa-main">
+      ${addPanel === "tournament" ? `<div id="pa-addwrap">${addTournamentBlock(a)}</div>` : addPanel === "practice" ? `<div id="pa-addwrap">${practiceBlock(a)}</div>` : ""}
+
+      <section class="pa-sec" aria-labelledby="pa-glance-h">
+        <div class="pa-sec-h"><h2 class="pa-h2" id="pa-glance-h">At a glance</h2></div>
+        ${recordsBlock(a, hist)}
+        <div class="pa-two">${goalsBlock(a, hist)}${leaderboardBlock(a)}</div>
+      </section>
+
+      <section class="pa-sec" aria-labelledby="pa-scores-h">
+        <div class="pa-sec-h"><h2 class="pa-h2" id="pa-scores-h">Scores</h2><span class="muted-s">These filters apply to everything in Scores and the leaderboard.</span></div>
+        <div class="pa-filterbar">
+          <div class="pa-seg" role="group" aria-label="Indoor or outdoor">${progs.map((p) => `<button type="button" aria-pressed="${p === program}" data-prog="${p}">${p === "indoor" ? "Indoor" : "Outdoor"}<small>${hist.filter((h) => h.program === p).length}</small></button>`).join("")}</div>
+          ${seasons.length ? `<div class="pa-chips" role="group" aria-label="Season">${[...seasons, "all"].map((x) => `<button type="button" aria-pressed="${x === seasonSel}" data-season="${x}">${x === "all" ? "All seasons" : `${x} season`}</button>`).join("")}</div>` : ""}
+        </div>
+        <p class="muted-s pa-summary">${mine.length} ${program} tournament${mine.length === 1 ? "" : "s"} · ${podiums} podium${podiums === 1 ? "" : "s"} (top 3). Scores are per round, so a 2-round (600) or 4-round (1200) event compares with a single 300.</p>
+        ${orgCards ? "" : `<p class="muted">No ${program} tournament scores${seasonSel === "all" ? "" : " this season"} yet.</p>`}
+        <div class="pa-orgs">${orgCards}${practiceCard(a)}</div>
+        ${orgOpen === "practice" ? practicePanel(a) : orgOpen ? orgPanel(ORG[orgOpen], openList, seasonSel === "all" ? "all seasons" : `the ${seasonSel} season`) : ""}
+
+        <div class="pa-box">
+          <div class="pa-chart-head"><h3 class="pa-h3">${tableAll ? "All" : "Latest"} ${program} tournaments</h3>
+            ${mine.length > 5 ? `<button type="button" class="link-btn" data-tableall aria-expanded="${tableAll}">${tableAll ? "Show latest 5 ▲" : `Show all ${mine.length} ▼`}</button>` : ""}</div>
       ${mine.length ? `<div class="pa-scroll"><table class="pa-table"><thead><tr><th>Date</th><th>Tournament</th><th>Org</th><th>Division</th><th class="num">Score</th><th class="num">Xs</th><th class="num">Place</th></tr></thead><tbody>
-        ${mine.map((h) => `<tr><td class="muted-s">${esc(fmtDate(parseYmd(h.date)))}</td><td>${h.manual ? `<strong>${esc(h.name)}</strong> <span class="pa-mine">Entered by family</span>${h.location ? `<br><span class="muted-s">${esc(h.location)}</span>` : ""}${coachView ? "" : ` <button type="button" class="link-btn" data-editlog="${esc(h.id)}">Edit</button>`} <button type="button" class="link-btn danger" data-dellog="${esc(h.id)}">Delete</button>` : `<a href="results.html?t=${encodeURIComponent(h.id)}">${esc(h.name)}</a>`}${h.live ? ` <span class="pa-live">Live</span>` : ""}</td><td><span class="pa-orgtag" style="--oc:${ORG[h.org].color}">${esc(ORG[h.org].name)}</span></td><td class="muted-s">${esc(h.cat)}</td>
+        ${shown.map((h) => `<tr><td class="muted-s">${esc(fmtDate(parseYmd(h.date)))}</td><td>${h.manual ? `<strong>${esc(h.name)}</strong> <span class="pa-mine">Entered by family</span>${h.location ? `<br><span class="muted-s">${esc(h.location)}</span>` : ""}${coachView ? "" : ` <button type="button" class="link-btn" data-editlog="${esc(h.id)}">Edit</button>`} <button type="button" class="link-btn danger" data-dellog="${esc(h.id)}">Delete</button>` : `<a href="results.html?t=${encodeURIComponent(h.id)}">${esc(h.name)}</a>`}${h.live ? ` <span class="pa-live">Live</span>` : ""}</td><td><span class="pa-orgtag" style="--oc:${ORG[h.org].color}">${esc(ORG[h.org].name)}</span></td><td class="muted-s">${esc(h.cat)}</td>
           <td class="num"><span class="pa-score">${h.score ?? "—"}</span>${h.rs ? `<br><span class="muted-s">${h.rs.join(" + ")}</span>${h.famFix ? `<br><span class="pa-mine">Manual entry</span>` : ""}` : h.rounds > 1 ? `<br><span class="muted-s">${h.rounds} rounds · ~${h.perRound} each</span>` : ""}${!h.manual && !coachView && h.rounds > 1 && (!h.rs || h.famFix) ? `
             ${(() => {
               const form = `<form class="pa-rfamform" data-tid="${esc(h.tid)}" data-total="${h.score}" data-date="${esc(h.date)}" data-program="${h.program}" data-old="${esc(h.famFix || "")}">
@@ -1021,23 +1047,16 @@ function render() {
               return h.famFix ? `<details class="pa-rfam"><summary>Change</summary>${form}</details>` : form;
             })()}` : ""}</td><td class="num">${h.xs ?? ""}</td><td class="num${h.podium ? " pa-gold" : ""}">${esc(h.place)}</td></tr>`).join("")}
       </tbody></table></div>` : `<p class="muted">No ${program} tournaments yet.</p>`}
-      <div class="pa-results-cta"><a class="btn btn-outline btn-sm" href="results.html">See all team results →</a>
-        <span class="muted-s">Scores come from the Results page, plus any you entered below. A tournament missing? Add it below.</span></div>
+          <div class="pa-results-cta">
+            <button type="button" class="btn ${allOpen ? "btn-outline" : "btn-red"} btn-sm" data-allopen aria-expanded="${allOpen}" aria-controls="pa-all">${allOpen ? "Hide every event" : `Every event, all orgs &amp; seasons (${hist.length})`}</button>
+            <a class="btn btn-outline btn-sm" href="results.html">Team results →</a></div>
+        </div>
+        ${allOpen ? allEventsBlock(hist) : ""}
+        <details class="pa-fold" data-fold="yoy"${folds.yoy ? " open" : ""}><summary><span class="pa-h3">Year over year</span><span class="muted-s">The same event across years</span></summary>${yoyBlock(hist)}</details>
+        ${(() => { const g = gapBlock(a, hist); return g ? `<details class="pa-fold" data-fold="gap"${folds.gap ? " open" : ""}><summary><span class="pa-h3">Practice vs. tournament</span><span class="muted-s">Do nerves cost points?</span></summary>${g}</details>` : ""; })()}
+      </section>
     </div>
-    <div class="pa-box">
-      <h2 class="pa-h2">Pins &amp; teams</h2>
-      <ul class="pa-pins">${pinsBlock(a)}</ul>
-      <button type="button" class="btn btn-red" ${pre("pin")}>Report a new pin score</button>
-      <p class="muted-s">New pins and photos go to your coach to approve first.</p>
-    </div>
-  </section>
-  ${allOpen ? allEventsBlock(hist) : ""}
-  ${recordsBlock(a, hist)}
-  <div class="pa-two">${goalsBlock(a, hist)}${gapBlock(a, hist)}</div>
-  ${leaderboardBlock(a)}
-  ${yoyBlock(hist)}
-  ${addTournamentBlock(a)}
-  ${practiceBlock(a)}
+  </div>
   ${membershipBlock()}`;
   fillPacket();
 }
@@ -1050,12 +1069,13 @@ const saveError = (ex) => ex && ex.code === "permission-denied"
 /* ---------- add a tournament ---------- */
 const BOWS = ["Compound", "Recurve", "Barebow", "Fixed Pins / Bowhunter", "Traditional", "Other"];
 const todayYmd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-let addMode = "find", found = [], sentNote = "", editingId = null;
+let addMode = "find", found = [], sentNote = "", editingId = null, addPanel = "", tableAll = false;
+const folds = { yoy: false, gap: false };
 function addTournamentBlock(a) {
   if (coachView) return `<section class="pa-box"><h2 class="pa-h2">Add a tournament</h2><p class="muted-s">Parents can send a tournament with live scoring or enter scores themselves. Both wait in Coaches → Tournaments for approval.</p></section>`;
   const opt = (v, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(v)}</option>`;
   return `<section class="pa-box pa-add" aria-labelledby="pa-add-h">
-    <h2 class="pa-h2" id="pa-add-h">${editingId ? "Edit tournament" : "Add a tournament"}</h2>
+    <div class="pa-chart-head"><h2 class="pa-h2" id="pa-add-h">${editingId ? "Edit tournament" : "Add a tournament"}</h2><button type="button" class="link-btn" data-closeadd>Close ✕</button></div>
     <div class="pa-seg pa-seg-s" role="group" aria-label="How to add">
       <button type="button" aria-pressed="${addMode === "find"}" data-addmode="find">Find it (live scoring)</button>
       <button type="button" aria-pressed="${addMode === "manual"}" data-addmode="manual">No live scoring? Enter it</button>
@@ -1298,7 +1318,7 @@ function practicePanel(a) {
       <div class="pa-chips" role="group" aria-label="Target face">${groups.map((g) => `<button type="button" aria-pressed="${g.key === practiceKey}" data-pface="${esc(g.key)}">${esc(g.short)} <small>${g.list.length}</small></button>`).join("")}
         <button type="button" data-org="practice" aria-label="Close practice">Close</button></div></div>
     ${body}
-    ${coachView ? "" : `<a class="btn btn-outline btn-sm pa-more" href="#pa-practice">Add a practice score ↓</a>`}
+    ${coachView ? "" : `<button type="button" class="btn btn-outline btn-sm pa-more" data-addpanel="practice">+ Add a practice score</button>`}
   </div>`;
 }
 // The add form stays near the bottom of the page.
@@ -1308,7 +1328,7 @@ function practiceBlock(a) {
   const opts = (prog) => FACES.filter((f) => f.program === prog).map((f) => `<option value="${f.id}"${f === def ? " selected" : ""}>${esc(f.name)}${f.hint ? ` (${esc(f.hint)})` : ""}</option>`).join("");
   return `<section class="pa-box pa-practice" aria-labelledby="pa-pr-h">
     <div class="pa-chart-head"><h2 class="pa-h2" id="pa-pr-h">Add a practice score</h2>
-      <button type="button" class="link-btn" data-org="practice">See practice progress ↑</button></div>
+      <span><button type="button" class="link-btn" data-org="practice">See practice progress</button> · <button type="button" class="link-btn" data-closeadd>Close ✕</button></span></div>
     <form id="pa-practice" class="pa-form pa-form-row pa-form-practice" novalidate>
       <label class="field"><span>Date</span><input name="date" type="date" required value="${todayYmd()}" max="${todayYmd()}"></label>
       <label class="field"><span>Target face</span><select name="face"><optgroup label="Indoor">${opts("indoor")}</optgroup><optgroup label="Outdoor">${opts("outdoor")}</optgroup></select></label>
@@ -1345,7 +1365,7 @@ root.addEventListener("click", async (e) => {
   if (ed) {
     const l = logs.find((x) => x.id === ed.dataset.editlog);
     if (!l) return;
-    editingId = l.id; addMode = "manual"; sentNote = "";
+    editingId = l.id; addMode = "manual"; sentNote = ""; addPanel = "tournament";
     render();
     const f = $("#pa-manual").elements;
     f.name.value = l.name || ""; f.date.value = l.date || ""; f.location.value = l.location || ""; f.program.value = l.program || "indoor";
@@ -1356,6 +1376,10 @@ root.addEventListener("click", async (e) => {
     return;
   }
   if (po) { practiceKey = po.dataset.pface; render(); return; }
+  const ap = e.target.closest("[data-addpanel]");
+  if (ap) { addPanel = addPanel === ap.dataset.addpanel ? "" : ap.dataset.addpanel; editingId = null; sentNote = ""; render(); if (addPanel) $("#pa-addwrap")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+  if (e.target.closest("[data-closeadd]")) { addPanel = ""; editingId = null; render(); return; }
+  if (e.target.closest("[data-tableall]")) { tableAll = !tableAll; render(); return; }
   if (e.target.closest("[data-bdayedit]")) { bdayEdit = true; render(); $("#pa-bday")?.scrollIntoView({ block: "center" }); return; }
   if (e.target.closest("[data-bdaycancel]")) { bdayEdit = false; render(); return; }
   const au = e.target.closest("[data-ageup]");
@@ -1367,6 +1391,7 @@ root.addEventListener("click", async (e) => {
   if (lk) { lbKey = lk.dataset.lbkey; render(); return; }
   const la = e.target.closest("[data-lbage]");
   if (la) { lbAge = la.dataset.lbage; render(); return; }
+  if (e.target.closest("[data-lbfull]")) { lbFull = !lbFull; render(); return; }
   if (lo) {
     const rid = lo.dataset.lbopt, hide = !lbHidden.has(rid);
     lo.disabled = true;
@@ -1505,3 +1530,6 @@ root.addEventListener("submit", async (e) => {
     render();
   } catch (ex) { btn.disabled = false; btn.textContent = "Save birthday"; err(saveError(ex)); }
 });
+
+// Remember which folded sections are open across re-renders.
+root.addEventListener("toggle", (e) => { const d = e.target; if (d.dataset && d.dataset.fold) folds[d.dataset.fold] = d.open; }, true);
