@@ -23,7 +23,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#0A0A0A">
-<link rel="stylesheet" href="css/style.css?v=91">
+<link rel="stylesheet" href="css/style.css?v=92">
 </head>
 <body>
 
@@ -150,6 +150,13 @@
     </div>
     <form class="join-panel" id="pr-score" hidden novalidate>
       <h3 class="pr-step">2 · The score</h3>
+      <div class="pr-kind" id="pr-kind-f"><span class="pr-lab">Where was it shot?</span>
+        <fieldset class="seg"><legend class="sr-only">Where was it shot</legend><label><input type="radio" name="kind" value="practice" checked><span>Practice or club pin shoot</span></label><label><input type="radio" name="kind" value="tournament"><span>Tournament</span></label></fieldset>
+        <p class="muted-s" id="pr-kind-note"></p></div>
+      <div class="pr-kind" id="pr-appr-f"><span class="pr-lab">Who approves this score?</span>
+        <fieldset class="seg"><legend class="sr-only">Who approves this score</legend><label><input type="radio" name="approver" value="coach" checked><span>Coach</span></label><label><input type="radio" name="approver" value="parent"><span>Parent or guardian</span></label></fieldset>
+        <label class="field" id="pr-pemail-f" hidden><span>Parent or guardian's email</span><input name="pemail" type="email" maxlength="120" autocomplete="email" placeholder="name@example.com"></label>
+        <p class="muted-s" id="pr-appr-note"></p></div>
       <div class="pr-row">
         <fieldset class="seg"><legend class="sr-only">Indoor or outdoor</legend><label><input type="radio" name="program" value="indoor" checked><span>Indoor</span></label><label><input type="radio" name="program" value="outdoor"><span>Outdoor</span></label></fieldset>
         <label class="field"><span>Bow</span><select name="bow"><option>Compound</option><option>Bowhunter</option><option>Recurve</option><option>Barebow</option></select></label>
@@ -203,7 +210,7 @@
     </div>
   </div>
 </footer>
-<script type="module" src="js/awards.js?v=12"></script>
+<script type="module" src="js/awards.js?v=13"></script>
 <script>try { if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } catch (e) {}</script>
 </body>
 </html>
