@@ -1274,3 +1274,4 @@ tr.ev-past td{opacity:.55}
 .pa-div-org { color: #D4D4D4; font-weight: 600; }
 .pa-divs p { margin: 0; }
 .pa-ageup li { margin-bottom: 4px; }
+.pa-lb-filters { display: flex; flex-wrap: wrap; gap: 10px 24px; }
