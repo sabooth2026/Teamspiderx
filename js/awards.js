@@ -101,6 +101,7 @@ findForm.addEventListener("submit", async (e) => {
   if (!sf.date.value) sf.date.value = new Date().toISOString().slice(0, 10);
   sf.date.max = new Date().toISOString().slice(0, 10);
   syncForm();
+  syncKind();
   if (online) applyOnline(); else sf.score.focus();
 });
 // Fill the score form from an online tournament result and lock the score details.
@@ -122,7 +123,7 @@ function applyOnline() {
   $("#pr-online-off").addEventListener("click", () => {
     online = null; note.remove(); $("#pr-card-f").hidden = false;
     for (const n of ["score", "x", "date", "place"]) sf[n].readOnly = false;
-    sf.score.value = ""; sf.x.value = ""; sf.place.value = ""; preview(); syncCard();
+    sf.score.value = ""; sf.x.value = ""; sf.place.value = ""; preview(); syncKind();
   });
   preview();
   syncCard();
@@ -212,10 +213,30 @@ function preview() {
 const CARD_REQUIRED_FROM = 7;
 let cardData = null;
 let online = null; // a tournament result picked on My Archers: official, so no score card is needed
-const cardNeeded = () => !!claim && !online && claim.toPin >= CARD_REQUIRED_FROM;
+const kindOf = () => online ? "tournament" : ($("#pr-score").elements.kind.value || "practice");
+const approverOf = () => kindOf() === "practice" ? ($("#pr-score").elements.approver.value || "coach") : "coach";
+const cardNeeded = () => !!claim && !online && (kindOf() === "practice" || claim.toPin >= CARD_REQUIRED_FROM);
+function syncKind() {
+  const sf = $("#pr-score").elements, practice = kindOf() === "practice", parent = approverOf() === "parent";
+  $("#pr-kind-f").hidden = !!online;
+  $("#pr-appr-f").hidden = !!online || !practice;
+  $("#pr-pemail-f").hidden = !parent;
+  if (parent && !sf.pemail.value && found && /@/.test(found.contact)) sf.pemail.value = found.contact.trim().toLowerCase();
+  $("#pr-kind-note").innerHTML = practice
+    ? "Practice scores need a photo of the score card, <strong>signed by a parent or guardian</strong>."
+    : "Online tournament results add pins on their own. Use this for a tournament that isn't online.";
+  $("#pr-appr-note").innerHTML = parent
+    ? "We'll ask them to OK it on My Archers (they sign in with this email at teamspiderx.com/myarchers). Then your coach gives the final OK."
+    : "Your coach checks the score card and approves it.";
+  sf.place.placeholder = practice ? "Club, range or pin shoot" : "Tournament name";
+  $("#pr-send").textContent = parent ? "Send to parent →" : "Send to coach →";
+  syncCard();
+}
+$("#pr-kind-f").addEventListener("change", syncKind);
+$("#pr-appr-f").addEventListener("change", syncKind);
 function syncCard() {
   const need = cardNeeded();
-  $("#pr-card-need").textContent = need ? `(required for ${PINS[claim.toPin].name})` : "(optional)";
+  $("#pr-card-need").textContent = need ? (claim.toPin >= CARD_REQUIRED_FROM || kindOf() !== "practice" ? `(required for ${PINS[claim.toPin].name})` : "(required, signed by a parent or guardian)") : "(optional)";
   $("#pr-card-need").className = need ? "pr-card-req" : "";
   $("#pr-card-f").classList.toggle("pr-card-must", need && !cardData);
 }
@@ -278,12 +299,16 @@ $("#pr-score").addEventListener("submit", async (e) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { err.textContent = "Please enter the date it was shot."; err.hidden = false; return f.date.focus(); }
   if (!place) { err.textContent = "Please say where it was shot (tournament name or club pin shoot)."; err.hidden = false; return f.place.focus(); }
   if (date > new Date().toISOString().slice(0, 10)) { err.textContent = "The date can't be in the future."; err.hidden = false; return f.date.focus(); }
-  if (cardNeeded() && !cardData) { err.textContent = `A score card photo is required for the ${PINS[claim.toPin].name} pin. Please add one above.`; err.hidden = false; $("#pr-card-f").scrollIntoView({ block: "center" }); return; }
+  const kind = kindOf(), approver = approverOf(), pemail = String(f.pemail.value || "").trim().toLowerCase();
+  if (approver === "parent" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pemail)) { err.textContent = "Please enter the parent or guardian's email so they can OK it."; err.hidden = false; return f.pemail.focus(); }
+  if (cardNeeded() && !cardData) { err.textContent = kind === "practice" ? "Practice scores need a photo of the score card, signed by a parent or guardian. Please add one above." : `A score card photo is required for the ${PINS[claim.toPin].name} pin. Please add one above.`; err.hidden = false; $("#pr-card-f").scrollIntoView({ block: "center" }); return; }
   const data = {
     key: found.key, first: found.first, last: found.last, contact: found.contact,
     program: claim.program, bow: claim.bow, col: claim.col, score: claim.score,
-    date, place, fromPin: claim.fromPin, toPin: claim.toPin, status: "pending", source: "website", createdAt: serverTimestamp()
+    date, place, fromPin: claim.fromPin, toPin: claim.toPin, status: approver === "parent" ? "parent" : "pending", source: "website", createdAt: serverTimestamp(),
+    kind, approver
   };
+  if (approver === "parent") data.pemail = pemail;
   if (claim.round) data.round = claim.round;
   if (claim.distance) data.distance = claim.distance;
   if (claim.x) data.x = claim.x;
@@ -291,7 +316,7 @@ $("#pr-score").addEventListener("submit", async (e) => {
   $("#pr-send").disabled = true;
   try {
     if (cardData) {
-      const card = await addDoc(collection(db, "pincards"), { img: cardData, createdAt: serverTimestamp() });
+      const card = await addDoc(collection(db, "pincards"), { img: cardData, createdAt: serverTimestamp(), ...(approver === "parent" ? { pemail } : {}) });
       data.cardId = card.id;
     }
     await addDoc(collection(db, "pinclaims"), data);
@@ -305,8 +330,9 @@ $("#pr-score").addEventListener("submit", async (e) => {
   $("#pr-find-panel").hidden = true;
   e.target.hidden = true;
   $("#pr-done").innerHTML = `<div class="pr-done">${pinDot(claim.toPin, "pin-xl")}
-    <h3 class="h2" style="font-size:44px">Sent to your coach!</h3>
-    <p>Your coach will approve ${esc(found.first)}'s ${claim.toPin - claim.fromPin > 1 ? "new pins" : `${PINS[claim.toPin].name} pin`} soon.</p>
+    <h3 class="h2" style="font-size:44px">${approver === "parent" ? "Sent for a parent's OK!" : "Sent to your coach!"}</h3>
+    <p>${approver === "parent" ? `Next: <strong>${esc(pemail)}</strong> signs in at <a href="myarchers.html">teamspiderx.com/myarchers</a> and OKs the score. Then your coach gives the final OK and ${esc(found.first)}'s ${claim.toPin - claim.fromPin > 1 ? "new pins go" : `${PINS[claim.toPin].name} pin goes`} on.`
+      : `Your coach will approve ${esc(found.first)}'s ${claim.toPin - claim.fromPin > 1 ? "new pins" : `${PINS[claim.toPin].name} pin`} soon.`}</p>
     ${n !== null ? `<p class="muted-s">Next up: the <strong>${PINS[n].name}</strong> pin${n === 7 ? ". That one makes " + esc(found.first) + " SPIDERx Elite" : ""}. Jersey level right now: ${esc(jerseyFor(Math.max(claim.toPin, found.levels[claim.program === "indoor" ? 1 : 0])))}.</p>` : ""}
     <div class="btn-row"><button type="button" class="btn btn-red" id="pr-again">Report another score</button></div></div>`;
   $("#pr-done").hidden = false;

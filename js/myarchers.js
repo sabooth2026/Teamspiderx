@@ -316,6 +316,8 @@ onAuthStateChanged(auth, async (user) => {
       selfView = !byEmail.length && ((!!acc && acc.relation === "self") || (!acc && invs.length > 0 && invs.every((i) => i.relation === "self")));
       // Logins this parent has given out.
       myInvites = [];
+      pinOks = [];
+      if (!selfView) { try { pinOks = (await getDocs(query(collection(db, "pinclaims"), where("pemail", "==", email), where("status", "==", "parent")))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch { /* none */ } }
       if (byEmail.length) { try { myInvites = (await getDocs(query(collection(db, "accinv"), where("by", "==", email)))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch { /* */ } }
     }
   } catch {
@@ -979,7 +981,7 @@ function pinPanel(a, hist) {
   const list = pinChoices(a, hist), shown = pinShowAll ? list : list.slice(0, 8);
   return `<section class="pa-box pa-add" aria-labelledby="pa-pin-h">
     <div class="pa-chart-head"><h2 class="pa-h2" id="pa-pin-h">Report a new pin</h2><button type="button" class="link-btn" data-closeadd>Close ✕</button></div>
-    <p class="muted-s">Pick a tournament score that's already on ${esc(a.firstName)}'s page. Online results are official, so <strong>no score card is needed</strong>. You'll confirm the details on the next screen, then it goes to your coach.</p>
+    <p class="muted-s"><strong>Online tournament scores add pins on their own</strong> when your coach refreshes results. If one is missing, pick it below; it's official, so no score card is needed.</p>
     ${shown.length ? `<div class="pa-scroll"><table class="pa-table"><thead><tr><th>Date</th><th>Tournament</th><th>Org</th><th class="num">Round score</th><th></th></tr></thead><tbody>
       ${shown.map((h, i) => `<tr><td class="muted-s">${esc(fmtDate(parseYmd(h.date)))}</td><td>${esc(h.name)}</td><td><span class="pa-orgtag" style="--oc:${ORG[h.org].color}">${esc(ORG[h.org].name)}</span> <span class="muted-s">${h.program}</span></td>
         <td class="num"><strong>${h.bestRound}</strong>${h.rounds > 1 ? ` <span class="muted-s">best of ${h.rounds}</span>` : ""}${h.rounds === 1 && h.xs ? ` <span class="muted-s">${h.xs}X</span>` : ""}</td>
@@ -987,10 +989,49 @@ function pinPanel(a, hist) {
     </tbody></table></div>
     ${list.length > shown.length ? `<button type="button" class="link-btn" data-pinall>Show all ${list.length} ▼</button>` : ""}`
     : `<p class="muted">No online tournament scores that work for pins yet.</p>`}
-    <p class="muted-s">Scored at practice or a club pin shoot? <button type="button" class="link-btn" ${'data-go="pin"'}>Report it with a score card →</button></p>
+    <p class="muted-s">Scored at practice or a club pin shoot? You'll need the score card signed by a parent or guardian. <button type="button" class="btn btn-red btn-sm" ${'data-go="pin"'}>Report a practice score →</button></p>
   </section>`;
 }
 
+
+/* ---------- Practice pin scores waiting for this parent's OK (pinclaims with pemail == this login) ---------- */
+let pinOks = [], pinOkMsg = "";
+function parentOkBlock() {
+  if (coachView || selfView || (!pinOks.length && !pinOkMsg)) return "";
+  return `<section class="pa-box pa-pinok" aria-labelledby="pa-pinok-h"><h2 class="pa-h2" id="pa-pinok-h">Practice score${pinOks.length > 1 ? "s" : ""} waiting for your OK</h2>
+    ${pinOkMsg ? `<p class="pa-sent" role="status">${esc(pinOkMsg)}</p>` : ""}
+    ${pinOks.map((c) => `<div class="pa-pinok-row">
+      <span class="pin pin-md" style="--pin:${PINS[c.toPin].color}" aria-hidden="true"></span>
+      <div class="pa-pinok-txt"><strong>${esc(c.first)} ${esc(c.last)}</strong> · ${esc(PINS[c.toPin].name)} ${esc(c.program)} pin
+        <div class="muted-s">${esc(c.score)}${c.x ? ` · ${esc(c.x)}X` : ""} · ${esc([c.bow, c.program === "indoor" ? c.round : c.distance, c.program === "indoor" && c.distance ? c.distance : ""].filter(Boolean).join(" · "))} · ${esc(c.place || "")} · ${esc(c.date || "")}</div>
+        ${c.cardId ? `<button type="button" class="link-btn" data-okcard="${esc(c.cardId)}">📷 See the score card</button><img class="pa-pinok-img" id="okimg-${esc(c.cardId)}" alt="Score card" hidden>` : ""}</div>
+      <div class="pa-pinok-acts"><button type="button" class="btn btn-red btn-sm" data-okyes="${esc(c.id)}">Yes, this is right</button><button type="button" class="link-btn danger" data-okno="${esc(c.id)}">Not right</button></div></div>`).join("")}
+    <p class="muted-s">Only OK a score you saw shot, or a score card you signed. Your coach gives the final OK.</p></section>`;
+}
+root.addEventListener("click", async (e) => {
+  const cardB = e.target.closest("[data-okcard]"), yes = e.target.closest("[data-okyes]"), no = e.target.closest("[data-okno]");
+  if (cardB) {
+    const img = document.getElementById("okimg-" + cardB.dataset.okcard);
+    if (!img) return;
+    if (!img.src) { try { const sn = await getDoc(doc(db, "pincards", cardB.dataset.okcard)); if (sn.exists()) img.src = sn.data().img; } catch { cardB.textContent = "Couldn't load the photo"; return; } }
+    img.hidden = !img.hidden;
+    return;
+  }
+  if (!yes && !no) return;
+  const id = (yes || no).dataset.okyes || (yes || no).dataset.okno, c = pinOks.find((x) => x.id === id);
+  if (!c) return;
+  try {
+    if (yes) await updateDoc(doc(db, "pinclaims", id), { status: "pending", parentOk: myEmail(), parentAt: serverTimestamp() });
+    else {
+      const why = prompt("What's not right? (optional, goes to the coach)") ;
+      if (why === null) return;
+      await updateDoc(doc(db, "pinclaims", id), { status: "declined", parentNo: myEmail(), parentAt: serverTimestamp(), reason: ("Parent didn't OK it" + (why.trim() ? ": " + why.trim() : "")).slice(0, 200) });
+    }
+    pinOks = pinOks.filter((x) => x.id !== id);
+    pinOkMsg = yes ? `Thanks! ${c.first}'s score went to the coach for the final OK.` : "Got it. That score won't be used.";
+  } catch (ex) { pinOkMsg = "That didn't save: " + saveError(ex); }
+  render();
+});
 
 /* ---------- Parent gives someone a login: accinv/{email}__{rosterId}; they get in when they sign in with that email ---------- */
 let myInvites = [], invForm = false, invMsg = "";
@@ -1355,6 +1396,7 @@ function render() {
   ${birthdayBlock(a)}
   ${whatsappBlock(a)}
   ${ageUpBlock(a)}
+  ${parentOkBlock()}
   <div class="pa-layout">
     <aside class="pa-side" aria-label="About ${esc(a.firstName)}">
       <div class="pa-card">${cardFor(a)}

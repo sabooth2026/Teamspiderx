@@ -517,6 +517,7 @@ async function loadRoster(republish) {
   if (!loadRoster.reqsDone) { loadRoster.reqsDone = true; processTourReqs().catch(() => {}); loadEventReqs().catch(() => {}); loadFamilyTournaments().catch(() => {}); }
   loadAccess().catch(() => {});
   loadLeaderboard().catch(() => {});
+  if (!loadRoster.tpDone) { loadRoster.tpDone = true; autoTournamentPins().catch(() => {}); }
   if (!loadRoster.ccDone) { loadRoster.ccDone = true; loadCoachChallenges().then(renderCoachChallenges).catch(() => {}); }
 }
 // Tournaments parents sent from My Archers (live-scoring ones). Added to Tournaments and published to the
@@ -1960,7 +1961,7 @@ async function publishResults(t, sections) {
     keys: [...new Set(withRows.flatMap((s) => s.rows.map((r) => r.key)))],
     updated: new Date().toISOString()
   };
-  try { await writePublic(t.id, payload, true); } catch (err) { flash("Results loaded, but the public copy didn't save: " + err.message, "err"); }
+  try { await writePublic(t.id, payload, true); autoTournamentPins().catch(() => {}); } catch (err) { flash("Results loaded, but the public copy didn't save: " + err.message, "err"); }
   showPublicControls(publicCopy && publicCopy.id === t.id ? publicCopy.payload : payload);
 }
 function showPublicControls(p) {
@@ -2573,8 +2574,11 @@ function renderPins() {
   setPinBadge();
   const body = $("#pin-body");
   if (pinView === "waiting" || pinView === "history") {
-    const list = pinClaims.filter((c) => (pinView === "waiting" ? c.status === "pending" : c.status !== "pending")).sort((a, b) => claimTime(b) - claimTime(a)).slice(0, pinView === "history" ? 60 : 500);
-    body.innerHTML = list.length ? list.map(claimCard).join("") : `<p class="empty-note">${pinView === "waiting" ? "No pin reports waiting. Parents report pins from the Awards page." : "Nothing approved or declined yet."}</p>`;
+    const list = pinClaims.filter((c) => (pinView === "waiting" ? c.status === "pending" : c.status !== "pending" && c.status !== "parent")).sort((a, b) => claimTime(b) - claimTime(a)).slice(0, pinView === "history" ? 60 : 500);
+    const onParent = pinView === "waiting" ? pinClaims.filter((c) => c.status === "parent").sort((a, b) => claimTime(b) - claimTime(a)) : [];
+    body.innerHTML = (pinView === "waiting" ? autoPinsBox() : "")
+      + (list.length ? list.map(claimCard).join("") : `<p class="empty-note">${pinView === "waiting" ? "No pin reports waiting. Parents report practice pins from the Awards page. Tournament pins are added automatically." : "Nothing approved or declined yet."}</p>`)
+      + (onParent.length ? `<h3 class="tp-h">Waiting on a parent's OK (${onParent.length})</h3>${onParent.map(claimCard).join("")}` : "");
     return;
   }
   if (pinView === "archers") return renderArcherPins();
@@ -2615,7 +2619,9 @@ function claimCard(c) {
   const elite = c.status === "pending" && c.toPin >= 7 && cur < 7 && a && Math.max(cur, lvl(a[c.program === "indoor" ? "pinOutdoor" : "pinIndoor"])) < 7
     ? `<div class="pin-elite">★ Black pin: approving makes ${esc(a.firstName)} SPIDERx Elite. The Elite badge switches on and the Black jersey unlocks. Remember the website photo.</div>` : "";
   let actions;
-  if (c.status === "pending") {
+  if (c.status === "parent") {
+    actions = `<span class="spill spill-pending">Waiting on parent</span><span class="muted-s">${esc(c.pemail || "")}</span><button type="button" class="link-btn danger" data-pin-del="${esc(c.id)}">Remove</button>`;
+  } else if (c.status === "pending") {
     actions = a ? `<button type="button" class="btn btn-red btn-sm" data-pin-ok="${esc(c.id)}">Approve</button><button type="button" class="btn btn-outline btn-sm" data-pin-edit="${esc(c.id)}">Edit</button><button type="button" class="btn btn-outline btn-sm" data-pin-no="${esc(c.id)}">Decline</button>`
       : `${assignPicker(c)}<button type="button" class="btn btn-outline btn-sm" data-pin-no="${esc(c.id)}">Decline</button>`;
   } else {
@@ -2627,7 +2633,7 @@ function claimCard(c) {
   return `<div class="pin-claim">
     <div><div class="pin-claim-name">${esc(c.first)} ${esc(c.last)}</div><div class="muted-s">${when.getTime() ? ago(when) : ""}${c.contact ? " · " + esc(c.contact) : ""}</div></div>
     <div class="pin-claim-pins">${pinDot(c.toPin, 40)}<div><div class="pin-claim-pin">${PINS[c.toPin].name} · ${c.program}</div>${fast.length ? `<div class="pin-fast">+ Fast-tracked: ${fast.map((i) => PINS[i].name).join(", ")}</div>` : ""}</div></div>
-    ${pinEditing === c.id ? claimEditForm(c) : `<div><div class="pin-claim-score">${esc(c.score)}${c.x ? ` · ${esc(c.x)}X` : ""} <span class="muted-s">${esc(roundText(c))}</span></div><div class="muted-s">${esc(c.place || "")}${c.date ? " · " + esc(c.date) : ""}</div>${c.editedBy ? `<div class="muted-s">✎ Fixed by ${esc(c.editedBy.split("@")[0])}${c.original ? ` (parent sent: ${esc(c.original)})` : ""}</div>` : ""}<div>${check}</div>${noDist}${cardLine(c)}${old}${already}${elite}</div>`}
+    ${pinEditing === c.id ? claimEditForm(c) : `<div><div class="pin-claim-score">${esc(c.score)}${c.x ? ` · ${esc(c.x)}X` : ""} <span class="muted-s">${esc(roundText(c))}</span></div><div class="muted-s">${esc(c.place || "")}${c.date ? " · " + esc(c.date) : ""}</div>${c.editedBy ? `<div class="muted-s">✎ Fixed by ${esc(c.editedBy.split("@")[0])}${c.original ? ` (parent sent: ${esc(c.original)})` : ""}</div>` : ""}<div>${check}</div>${kindLine(c)}${noDist}${cardLine(c)}${old}${already}${elite}</div>`}
     <div class="pin-claim-actions">${pinEditing === c.id ? "" : actions}</div></div>`;
 }
 
@@ -2727,6 +2733,12 @@ async function savePins(a, program, to, entries, batch) {
   if (BADGE_RANK[want] > BADGE_RANK[a.badge || ""]) { fields.badge = want; badgeNote = ` Badge is now ${want}.`; }
   batch.set(doc(db, "roster", a.id), fields, { merge: true });
   return () => { a[field] = to; a.pinLog = [...(a.pinLog || []), ...entries]; if (fields.badge) a.badge = fields.badge; return badgeNote; };
+}
+function kindLine(c) {
+  if (c.parentOk) return `<div class="pin-ok">✓ Practice score · OK'd by parent / guardian ${esc(c.parentOk)}. Your final OK puts the pin on.</div>`;
+  if (c.kind === "practice") return `<div class="muted-s">Practice score · ${c.approver === "parent" ? "parent approval" : "coach approves"}</div>`;
+  if (c.kind === "tournament") return `<div class="muted-s">Tournament (not online)</div>`;
+  return "";
 }
 function cardLine(c) {
   if (c.resultId) return `<div class="pin-online">✓ Online tournament result · <a href="results.html?t=${encodeURIComponent(c.resultId)}" target="_blank" rel="noopener">check it</a> (no score card needed)</div>`;
@@ -3500,3 +3512,126 @@ document.addEventListener("click", async (ev) => {
   try { await deleteDoc(doc(db, "accinv", b.dataset.accinvRm)); flash("Access removed."); } catch (err) { flash("Couldn't remove: " + err.message, "err"); }
   loadAccess().catch(() => {});
 });
+
+/* ---------- Tournament scores add pins on their own ----------
+   Every published result (and adults' private results) is checked against the pin chart. Indoor: the round
+   for each organization (FITA 40cm or NFAA), at 20 yards. Outdoor: USA Archery 72-arrow rounds, scored per
+   36-arrow half, Recurve (122cm) and Compound U18 and up (80cm at 50m). Each result is checked once per archer
+   (roster.pinAuto), so a coach can still correct a pin by hand without it coming back. */
+const TP_ROUND = { usa: "FITA 40cm", hlsr: "FITA 40cm", "4h": "FITA 40cm", vegas: "FITA 40cm", nfaa: "NFAA", tfaa: "NFAA", sywab: "NFAA" };
+const TP_ORGS = new Set(["usa", "nfaa", "vegas", "lancaster", "ringer", "tfaa", "sywab", "asa", "4h", "hlsr", "hlsr3d", "other"]);
+const TP_OUT_DIST = { Recurve: { U13: "30m", U15: "40m", U18: "60m", U21: "70m", Senior: "70m", "50+": "60m", "60+": "60m", "70+": "60m" }, Compound: { U18: "50m", U21: "50m", Senior: "50m", "50+": "50m", "60+": "50m", "70+": "50m" } };
+function tpOrg(p) {
+  const n = String(p.name || "");
+  if (/\bhlsr\b|houston livestock|rodeo/i.test(n)) return /3-?d/i.test(n) ? "hlsr3d" : "hlsr";
+  if (/\b4-?h\b/i.test(n)) return "4h";
+  if (p.source === "asa" || /\basa\b/i.test(n)) return "asa";
+  if (/vegas/i.test(n)) return "vegas";
+  if (/lancaster/i.test(n)) return "lancaster";
+  if (/ringer/i.test(n)) return "ringer";
+  if (p.org === "sywab" || /\bsywab\b|across the bayou/i.test(n)) return "sywab";
+  if (p.org && TP_ORGS.has(p.org)) return p.org;
+  if (p.source === "tfaa" || /\btfaa\b|texas field/i.test(n)) return "tfaa";
+  if (/\bnfaa\b|sectional|shooter'?s? school/i.test(n)) return "nfaa";
+  if (p.source === "be" || /usa archery|joad|usat|nationals|aggie|jod/i.test(n)) return "usa";
+  return "other";
+}
+function tpProgram(p, row) {
+  const n = `${p.name || ""} ${p.source === "tfaa" ? "tfaa" : ""}`;
+  if (p.venue === "indoor" || p.venue === "outdoor") return p.venue;
+  if (tpOrg(p) === "hlsr") return "indoor";
+  if (p.org === "hlsr3d" || p.source === "asa" || /\basa\b|3-?d/i.test(n)) return "outdoor";
+  if (/indoor|vegas|tfaa|lancaster|ringer|sywab/i.test(n) || p.org === "sywab") return "indoor";
+  if (/outdoor|target|field|3-?d|usat|720|gator cup|showdown|buckeye/i.test(n)) return "outdoor";
+  if (row && row.arrows > 1) return row.arrows % 72 === 0 ? "outdoor" : "indoor";
+  const d = p.startDate ? new Date(p.startDate + "T12:00") : null;
+  return d && d.getMonth() >= 3 && d.getMonth() <= 9 ? "outdoor" : "indoor";
+}
+function tpRoundMax(org, program) {
+  if (org === "asa" || org === "hlsr3d") return 240;
+  if (org === "4h" || org === "hlsr") return 300;
+  if (program === "outdoor") return 360;
+  return { lancaster: 330, ringer: 420 }[org] || 300;
+}
+function tpRounds(row, org, program) {
+  if (Array.isArray(row.rs) && row.rs.length) return row.rs.length;
+  if (row.nr > 1) return row.nr;
+  if (org === "asa" || org === "hlsr3d") return 1;
+  if (row.arrows > 1) return Math.max(1, Math.round(row.arrows / (program === "outdoor" ? 36 : org === "ringer" || org === "nfaa" || org === "sywab" ? 60 : 30)));
+  return Math.max(1, Math.ceil(row.total / tpRoundMax(org, program)));
+}
+const tpBow = (d) => { const b = lbBow(d); return b === "Fixed Pins" || b === "Bowhunter" ? "Bowhunter" : b; };
+let tpRunning = false;
+async function autoTournamentPins() {
+  if (tpRunning || !roster.length) return;
+  tpRunning = true;
+  try {
+    await loadPinChart();
+    const pubs = (await getDocs(collection(db, "results"))).docs.map((d) => { try { return JSON.parse(d.data().data); } catch { return null; } }).filter((p) => p && p.id && Array.isArray(p.sections));
+    for (const a of roster.filter(isAdultRec)) {
+      try { const sn = await getDoc(doc(db, "presults", a.id)); if (sn.exists()) for (const e of JSON.parse(sn.data().data || "{}").entries || []) if (e && e.id && Array.isArray(e.sections)) pubs.push(e); } catch { /* none */ }
+    }
+    const done = [];
+    let batch = writeBatch(db), ops = 0;
+    for (const a of roster) {
+      if (!a.firstName) continue;
+      const key = nameKey(a.firstName, a.lastName), seen = new Set(a.pinAuto || []), fresh = [];
+      const best = {};
+      for (const p of pubs) {
+        if (String(p.id).startsWith("fam-") || p.status === "live" || seen.has(p.id)) continue;
+        const sec = p.sections.find((x) => !x.bracket && x.rows.some((r) => nameKey(r.name, "") === key));
+        const q = sec && sec.rows.find((r) => nameKey(r.name, "") === key);
+        if (!q || !q.total) continue;
+        fresh.push(p.id);
+        const prog = tpProgram(p, q), org = tpOrg(p), rounds = tpRounds(q, org, prog);
+        const rs = Array.isArray(q.rs) && q.rs.length ? q.rs : null;
+        if (!rs && rounds !== 1) continue; // only a total for several rounds: can't tell the best round
+        let score = q.total, x = +q.inner || 0;
+        if (rs) { const top = rs.reduce((m, r) => (+r[0] || 0) > (+m[0] || 0) ? r : m, rs[0]); score = +top[0] || 0; x = rs.length === 1 ? (+q.inner || 0) : +top[1] || 0; }
+        const bow = tpBow(q.cat) || tpBow(a.division);
+        if (!bow) continue;
+        let round = "", distance = "";
+        if (prog === "indoor") { round = TP_ROUND[org]; if (!round) continue; distance = "20 yd"; }
+        else {
+          if (org !== "usa" || tpRoundMax(org, prog) !== 360) continue;
+          const cls = (/\b(U13|U15|U18|U21)\b/.exec(q.cat || "") || [])[1] || lbClass(a) || (isAdultRec(a) ? "Senior" : "");
+          distance = (TP_OUT_DIST[bow] || {})[cls] || "";
+          if (!distance) continue;
+        }
+        const sel = columnFor(pinChart, prog, bow, round);
+        const pin = sel ? highestPin(pinChart, sel, score, x, distance) : -1;
+        if (pin < 0) continue;
+        if (!best[prog] || pin > best[prog].pin) best[prog] = { pin, score, x, bow, round, distance, date: p.startDate || "", place: String(p.name || "").slice(0, 120), resultId: p.id };
+      }
+      for (const prog of ["indoor", "outdoor"]) {
+        const b = best[prog], cur = lvl(a[prog === "indoor" ? "pinIndoor" : "pinOutdoor"]);
+        if (!b || b.pin <= cur) continue;
+        const { pin, ...detail } = b;
+        const apply = await savePins(a, prog, pin, pinEntries(prog, cur, pin, { how: "tournament", detail }), batch);
+        apply(); ops++;
+        done.push(`${a.firstName} ${PINS[pin].name} ${prog}`);
+      }
+      if (fresh.length) { batch.set(doc(db, "roster", a.id), { pinAuto: arrayUnion(...fresh) }, { merge: true }); a.pinAuto = [...seen, ...fresh]; ops++; }
+      if (ops >= 400) { await batch.commit(); batch = writeBatch(db); ops = 0; }
+    }
+    if (ops) await batch.commit();
+    if (done.length) {
+      flash(`Tournament pins added: ${done.slice(0, 6).join(", ")}${done.length > 6 ? ` and ${done.length - 6} more` : ""}. See the Pins tab.`);
+      publishTeam().catch(() => {});
+      publishPublicKeys().catch(() => {});
+      if (document.querySelector("#pin-filter")) try { renderPins(); } catch { /* pins tab not loaded */ }
+    }
+  } finally { tpRunning = false; }
+}
+// Pins added from tournament results in the last 60 days.
+function autoPinsBox() {
+  const since = new Date(); since.setDate(since.getDate() - 60);
+  const cut = since.toISOString().slice(0, 10);
+  const rows = [];
+  for (const a of roster) for (const e of a.pinLog || []) if (e && e.how === "tournament" && String(e.at || "") >= cut) rows.push({ a, e });
+  if (!rows.length) return "";
+  rows.sort((x, y) => String(y.e.at).localeCompare(String(x.e.at)));
+  return `<div class="tp-box"><h3 class="tp-h">Added automatically from tournaments (last 60 days)</h3><ul class="tp-list">
+    ${rows.slice(0, 30).map(({ a, e }) => `<li>${pinDot(e.pin, 22)} <strong>${esc(a.firstName)} ${esc(a.lastName || "")}</strong> · ${PINS[e.pin].name} ${esc(e.program)} <span class="muted-s">· ${esc(e.score)}${e.x ? ` · ${esc(e.x)}X` : ""} · ${esc(e.place || "")}${e.date ? ` · ${esc(e.date)}` : ""}</span>${e.resultId ? ` <a href="results.html?t=${encodeURIComponent(e.resultId)}" target="_blank" rel="noopener" class="muted-s">check ↗</a>` : ""}</li>`).join("")}
+  </ul><p class="muted-s">Wrong? Fix it in Archer pins. A tournament is only checked once, so a fix sticks.</p></div>`;
+}
