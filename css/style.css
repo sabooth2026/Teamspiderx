@@ -1359,3 +1359,23 @@ tr.ev-past td{opacity:.55}
 .pa-chal-p input, .pa-chal-metric input { width: 18px; height: 18px; flex: none; }
 .pa-chal-p small { color: #A3A3A3; }
 .pa-chal-log { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+/* Coach challenges */
+.pa-cc { border-top-color: #A78BFA; }
+.pa-cc-tag { display: inline-block; background: #161026; border: 1px solid #3B2A66; color: #C4B5FD; font-size: 12px; font-weight: 700; padding: 1px 8px; margin-right: 6px; }
+.pa-cc-stats { display: flex; gap: 12px; flex-wrap: wrap; }
+.pa-cc-stat { flex: 1; min-width: 120px; background: #141414; border: 1px solid #262626; padding: 10px 14px; display: flex; flex-direction: column; }
+.cc-body { display: flex; flex-direction: column; gap: 16px; margin-top: 12px; }
+.cc-form { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: #101010; border: 1px solid #262626; }
+.cc-h { margin: 0; }
+.cc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.cc-wide { grid-column: 1 / -1; }
+.cc-goal { display: flex; gap: 8px; }
+.cc-goal input { width: 90px; }
+.cc-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; max-height: 240px; overflow: auto; }
+.cc-pick label { display: flex; gap: 8px; align-items: center; min-height: 36px; }
+.cc-card { border: 1px solid #262626; border-top: 3px solid #A78BFA; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.cc-card.is-done { border-top-color: #F5B942; }
+.cc-top { display: flex; flex-direction: column; gap: 2px; }
+.cc-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cc-acts select { min-height: 36px; background: #0A0A0A; color: #FFF; border: 1px solid #404040; padding: 0 8px; }
+.cc-posted { margin: 0; color: #4ADE80; font-size: 14px; }
