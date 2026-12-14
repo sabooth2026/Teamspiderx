@@ -1382,3 +1382,10 @@ tr.ev-past td{opacity:.55}
 .pr-online { grid-column: 1 / -1; background: #08140D; border: 1px solid #1E4D2E; border-left: 4px solid #4ADE80; padding: 12px 14px; font-size: 15px; }
 .pin-online { color: #4ADE80; font-size: 14px; }
 .pin-online a { color: #4ADE80; text-decoration: underline; }
+.pa-hcap { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.pa-hcap p { margin: 0; }
+.pa-hcap-rows { display: flex; flex-direction: column; gap: 8px; }
+.pa-hcap-row { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 10px; align-items: end; padding: 10px 12px; background: #0F0F0F; border: 1px solid #262626; }
+.pa-hcap-row .field { margin: 0; }
+.pa-hcap-name small { color: #A3A3A3; }
+@media (max-width: 640px) { .pa-hcap-row { grid-template-columns: 1fr 1fr; } .pa-hcap-name { grid-column: 1 / -1; } }
