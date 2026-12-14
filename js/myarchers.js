@@ -988,13 +988,14 @@ const FACES = [
   { id: "fita18", name: "FITA", hint: "indoor 40 cm", program: "indoor", out: 300 },
   { id: "nfaa5", name: "NFAA", hint: "5-spot", program: "indoor", out: 300 },
   { id: "ringer", name: "Ringer", hint: "Texas Ringer", program: "indoor", out: 420 },
+  { id: "lancaster", name: "Lancaster", hint: "11 ring", program: "indoor", out: 330 },
   { id: "fita", name: "FITA", hint: "outdoor 122 cm", program: "outdoor", out: 720 },
   { id: "nfaa", name: "NFAA", hint: "outdoor", program: "outdoor", out: 560 },
   { id: "otarget", name: "Outdoor Target", hint: "", program: "outdoor", out: 720 },
   { id: "ofield", name: "Outdoor Field", hint: "", program: "outdoor", out: 560 }
 ];
 const FACE = Object.fromEntries(FACES.map((f) => [f.id, f]));
-const PRACTICE_OUTS = [150, 280, 300, 330, 360, 420, 560, 600, 720];
+const PRACTICE_OUTS = [150, 280, 300, 330, 360, 420, 560, 600, 660, 720];
 const PRACTICE_COLOR = "#FF2D2D";
 let practiceKey = "";
 // Practice scores for this archer and program, grouped by target face (and "out of", if a face was shot more than one way).
