@@ -23,7 +23,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#0A0A0A">
-<link rel="stylesheet" href="css/style.css?v=86">
+<link rel="stylesheet" href="css/style.css?v=87">
 </head>
 <body>
 
@@ -92,7 +92,25 @@
       <p class="page-lede" id="form-lede">Two steps: tell us about your archer here, then pay for the membership in OrgMyRange. We'll walk you through the payment on the next screen.</p>
 
       <form id="join-form" class="join-form" novalidate>
-        <section class="join-panel" aria-labelledby="jh-archers">
+        <section class="join-panel" id="who-section" aria-labelledby="jh-who" hidden>
+          <h2 id="jh-who">Who's joining?</h2>
+          <div class="join-plans join-pay-opts" role="radiogroup" aria-labelledby="jh-who">
+            <label class="join-plan"><input type="radio" name="who" value="youth" checked><span><strong>My child (youth archer)</strong><span class="muted-s">Up to 3 archers on one family plan.</span></span></label>
+            <label class="join-plan"><input type="radio" name="who" value="adult"><span><strong>Me: I'm an adult archer</strong><span class="muted-s">18 or older. $30 a month. Adults are not listed on the website.</span></span></label>
+          </div>
+        </section>
+
+        <section class="join-panel" id="adult-section" aria-labelledby="jh-adult" hidden>
+          <h2 id="jh-adult">About you as an archer</h2>
+          <div class="join-grid">
+            <label class="jfield"><span>Birthday</span><input name="adultBday" type="date"></label>
+            <label class="jfield"><span>Men / women</span><select name="adultG"><option value="">Choose…</option><option value="Male">Men</option><option value="Female">Women</option></select></label>
+            <label class="jfield"><span>Bow style</span><select name="adultBow"><option value="">Choose…</option><option>Compound</option><option>Recurve</option><option>Barebow</option><option>Fixed Pins / Bowhunter</option><option>Not sure yet</option></select></label>
+          </div>
+          <p class="muted-s">You will NOT be listed on the website: no Our Team card and no public results. Your scores show on your My Archers page, the team leaderboard and challenges.</p>
+        </section>
+
+        <section class="join-panel" id="archers-section" aria-labelledby="jh-archers">
           <h2 id="jh-archers">Archers</h2>
           <p class="muted-s">Signing up brothers and sisters? Add up to 3 archers on one family membership.</p>
           <div id="join-archers"></div>
@@ -195,7 +213,7 @@
     </div>
   </div>
 </footer>
-<script type="module" src="js/join.js?v=4"></script>
+<script type="module" src="js/join.js?v=5"></script>
 <script>try { if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } catch (e) {}</script>
 </body>
 </html>
