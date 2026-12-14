@@ -1458,3 +1458,14 @@ tr.ev-past td{opacity:.55}
 .pa-rfam-sum.is-ok{color:#4ADE80}
 .pa-rfam-acts{display:flex;gap:14px;align-items:center}
 .pa-rfam-row .pa-rfam-err{text-align:left}
+/* Daily-points challenges */
+.pa-chal-metric small{display:block;font-weight:400;color:var(--text-muted);font-size:12px;margin-top:2px}
+.pa-chd th,.pa-chd td{padding:8px 6px}
+.pa-chd .is-today{background:rgba(200,16,46,.08)}
+.pa-chd small{display:block;font-size:11px}
+.pa-chd-p2{color:#4ADE80;font-weight:700}
+.pa-chd-p1{color:#F5B942;font-weight:700}
+.pa-chd-p0{color:#737373}
+.pa-chd-lock{opacity:.8}
+.pa-seal{margin-top:6px}
+.pa-ou-line{display:grid;gap:6px;max-width:420px;margin:8px 0}
