@@ -1401,9 +1401,8 @@ function pinSource(a, hit, prog, pin) {
   if (!hit || !(hit.how === "tournament" || hit.how === "score") || hit.score == null) return "";
   const sel = columnFor(chart, prog, hit.bow || "", hit.round || "");
   const need = sel ? needText(chart, sel, pin, hit.distance || "") : "";
-  const day = hit.date ? fmtDate(parseYmd(hit.date)) : "";
   const tour = hit.how === "tournament";
-  const what = [hit.place, day, prog === "outdoor" && hit.distance ? hit.distance : ""].filter(Boolean).map(esc).join(" · ");
+  const what = [hit.place, prog === "outdoor" && hit.distance ? hit.distance : ""].filter(Boolean).map(esc).join(" · ");
   const lead = tour ? "✓ From a tournament" : hit.coachEntered ? "Score entered by a coach" : "Score report · approved by a coach";
   return `<li class="pa-pin-src${tour ? " is-tour" : ""}"><span class="pa-src-lead">${lead}</span>
     ${what ? `<span><strong>${what}</strong></span>` : ""}
@@ -1420,7 +1419,7 @@ function pinsBlock(a) {
       const hit = [...log].reverse().find((l) => l.program === prog && l.pin === have);
       const when = hit && hit.at ? fmtDate(parseYmd(hit.at)) : "";
       const src = pinSource(a, hit, prog, have);
-      out.push(pinLine(have, `${name}: ${PINS[have].name} pin${PINS[have].elite && have === 7 ? " · SPIDERx Elite" : ""}`, true, src ? (hit && hit.at ? `Earned ${fmtDate(parseYmd(hit.at))}` : "") : [when ? `Earned ${when}` : "", hit && hit.score ? `score ${hit.score}` : ""].filter(Boolean).join(" · ") || "Current pin"));
+      out.push(pinLine(have, `${name}: ${PINS[have].name} pin${PINS[have].elite && have === 7 ? " · SPIDERx Elite" : ""}`, true, src ? (hit.date ? `Earned ${fmtDate(parseYmd(hit.date))}` : hit.at ? `Earned ${fmtDate(parseYmd(hit.at))}` : "") : [when ? `Earned ${when}` : "", hit && hit.score ? `score ${hit.score}` : ""].filter(Boolean).join(" · ") || "Current pin"));
       if (src) out.push(src);
       const owedK = `${prog}:${have}`;
       const ow = owedOf(a);
