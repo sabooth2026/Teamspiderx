@@ -934,6 +934,31 @@ function coachChalBlock(a) {
   return [...mine, ...allPosts].join("");
 }
 
+
+/* ---------- Pin from an online tournament score: no score card needed (online results are official) ---------- */
+const PIN_ROUND = { usa: "FITA 40cm", hlsr: "FITA 40cm", "4h": "FITA 40cm", vegas: "FITA 40cm", nfaa: "NFAA", tfaa: "NFAA", sywab: "NFAA" };
+const pinBow = (d) => { const b = bowOf(d); return b === "Fixed Pins" || b === "Bowhunter" ? "Bowhunter" : b || "Compound"; };
+function pinChoices(a, hist) {
+  return hist.filter((h) => !h.manual && !String(h.id).startsWith("fam-") && h.exact && h.bestRound != null && h.date
+    && (h.program === "outdoor" ? h.rmax === 360 || h.rmax === 720 : !!PIN_ROUND[h.org]));
+}
+let pinShowAll = false;
+function pinPanel(a, hist) {
+  const list = pinChoices(a, hist), shown = pinShowAll ? list : list.slice(0, 8);
+  return `<section class="pa-box pa-add" aria-labelledby="pa-pin-h">
+    <div class="pa-chart-head"><h2 class="pa-h2" id="pa-pin-h">Report a new pin</h2><button type="button" class="link-btn" data-closeadd>Close ✕</button></div>
+    <p class="muted-s">Pick a tournament score that's already on ${esc(a.firstName)}'s page. Online results are official, so <strong>no score card is needed</strong>. You'll confirm the details on the next screen, then it goes to your coach.</p>
+    ${shown.length ? `<div class="pa-scroll"><table class="pa-table"><thead><tr><th>Date</th><th>Tournament</th><th>Org</th><th class="num">Round score</th><th></th></tr></thead><tbody>
+      ${shown.map((h, i) => `<tr><td class="muted-s">${esc(fmtDate(parseYmd(h.date)))}</td><td>${esc(h.name)}</td><td><span class="pa-orgtag" style="--oc:${ORG[h.org].color}">${esc(ORG[h.org].name)}</span> <span class="muted-s">${h.program}</span></td>
+        <td class="num"><strong>${h.bestRound}</strong>${h.rounds > 1 ? ` <span class="muted-s">best of ${h.rounds}</span>` : ""}${h.rounds === 1 && h.xs ? ` <span class="muted-s">${h.xs}X</span>` : ""}</td>
+        <td><button type="button" class="btn btn-red btn-sm" data-pinuse="${esc(h.id)}">Use this score</button></td></tr>`).join("")}
+    </tbody></table></div>
+    ${list.length > shown.length ? `<button type="button" class="link-btn" data-pinall>Show all ${list.length} ▼</button>` : ""}`
+    : `<p class="muted">No online tournament scores that work for pins yet.</p>`}
+    <p class="muted-s">Scored at practice or a club pin shoot? <button type="button" class="link-btn" ${'data-go="pin"'}>Report it with a score card →</button></p>
+  </section>`;
+}
+
 // Exact age on a date (NFAA and the Texas Ringer go by age on the day you shoot).
 const hasBday = (a) => /^\d{4}-\d{2}-\d{2}$/.test(String(a.birthDate || ""));
 const ageOn = (bd, d) => { const [y, m, dd] = bd.split("-").map(Number); let age = d.getFullYear() - y; if (d.getMonth() + 1 < m || (d.getMonth() + 1 === m && d.getDate() < dd)) age--; return age; };
@@ -1293,13 +1318,13 @@ function render() {
         ${coachView ? `<p class="muted-s">Families add tournaments, practice and pin scores here. Tournaments and pins go to you to approve.</p>` : `
         <button type="button" class="btn ${addPanel === "tournament" ? "btn-outline" : "btn-red"}" data-addpanel="tournament" aria-expanded="${addPanel === "tournament"}">+ Tournament</button>
         <button type="button" class="btn ${addPanel === "practice" ? "btn-red" : "btn-outline"}" data-addpanel="practice" aria-expanded="${addPanel === "practice"}">+ Practice</button>
-        <button type="button" class="btn btn-outline" ${pre("pin")}>+ Pin score</button>
+        <button type="button" class="btn ${addPanel === "pin" ? "btn-red" : "btn-outline"}" data-addpanel="pin" aria-expanded="${addPanel === "pin"}">+ Pin score</button>
         <p class="muted-s">New pins and photos go to your coach to approve first.</p>`}
       </div>
     </aside>
 
     <div class="pa-main">
-      ${addPanel === "tournament" ? `<div id="pa-addwrap">${addTournamentBlock(a)}</div>` : addPanel === "practice" ? `<div id="pa-addwrap">${practiceBlock(a)}</div>` : addPanel === "me" ? `<div id="pa-addwrap">${parentForm()}</div>` : ""}
+      ${addPanel === "tournament" ? `<div id="pa-addwrap">${addTournamentBlock(a)}</div>` : addPanel === "practice" ? `<div id="pa-addwrap">${practiceBlock(a)}</div>` : addPanel === "me" ? `<div id="pa-addwrap">${parentForm()}</div>` : addPanel === "pin" ? `<div id="pa-addwrap">${pinPanel(a, hist)}</div>` : ""}
 
       <section class="pa-sec" aria-labelledby="pa-glance-h">
         <div class="pa-sec-h"><h2 class="pa-h2" id="pa-glance-h">At a glance</h2></div>
@@ -1676,6 +1701,17 @@ root.addEventListener("click", async (e) => {
       chalMsg = out ? "OK, sitting this one out." : "You're back in.";
     } catch (ex) { chalMsg = "That didn't save: " + saveError(ex); }
     await loadCoachChallenges(); render(); return;
+  }
+  if (e.target.closest("[data-pinall]")) { pinShowAll = true; render(); return; }
+  const pu = e.target.closest("[data-pinuse]");
+  if (pu) {
+    const a = kids[cur], h = historyFor(a).find((x) => x.id === pu.dataset.pinuse);
+    if (!h) return;
+    const online = { tid: h.id, program: h.program, bow: pinBow(a.division), round: h.program === "indoor" ? PIN_ROUND[h.org] : "", score: Math.round(h.bestRound),
+      x: h.rounds === 1 && h.xs ? +h.xs : 0, date: h.date, place: h.name.slice(0, 120), org: ORG[h.org].name };
+    try { sessionStorage.setItem("spx-prefill", JSON.stringify({ first: a.firstName, last: a.lastName, contact: a.email || viewer.email, online })); } catch { /* */ }
+    location.href = "awards.html#report";
+    return;
   }
   if (e.target.closest("[data-chalform]")) { chalForm = !chalForm; chalMsg = ""; render(); return; }
   const cy = e.target.closest("[data-chalyes]"), cn = e.target.closest("[data-chalno]"), cd = e.target.closest("[data-chaldel]");

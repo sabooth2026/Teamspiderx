@@ -2725,6 +2725,7 @@ async function savePins(a, program, to, entries, batch) {
   return () => { a[field] = to; a.pinLog = [...(a.pinLog || []), ...entries]; if (fields.badge) a.badge = fields.badge; return badgeNote; };
 }
 function cardLine(c) {
+  if (c.resultId) return `<div class="pin-online">✓ Online tournament result · <a href="results.html?t=${encodeURIComponent(c.resultId)}" target="_blank" rel="noopener">check it</a> (no score card needed)</div>`;
   if (c.cardId) return `<button type="button" class="btn btn-outline btn-sm pin-card-btn" data-pin-card="${esc(c.cardId)}">📷 View score card</button>`;
   return c.toPin >= 7 ? `<div class="pin-warn">No score card attached (sent before cards were required).</div>` : `<div class="muted-s">No score card (optional for this pin).</div>`;
 }

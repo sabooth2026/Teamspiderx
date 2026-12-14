@@ -101,8 +101,32 @@ findForm.addEventListener("submit", async (e) => {
   if (!sf.date.value) sf.date.value = new Date().toISOString().slice(0, 10);
   sf.date.max = new Date().toISOString().slice(0, 10);
   syncForm();
-  sf.score.focus();
+  if (online) applyOnline(); else sf.score.focus();
 });
+// Fill the score form from an online tournament result and lock the score details.
+function applyOnline() {
+  const sf = $("#pr-score").elements;
+  [...sf.program].forEach((r) => { r.checked = r.value === online.program; });
+  sf.bow.value = online.bow;
+  syncForm();
+  if (online.program === "indoor") { if (online.round) sf.round.value = online.round; sf.idist.value = "20 yd"; }
+  syncForm();
+  sf.score.value = online.score; sf.x.value = online.x || "";
+  sf.date.value = online.date; sf.place.value = online.place;
+  for (const n of ["score", "x", "date", "place"]) sf[n].readOnly = true;
+  $("#pr-card-f").hidden = true;
+  let note = $("#pr-online");
+  if (!note) { note = document.createElement("div"); note.id = "pr-online"; note.className = "pr-online"; $("#pr-score").prepend(note); }
+  note.innerHTML = `<strong>✓ Online tournament result</strong> · ${esc(online.place)} (${esc(online.org || "")}, ${esc(online.date)}). Online results are official, so <strong>no score card is needed</strong>.
+    ${online.program === "outdoor" ? " Pick the distance it was shot at below." : ""} <button type="button" class="link-btn" id="pr-online-off">Use a different score instead</button>`;
+  $("#pr-online-off").addEventListener("click", () => {
+    online = null; note.remove(); $("#pr-card-f").hidden = false;
+    for (const n of ["score", "x", "date", "place"]) sf[n].readOnly = false;
+    sf.score.value = ""; sf.x.value = ""; sf.place.value = ""; preview(); syncCard();
+  });
+  preview();
+  syncCard();
+}
 $("#pr-back").addEventListener("click", () => {
   found = null;
   $("#pr-found").hidden = true;
@@ -187,7 +211,8 @@ function preview() {
    The photo is shrunk in the browser and saved to the coach-only "pincards" collection. */
 const CARD_REQUIRED_FROM = 7;
 let cardData = null;
-const cardNeeded = () => !!claim && claim.toPin >= CARD_REQUIRED_FROM;
+let online = null; // a tournament result picked on My Archers: official, so no score card is needed
+const cardNeeded = () => !!claim && !online && claim.toPin >= CARD_REQUIRED_FROM;
 function syncCard() {
   const need = cardNeeded();
   $("#pr-card-need").textContent = need ? `(required for ${PINS[claim.toPin].name})` : "(optional)";
@@ -262,6 +287,7 @@ $("#pr-score").addEventListener("submit", async (e) => {
   if (claim.round) data.round = claim.round;
   if (claim.distance) data.distance = claim.distance;
   if (claim.x) data.x = claim.x;
+  if (online) data.resultId = String(online.tid).slice(0, 120);
   $("#pr-send").disabled = true;
   try {
     if (cardData) {
@@ -298,6 +324,7 @@ try {
     sessionStorage.removeItem("spx-prefill");
     const f = findForm.elements;
     f.first.value = pre.first; f.last.value = pre.last || ""; f.contact.value = pre.contact || "";
+    if (pre.online && pre.online.score) online = pre.online;
     findForm.requestSubmit();
   }
 } catch { /* storage blocked */ }
