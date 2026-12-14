@@ -328,7 +328,7 @@ onAuthStateChanged(auth, async (user) => {
       <button class="btn btn-outline" type="button" data-signout>Sign out</button></div>`;
     return;
   }
-  const [res, pc, cm, lg, priv] = await Promise.all([loadResults(), loadSite("pinchart"), loadSite("cutouts"), loadLogs(), loadPrivateResults(), loadBoard(), loadChallenges()]);
+  const [res, pc, cm, lg, priv] = await Promise.all([loadResults(), loadSite("pinchart"), loadSite("cutouts"), loadLogs(), loadPrivateResults(), loadBoard(), loadChallenges(), loadCoachChallenges()]);
   logs = lg;
   results = [...res, ...priv];
   try { chart = mergeChart(pc.json ? JSON.parse(pc.json) : null); } catch { chart = mergeChart(null); }
@@ -846,7 +846,8 @@ function challengesBlock(a) {
   const past = mine.filter((c) => c.end < today).sort((x, y) => y.end.localeCompare(x.end));
   const won = past.filter((c) => { const r = standings(c)[0]; return r && r.val && r.rid === a.id; }).length;
   const pool = lbBoard && lbBoard.archers ? lbBoard.archers.filter((x) => x.id !== a.id && !lbHidden.has(x.id)) : [];
-  if (coachView && !mine.length && !myInv.length) return "";
+  const ccHtml = coachChalBlock(a);
+  if (coachView && !mine.length && !myInv.length && !ccHtml) return "";
   const next = (() => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
   return `<section class="pa-box pa-chals" aria-labelledby="pa-ch-h">
     <div class="pa-chart-head"><div><h2 class="pa-h2" id="pa-ch-h">Challenges</h2>
@@ -870,10 +871,67 @@ function challengesBlock(a) {
       <p class="join-error" id="pa-chal-err" role="alert" hidden></p>
       <button class="btn btn-red" type="submit">Send challenge →</button></form>`
       : `<p class="muted">Challenges use the team list from the leaderboard. Ask a coach to turn on team leaderboards first.</p>`) : ""}
+    ${ccHtml}
     ${active.map((c) => challengeCard(c, a)).join("")}
     ${past.slice(0, 3).map((c) => challengeCard(c, a)).join("")}
-    ${!active.length && !past.length && !myInv.length && !chalForm ? `<p class="muted">Challenge up to 6 teammates to a one-week contest: best average, best score, most arrows or most days shot.</p>` : ""}
+    ${!active.length && !past.length && !myInv.length && !chalForm && !ccHtml ? `<p class="muted">Challenge up to 6 teammates to a one-week contest: best average, best score, most arrows or most days shot.</p>` : ""}
   </section>`;
+}
+
+
+/* ---------- Coach challenges: set by coaches; archers see only their own numbers until results are posted ---------- */
+let cchals = [], ccEnt = {}, ccPosts = [];
+const CC_METRIC_TXT = { avg: "Best average score", best: "Best single score", arrows: "Most arrows shot", days: "Most days shot", goal: "Hit a goal" };
+async function loadCoachChallenges() {
+  cchals = []; ccEnt = {}; ccPosts = [];
+  const since = ymdAdd(todayYmd(), -45), seen = new Map();
+  for (const k of kids) {
+    try {
+      (await getDocs(query(collection(db, "cchal"), where("members", "array-contains", k.id)))).forEach((d) => { const c = { id: d.id, ...d.data() }; if (c.end >= since) seen.set(d.id, c); });
+    } catch { /* none */ }
+  }
+  cchals = [...seen.values()].sort((a, b) => b.start.localeCompare(a.start));
+  for (const c of cchals) for (const k of kids) {
+    if (!(c.members || []).includes(k.id)) continue;
+    try { const sn = await getDoc(doc(db, "cchalent", `${c.id}_${k.id}`)); if (sn.exists()) ccEnt[`${c.id}_${k.id}`] = sn.data(); } catch { /* none */ }
+  }
+  try { (await getDocs(collection(db, "cchalpost"))).forEach((d) => { const p = { id: d.id, ...d.data() }; if (p.end >= since) ccPosts.push(p); }); } catch { /* none */ }
+}
+const ccPostCard = (p) => `<div class="pa-chal is-done pa-cc"><div class="pa-chal-top"><span><span class="pa-cc-tag">Coach challenge</span> <strong>${esc(p.name || CC_METRIC_TXT[p.metric] || "")} · results</strong></span>
+    <span class="muted-s">${esc(fmtDate(parseYmd(p.start)))}–${esc(fmtDate(parseYmd(p.end)))}</span></div>
+  <p class="pa-chal-win">🏆 ${(p.winners || []).map((w, i) => `${p.top === "goal" ? "" : ["1st", "2nd", "3rd", "4th", "5th"][i] + " "}<strong>${esc(w.n)}</strong>${w.v != null ? ` (${w.v}${p.unit ? " " + esc(p.unit) : ""})` : ""}`).join(" · ") || "No winners"}</p>
+  <p class="muted-s">${p.top === "goal" ? `Everyone who hit ${p.goalN} ${esc(p.goalKind)}` : ""}${p.prize ? ` Prize: ${esc(p.prize)}.` : ""} Posted by Coach ${esc(p.by || "")}.</p></div>`;
+function coachChalCard(c, a) {
+  const today = todayYmd(), en = ccEnt[`${c.id}_${a.id}`] || {}, log = (en.log || []).filter((e) => e.d >= c.start && e.d <= c.end);
+  const done = c.end < today, live = c.start <= today && !done;
+  if (en.posted) return ccPostCard(en.posted);
+  if (done) return ccPosts.some((p) => p.id === c.id) ? "" : `<div class="pa-chal pa-cc"><div class="pa-chal-top"><span><span class="pa-cc-tag">Coach challenge</span> <strong>${esc(c.name)}</strong></span><span class="muted-s">ended ${esc(fmtDate(parseYmd(c.end)))}</span></div><p class="muted-s">${en.out ? "You sat this one out." : "Results come from your coaches when they post them."}</p></div>`;
+  const isScore = c.metric === "avg" || c.metric === "best";
+  const sc = log.filter((e) => e.s != null).map((e) => +e.s), arrows = log.reduce((t, e) => t + (+e.a || 0), 0), days = new Set(log.map((e) => e.d)).size;
+  const bow = (c.bows || {})[a.id] || "", mixed = Object.values(c.bows || {}).some((b) => b !== bow);
+  const stat = (lab, v) => `<div class="pa-cc-stat"><span class="pa-lab">${lab}</span><span class="pa-big">${v}</span></div>`;
+  const face = FACE[c.face];
+  return `<div class="pa-chal pa-cc">
+    <div class="pa-chal-top"><span><span class="pa-cc-tag">Coach challenge</span> <strong>${esc(c.name)}</strong></span>
+      <span class="muted-s">${esc(CC_METRIC_TXT[c.metric])}${c.metric === "goal" ? `: ${c.goalN} ${esc(c.goalKind)}` : ""}${isScore && face ? ` · ${esc(face.name)}` : ""} · ${esc(fmtDate(parseYmd(c.start)))}–${esc(fmtDate(parseYmd(c.end)))} · ${live ? `${Math.round((parseYmd(c.end) - parseYmd(today)) / 864e5) + 1} days left` : "starts " + esc(fmtDate(parseYmd(c.start)))}${c.prize ? ` · Prize: ${esc(c.prize)}` : ""}</span></div>
+    ${en.out ? `<p class="muted-s">${esc(a.firstName)} is sitting this one out.${coachView ? "" : ` <button type="button" class="link-btn" data-ccout="${esc(c.id)}" data-v="0">Join back in</button>`}</p>` : `
+    <div class="pa-cc-stats">${isScore ? stat(c.metric === "avg" ? "Your average" : "Your best", sc.length ? (c.metric === "avg" ? one(sc.reduce((t, n) => t + n, 0) / sc.length) : Math.max(...sc)) : "—") + stat("Rounds", sc.length) : stat("Your arrows", arrows) + stat("Days logged", days)}
+      ${c.metric === "goal" ? stat("Goal", `${c.goalKind === "arrows" ? arrows : days} / ${c.goalN}`) : ""}</div>
+    ${!coachView && live ? `<form class="pa-form pa-form-row pa-chal-log pa-cc-log" data-cc="${esc(c.id)}" novalidate>
+      <label class="field"><span>Date</span><input name="d" type="date" value="${today}" min="${c.start}" max="${today < c.end ? today : c.end}" required></label>
+      ${isScore ? `<label class="field"><span>Score${face ? ` (out of ${face.out})` : ""}</span><input name="s" type="number" min="0" max="1440" inputmode="numeric" required></label>
+        <label class="field"><span>X's</span><input name="x" type="number" min="0" max="200" inputmode="numeric"></label>
+        ${bow === "Compound" && mixed ? `<label class="field"><span>10s (not X)</span><input name="t" type="number" min="0" max="200" inputmode="numeric" required></label>` : ""}`
+      : `<label class="field"><span>Arrows shot</span><input name="a" type="number" min="${c.metric === "arrows" || c.goalKind === "arrows" ? 1 : 0}" max="1000" inputmode="numeric"></label>`}
+      <button class="btn btn-red" type="submit">Log it</button><p class="join-error pa-wide" role="alert" hidden></p></form>` : ""}
+    <p class="muted-s">Only your own numbers show. Coaches post the results when it ends.${coachView ? "" : ` <button type="button" class="link-btn" data-ccout="${esc(c.id)}" data-v="1">Sit this one out</button>`}</p>`}
+  </div>`;
+}
+function coachChalBlock(a) {
+  const mine = cchals.filter((c) => (c.members || []).includes(a.id)).map((c) => coachChalCard(c, a)).filter(Boolean);
+  const postedIds = new Set(cchals.filter((c) => (ccEnt[`${c.id}_${a.id}`] || {}).posted).map((c) => c.id));
+  const allPosts = ccPosts.filter((p) => !postedIds.has(p.id)).sort((x, y) => y.end.localeCompare(x.end)).slice(0, 3).map(ccPostCard);
+  return [...mine, ...allPosts].join("");
 }
 
 // Exact age on a date (NFAA and the Texas Ringer go by age on the day you shoot).
@@ -1609,6 +1667,16 @@ root.addEventListener("click", async (e) => {
   if (e.target.closest("[data-waadd]")) { const box = $("#pa-wa .pa-wa-rows"); if (box.children.length < 8) { box.insertAdjacentHTML("beforeend", waRow({ rel: "Other" }, 9)); box.lastElementChild.querySelector("input").focus(); } return; }
   const wd = e.target.closest("[data-wadel]");
   if (wd) { const box = wd.closest(".pa-wa-rows"); wd.closest("[data-warow]").remove(); if (!box.children.length) box.insertAdjacentHTML("beforeend", waRow({}, 0)); return; }
+  const co = e.target.closest("[data-ccout]");
+  if (co) {
+    const a = kids[cur], id = `${co.dataset.ccout}_${a.id}`, out = co.dataset.v === "1";
+    try {
+      if (ccEnt[id]) await updateDoc(doc(db, "cchalent", id), { out });
+      else await setDoc(doc(db, "cchalent", id), { cid: co.dataset.ccout, rid: a.id, log: [], out });
+      chalMsg = out ? "OK, sitting this one out." : "You're back in.";
+    } catch (ex) { chalMsg = "That didn't save: " + saveError(ex); }
+    await loadCoachChallenges(); render(); return;
+  }
   if (e.target.closest("[data-chalform]")) { chalForm = !chalForm; chalMsg = ""; render(); return; }
   const cy = e.target.closest("[data-chalyes]"), cn = e.target.closest("[data-chalno]"), cd = e.target.closest("[data-chaldel]");
   if (cy || cn) {
@@ -1905,3 +1973,29 @@ root.addEventListener("submit", async (e) => {
     } catch (ex) { err(saveError(ex)); }
   }
 });
+
+// Log a coach-challenge score or arrows (only the archer's own entry doc).
+root.addEventListener("submit", async (e) => {
+  const f = e.target;
+  if (!f.classList || !f.classList.contains("pa-cc-log")) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  const c = cchals.find((x) => x.id === f.dataset.cc), a = kids[cur], el = f.elements;
+  const errEl = f.querySelector(".join-error"), err = (m) => { errEl.textContent = m; errEl.hidden = false; };
+  const entry = { id: Date.now(), d: el.d.value };
+  if (!entry.d || entry.d < c.start || entry.d > c.end) return err("Pick a date inside the challenge.");
+  if (el.s) {
+    const sc = Math.round(+el.s.value);
+    if (!(sc > 0)) return err("Please enter the score.");
+    entry.s = sc; entry.o = (FACE[c.face] || {}).out || +c.faceOut || 300; entry.x = Math.round(+el.x.value || 0);
+    if (el.t) { if (el.t.value === "") return err("Compound: enter how many 10s were not X's."); entry.t = Math.round(+el.t.value || 0); }
+  }
+  if (el.a) { const n = Math.round(+el.a.value || 0); if ((c.metric === "arrows" || c.goalKind === "arrows") && !(n > 0)) return err("How many arrows?"); if (n) entry.a = n; }
+  const id = `${c.id}_${a.id}`;
+  try {
+    if (ccEnt[id]) await updateDoc(doc(db, "cchalent", id), { log: arrayUnion(entry) });
+    else await setDoc(doc(db, "cchalent", id), { cid: c.id, rid: a.id, log: [entry], out: false });
+    chalMsg = "Logged!";
+    await loadCoachChallenges(); render();
+  } catch (ex) { err(saveError(ex)); }
+}, true);

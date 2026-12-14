@@ -517,6 +517,7 @@ async function loadRoster(republish) {
   if (!loadRoster.reqsDone) { loadRoster.reqsDone = true; processTourReqs().catch(() => {}); loadEventReqs().catch(() => {}); loadFamilyTournaments().catch(() => {}); }
   loadAccess().catch(() => {});
   loadLeaderboard().catch(() => {});
+  if (!loadRoster.ccDone) { loadRoster.ccDone = true; loadCoachChallenges().then(renderCoachChallenges).catch(() => {}); }
 }
 // Tournaments parents sent from My Archers (live-scoring ones). Added to Tournaments and published to the
 // Results page (every SPIDERx archer's score) as soon as a coach opens this page.
@@ -3295,3 +3296,185 @@ document.addEventListener("click", async (ev) => {
   try { await navigator.clipboard.writeText(lines.join("\n")); flash(`Copied ${lines.length} WhatsApp number${lines.length === 1 ? "" : "s"} (${withNums} of ${roster.length} archers have numbers).`); }
   catch { flash("Couldn't copy. Use Export to Excel instead.", "err"); }
 });
+
+/* ---------- Coach challenges (cchal) ----------
+   Coaches set a challenge for the team or a group. Archers see only their own numbers (cchalent/{cid}_{rid});
+   standings stay here until a coach posts them (to the archers in it, or to every signed-in family via cchalpost). */
+const CC_FACES = [["vegas", "Vegas 3-spot", 300], ["fita18", "FITA indoor 40 cm", 300], ["nfaa5", "NFAA 5-spot", 300], ["ringer", "Texas Ringer", 420], ["lancaster", "Lancaster", 330], ["fita", "FITA outdoor", 720], ["nfaa", "NFAA outdoor", 560], ["otarget", "Outdoor Target", 720], ["ofield", "Outdoor Field", 560]];
+const CC_METRICS = { avg: "Best average score", best: "Best single score", arrows: "Most arrows shot", days: "Most days shot", goal: "Hit a goal" };
+let ccList = [], ccEntries = {}, ccLoaded = false;
+const ccYmd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const ccAdd = (ymd, n) => { const d = new Date(ymd + "T12:00:00"); d.setDate(d.getDate() + n); return ccYmd(d); };
+const ccFmt = (ymd) => new Date(ymd + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+const ccAdult = (a) => isAdultRec(a) || ["Senior", "50+", "60+", "70+"].includes(lbClass(a));
+function ccMembers(who, picked) {
+  const [k, v] = String(who || "all").split(":");
+  return roster.filter((a) => a.firstName && (k === "all" ? true : k === "youth" ? !ccAdult(a) : k === "adults" ? ccAdult(a)
+    : k === "bow" ? lbBow(a.division) === v : k === "cls" ? lbClass(a) === v : k === "badge" ? a.badge === v : k === "pick" ? (picked || []).includes(a.id) : false));
+}
+function ccScore(c, rid, e) {
+  const bow = (c.bows || {})[rid] || "", bows = Object.values(c.bows || {});
+  let v = +e.s || 0;
+  if (bow === "Compound" && bows.some((b) => b !== "Compound")) v -= +e.t || 0;
+  if (bow === "Barebow" && bows.some((b) => b !== "Barebow")) v += (+c.bonus || 0) * ((+e.o || 300) / 300);
+  return Math.round(v * 10) / 10;
+}
+function ccStandings(c) {
+  const ents = ccEntries[c.id] || {};
+  return (c.members || []).map((rid) => {
+    const en = ents[rid] || {}, log = (en.log || []).filter((e) => e.d >= c.start && e.d <= c.end);
+    const sc = log.filter((e) => e.s != null).map((e) => ccScore(c, rid, e));
+    const arrows = log.reduce((t, e) => t + (+e.a || 0), 0), days = new Set(log.map((e) => e.d)).size;
+    let val = null;
+    if (c.metric === "avg" && sc.length) val = Math.round(sc.reduce((t, n) => t + n, 0) / sc.length * 10) / 10;
+    if (c.metric === "best" && sc.length) val = Math.max(...sc);
+    if (c.metric === "arrows" || (c.metric === "goal" && c.goalKind === "arrows")) val = arrows;
+    if (c.metric === "days" || (c.metric === "goal" && c.goalKind === "days")) val = days;
+    return { rid, name: (c.names || {})[rid] || rid, bow: (c.bows || {})[rid] || "", out: !!en.out, logged: log.length > 0, val, arrows, days, hit: c.metric === "goal" ? (val || 0) >= (+c.goalN || 0) : false };
+  }).sort((x, y) => (y.val ?? -1) - (x.val ?? -1));
+}
+const ccUnit = (c) => c.metric === "arrows" || (c.metric === "goal" && c.goalKind === "arrows") ? "arrows" : c.metric === "days" || (c.metric === "goal" && c.goalKind === "days") ? "days" : "";
+async function loadCoachChallenges() {
+  const since = ccAdd(ccYmd(new Date()), -60);
+  ccList = [];
+  (await getDocs(collection(db, "cchal"))).forEach((d) => { const c = { id: d.id, ...d.data() }; if (c.end >= since) ccList.push(c); });
+  ccList.sort((a, b) => b.start.localeCompare(a.start));
+  ccEntries = {};
+  for (const c of ccList) {
+    const m = {};
+    (await getDocs(query(collection(db, "cchalent"), where("cid", "==", c.id)))).forEach((d) => { const e = d.data(); m[e.rid] = e; });
+    ccEntries[c.id] = m;
+  }
+  // Weekly repeats: start next week's copy once a repeating challenge ends.
+  const today = ccYmd(new Date());
+  for (const c of ccList.filter((x) => x.repeat && x.end < today && !x.nextId)) {
+    try { const next = await ccCreate({ ...c, start: ccAdd(c.end, 1) }); await setDoc(doc(db, "cchal", c.id), { nextId: next }, { merge: true }); c.nextId = next; }
+    catch { /* try again next visit */ }
+  }
+  ccLoaded = true;
+}
+async function ccCreate(o) {
+  const mem = ccMembers(o.who, o.picked);
+  const days = +o.lengthDays || 7;
+  const data = {
+    name: String(o.name || "").slice(0, 80), metric: o.metric, goalKind: o.goalKind || "", goalN: +o.goalN || 0, face: o.face || "", faceOut: +o.faceOut || 300,
+    start: o.start, end: ccAdd(o.start, days - 1), lengthDays: days, bonus: +o.bonus || 0, prize: String(o.prize || "").slice(0, 120),
+    who: o.who, whoLabel: o.whoLabel || "", picked: o.picked || [], repeat: !!o.repeat,
+    members: mem.map((a) => a.id),
+    names: Object.fromEntries(mem.map((a) => [a.id, `${a.firstName} ${String(a.lastName || "").slice(0, 1)}.`.trim()])),
+    bows: Object.fromEntries(mem.map((a) => [a.id, lbBow(a.division)])),
+    by: auth.currentUser.email, createdAt: serverTimestamp()
+  };
+  if (!data.members.length) throw new Error("No archers match that group.");
+  const ref = await addDoc(collection(db, "cchal"), data);
+  return ref.id;
+}
+function ccWhoOptions() {
+  const o = [["all", "Whole team (youth + adults)"], ["youth", "Youth only"], ["adults", "Adults only"]];
+  for (const b of ["Compound", "Recurve", "Barebow", "Fixed Pins", "Bowhunter"]) o.push([`bow:${b}`, `${b} archers`]);
+  for (const c of ["U13", "U15", "U18", "U21"]) o.push([`cls:${c}`, `${c} (needs birthdays)`]);
+  for (const b of BADGES) o.push([`badge:${b}`, `${b} team`]);
+  o.push(["pick", "Pick archers…"]);
+  return o;
+}
+function renderCoachChallenges() {
+  const box = $("#cc-body");
+  if (!box) return;
+  const today = ccYmd(new Date());
+  const live = ccList.filter((c) => c.start <= today && c.end >= today).length;
+  $("#cc-state").textContent = ccList.length ? `· ${live} running` : "";
+  const nextMon = (() => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); return ccYmd(d); })();
+  const form = `<form id="cc-form" class="cc-form" novalidate>
+    <h3 class="cc-h">New coach challenge</h3>
+    <div class="cc-grid">
+      <label class="field cc-wide"><span>Name</span><input name="name" maxlength="80" placeholder="e.g. Holiday arrow count" required></label>
+      <label class="field"><span>Compete on</span><select name="metric">${Object.entries(CC_METRICS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label>
+      <label class="field" data-ccshow="goal" hidden><span>Goal</span><span class="cc-goal"><input name="goalN" type="number" min="1" max="10000" value="4" inputmode="numeric"><select name="goalKind"><option value="days">days shot</option><option value="arrows">arrows</option></select></span></label>
+      <label class="field" data-ccshow="score"><span>Target face (score challenges)</span><select name="face">${CC_FACES.map(([id, n, o]) => `<option value="${id}" data-out="${o}">${n}</option>`).join("")}</select></label>
+      <label class="field"><span>Who's in</span><select name="who">${ccWhoOptions().map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("")}</select></label>
+      <label class="field"><span>Starts</span><input name="start" type="date" value="${nextMon}" min="${today}"></label>
+      <label class="field"><span>Length</span><select name="len"><option value="7">1 week</option><option value="14">2 weeks</option></select></label>
+      <label class="field"><span>Barebow bonus per 300</span><input name="bonus" type="number" min="0" max="60" value="20" inputmode="numeric"></label>
+      <label class="field cc-wide"><span>Prize (optional)</span><input name="prize" maxlength="120" placeholder="e.g. Winner gets a SPIDERx patch"></label>
+    </div>
+    <div id="cc-pick" class="cc-pick" hidden>${roster.slice().sort((a, b) => a.firstName.localeCompare(b.firstName)).map((a) => `<label><input type="checkbox" name="pick" value="${esc(a.id)}"> ${esc(a.firstName)} ${esc(a.lastName)}${isAdultRec(a) ? " · adult" : ""}</label>`).join("")}</div>
+    <label class="lb-row"><input type="checkbox" name="repeat"> <span><strong>Repeat every week</strong> <span class="muted-s">A new copy starts when this one ends.</span></span></label>
+    <p class="muted-s">Everyone in the group is entered automatically and can sit out on My Archers. Archers see only their own numbers; standings stay here until you post them. Coach challenges don't count toward anyone's won/played record.</p>
+    <button class="btn btn-red" type="submit">Start challenge →</button></form>`;
+  const cards = ccList.map((c) => {
+    const st = ccStandings(c), done = c.end < today, running = c.start <= today && !done;
+    const inN = st.filter((r) => !r.out).length, outN = st.length - inN, quiet = st.filter((r) => !r.out && !r.logged).length;
+    const unit = ccUnit(c);
+    const rows = st.filter((r) => !r.out && r.logged);
+    const posted = c.posted ? `<p class="cc-posted">Results posted to ${c.posted.to === "all" ? "all signed-in families" : "the archers in it"} on ${esc(ccFmt(c.posted.at))}.</p>` : "";
+    return `<div class="cc-card${done ? " is-done" : ""}">
+      <div class="cc-top"><strong>${esc(c.name || CC_METRICS[c.metric])}</strong>
+        <span class="muted-s">${esc(CC_METRICS[c.metric])}${c.metric === "goal" ? ` · ${c.goalN} ${esc(c.goalKind)}` : ""}${(c.metric === "avg" || c.metric === "best") ? ` · ${esc((CC_FACES.find((f) => f[0] === c.face) || [, ""])[1])}` : ""} · ${esc(ccFmt(c.start))}–${esc(ccFmt(c.end))} · ${esc(c.whoLabel || c.who)}${c.repeat ? " · repeats weekly" : ""} · ${done ? "ended" : running ? "running" : "starts soon"}</span></div>
+      <p class="muted-s">${inN} in · ${outN} sat out · ${quiet} haven't logged yet${c.prize ? ` · Prize: ${esc(c.prize)}` : ""}</p>
+      ${rows.length ? `<div class="table-wrap"><table class="ctable"><thead><tr><th>#</th><th>Archer</th><th>Bow</th><th>${unit ? esc(unit[0].toUpperCase() + unit.slice(1)) : "Score"}</th>${c.metric === "goal" ? "<th>Goal</th>" : ""}</tr></thead><tbody>
+        ${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td>${esc(r.bow)}</td><td><strong>${r.val ?? "—"}</strong></td>${c.metric === "goal" ? `<td>${r.hit ? "✓ hit" : ""}</td>` : ""}</tr>`).join("")}
+      </tbody></table></div>` : `<p class="muted-s">Nothing logged yet.</p>`}
+      ${posted}
+      <div class="cc-acts">
+        <select data-ccto="${esc(c.id)}" aria-label="Post results to"><option value="in">Post to archers in it</option><option value="all">Post to all signed-in families</option></select>
+        <select data-cctop="${esc(c.id)}" aria-label="Show"><option value="3">Top 3</option><option value="5">Top 5</option>${c.metric === "goal" ? `<option value="goal">Everyone who hit the goal</option>` : ""}</select>
+        <button type="button" class="btn btn-red btn-sm" data-ccpost="${esc(c.id)}"${rows.length ? "" : " disabled"}>${c.posted ? "Post again" : "Post results"}</button>
+        ${c.repeat && !c.nextId ? `<button type="button" class="btn btn-outline btn-sm" data-ccstop="${esc(c.id)}">Stop repeating</button>` : ""}
+        <button type="button" class="link-btn danger" data-ccdel="${esc(c.id)}">Delete</button>
+      </div></div>`;
+  }).join("");
+  box.innerHTML = form + (cards || `<p class="muted-s">No coach challenges yet.</p>`);
+  const f = $("#cc-form");
+  const sync = () => {
+    const m = f.elements.metric.value;
+    f.querySelector('[data-ccshow="goal"]').hidden = m !== "goal";
+    f.querySelector('[data-ccshow="score"]').hidden = !(m === "avg" || m === "best");
+    $("#cc-pick").hidden = f.elements.who.value !== "pick";
+  };
+  f.elements.metric.addEventListener("change", sync); f.elements.who.addEventListener("change", sync); sync();
+}
+document.addEventListener("submit", async (ev) => {
+  if (ev.target.id !== "cc-form") return;
+  ev.preventDefault();
+  const f = ev.target.elements;
+  if (!f.name.value.trim()) return flash("Give the challenge a name.", "err");
+  const picked = [...ev.target.querySelectorAll('input[name="pick"]:checked')].map((i) => i.value);
+  if (f.who.value === "pick" && !picked.length) return flash("Pick at least one archer.", "err");
+  const opt = f.face.selectedOptions[0];
+  try {
+    await ccCreate({ name: f.name.value.trim(), metric: f.metric.value, goalKind: f.goalKind.value, goalN: f.goalN.value, face: f.face.value, faceOut: opt ? opt.dataset.out : 300,
+      who: f.who.value, whoLabel: f.who.selectedOptions[0].textContent, picked, start: f.start.value, lengthDays: f.len.value, bonus: f.bonus.value, prize: f.prize.value, repeat: f.repeat.checked });
+    flash("Challenge started. Archers see it on My Archers.");
+    await loadCoachChallenges(); renderCoachChallenges();
+  } catch (err) { flash("Couldn't start it: " + err.message, "err"); }
+});
+document.addEventListener("click", async (ev) => {
+  const p = ev.target.closest("[data-ccpost]"), d = ev.target.closest("[data-ccdel]"), s = ev.target.closest("[data-ccstop]");
+  if (!p && !d && !s) return;
+  if (s) { await setDoc(doc(db, "cchal", s.dataset.ccstop), { repeat: false }, { merge: true }); await loadCoachChallenges(); renderCoachChallenges(); return; }
+  if (d) {
+    if (!confirm("Delete this coach challenge and everything logged in it?")) return;
+    const id = d.dataset.ccdel;
+    for (const rid of Object.keys(ccEntries[id] || {})) await deleteDoc(doc(db, "cchalent", `${id}_${rid}`)).catch(() => {});
+    await deleteDoc(doc(db, "cchalpost", id)).catch(() => {});
+    await deleteDoc(doc(db, "cchal", id));
+    flash("Challenge deleted."); await loadCoachChallenges(); renderCoachChallenges(); return;
+  }
+  const c = ccList.find((x) => x.id === p.dataset.ccpost);
+  const to = $(`[data-ccto="${c.id}"]`).value, top = $(`[data-cctop="${c.id}"]`).value;
+  const st = ccStandings(c).filter((r) => !r.out && r.logged);
+  const winners = (top === "goal" ? st.filter((r) => r.hit) : st.slice(0, +top)).map((r) => ({ n: r.name, v: r.val }));
+  const summary = { name: c.name, metric: c.metric, goalKind: c.goalKind || "", goalN: c.goalN || 0, unit: ccUnit(c), start: c.start, end: c.end, prize: c.prize || "", top, winners, at: ccYmd(new Date()), by: auth.currentUser.email.split("@")[0] };
+  p.disabled = true;
+  try {
+    if (to === "all") await setDoc(doc(db, "cchalpost", c.id), summary);
+    else {
+      await deleteDoc(doc(db, "cchalpost", c.id)).catch(() => {});
+      for (const rid of c.members || []) { const en = (ccEntries[c.id] || {})[rid]; if (en && en.out) continue; await setDoc(doc(db, "cchalent", `${c.id}_${rid}`), { cid: c.id, rid, posted: summary }, { merge: true }); }
+    }
+    await setDoc(doc(db, "cchal", c.id), { posted: { to, top, at: summary.at } }, { merge: true });
+    flash(`Results posted to ${to === "all" ? "all signed-in families" : "the archers in it"}.`);
+  } catch (err) { flash("Couldn't post: " + err.message, "err"); }
+  await loadCoachChallenges(); renderCoachChallenges();
+});
+$("#cc-box") && $("#cc-box").addEventListener("toggle", (e) => { if (e.target.open && !ccLoaded) loadCoachChallenges().then(renderCoachChallenges).catch((err) => { $("#cc-body").innerHTML = `<p class="muted-s">Couldn't load: ${esc(err.message)}</p>`; }); });
