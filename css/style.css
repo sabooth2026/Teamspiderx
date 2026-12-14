@@ -1275,3 +1275,32 @@ tr.ev-past td{opacity:.55}
 .pa-divs p { margin: 0; }
 .pa-ageup li { margin-bottom: 4px; }
 .pa-lb-filters { display: flex; flex-wrap: wrap; gap: 10px 24px; }
+/* My Archers layout v2: archer column + main */
+.pa-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 28px; align-items: start; }
+.pa-side { display: flex; flex-direction: column; gap: 16px; }
+.pa-side .pa-divs { margin-top: 0; }
+.pa-side-box { padding: 16px; gap: 10px; display: flex; flex-direction: column; }
+.pa-side-box .pa-lab { margin: 0; }
+.pa-side .pa-pins { margin: 0; }
+.pa-addbox { border-color: #5A1A24; background: #160B0D; }
+.pa-addbox .btn { width: 100%; justify-content: center; }
+.pa-main { display: flex; flex-direction: column; gap: 34px; min-width: 0; }
+.pa-sec { display: flex; flex-direction: column; gap: 16px; }
+.pa-sec-h { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 14px; border-bottom: 2px solid #C8102E; padding-bottom: 8px; }
+.pa-sec .pa-prs, .pa-sec .pa-lb, .pa-sec .pa-goals, .pa-main .pa-two > .pa-box { margin-top: 0; }
+.pa-main .pa-two { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; }
+.pa-filterbar { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; padding: 12px; background: #101010; border: 1px solid #262626; }
+.pa-filterbar .pa-chips { margin: 0; }
+.pa-fold { background: #141414; border: 1px solid #262626; }
+.pa-fold > summary { cursor: pointer; padding: 16px 18px; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; list-style: none; min-height: 44px; }
+.pa-fold > summary::-webkit-details-marker { display: none; }
+.pa-fold > summary::after { content: "▼"; margin-left: auto; color: #A3A3A3; font-size: 13px; }
+.pa-fold[open] > summary::after { content: "▲"; }
+.pa-fold > section { margin: 0; border: 0; border-top: 1px solid #262626; }
+.pa-fold > section > .pa-h2:first-child, .pa-fold > section > .pa-chart-head:first-child > .pa-h2 { display: none; }
+#pa-addwrap > section { margin: 0; border-top: 3px solid #C8102E; }
+@media (max-width: 900px) {
+  .pa-layout { grid-template-columns: 1fr; }
+  .pa-side { max-width: 420px; }
+  .pa-main .pa-two { grid-template-columns: 1fr; }
+}
