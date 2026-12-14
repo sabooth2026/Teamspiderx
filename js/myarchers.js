@@ -305,6 +305,14 @@ onAuthStateChanged(auth, async (user) => {
         byAccess = (await Promise.all(acc.rosterIds.map((id) => getDoc(doc(db, "roster", id)).catch(() => null))))
           .filter((s) => s && s.exists()).map((s) => ({ id: s.id, ...s.data() }));
       }
+      // 2b) Parents who shoot, added to an archer this login can see (they share the family).
+      const famIds = byAccess.filter((k) => !isAdultRec(k)).map((k) => k.id);
+      for (const cid of famIds) {
+        try {
+          for (const d of (await getDocs(query(collection(db, "roster"), where("childId", "==", cid), where("parentArcher", "==", true)))).docs)
+            if (!byAccess.some((k) => k.id === d.id)) byAccess.push({ id: d.id, ...d.data() });
+        } catch { /* none */ }
+      }
       // 3) Archers a parent gave this email access to (accinv/{email}__{rosterId}).
       let invs = [];
       try { invs = (await getDocs(query(collection(db, "accinv"), where("email", "==", email)))).docs.map((d) => d.data()); } catch { /* none */ }
