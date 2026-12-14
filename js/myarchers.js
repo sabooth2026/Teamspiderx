@@ -242,6 +242,17 @@ async function loadResults() {
       .filter((p) => p && Array.isArray(p.sections));
   } catch { return []; }
 }
+// Parent archers' tournament scores are kept off the public site, in presults/{rosterId} (family + coaches only).
+async function loadPrivateResults() {
+  const out = [];
+  for (const k of kids.filter((x) => x.parentArcher)) {
+    try {
+      const sn = await getDoc(doc(db, "presults", k.id));
+      if (sn.exists()) for (const e of JSON.parse(sn.data().data || "{}").entries || []) if (e && Array.isArray(e.sections)) out.push(e);
+    } catch { /* none yet */ }
+  }
+  return out;
+}
 // Scores the family entered themselves (tournaments without live scoring, and practice).
 async function loadBoard() {
   lbBoard = null; lbHidden = new Set(); lbCache = null;
@@ -317,9 +328,9 @@ onAuthStateChanged(auth, async (user) => {
       <button class="btn btn-outline" type="button" data-signout>Sign out</button></div>`;
     return;
   }
-  const [res, pc, cm, lg] = await Promise.all([loadResults(), loadSite("pinchart"), loadSite("cutouts"), loadLogs(), loadBoard()]);
+  const [res, pc, cm, lg, priv] = await Promise.all([loadResults(), loadSite("pinchart"), loadSite("cutouts"), loadLogs(), loadPrivateResults(), loadBoard()]);
   logs = lg;
-  results = res;
+  results = [...res, ...priv];
   try { chart = mergeChart(pc.json ? JSON.parse(pc.json) : null); } catch { chart = mergeChart(null); }
   try { cutMap = cm.data ? JSON.parse(cm.data) : {}; } catch { cutMap = {}; }
   cur = 0; program = ""; seasonSel = "";

@@ -1504,8 +1504,14 @@ $("#famt-list").addEventListener("click", async (ev) => {
         sections: [{ name: "Scores (entered by family, approved by a coach)", innerLabel: "Xs", bracket: false, rows: [row] }],
         keys: [a ? nameKey(a.firstName, a.lastName) : l.rosterId], updated: new Date().toISOString()
       };
-      await setDoc(doc(db, "results", "fam-" + l.id), { data: JSON.stringify(payload), updatedAt: serverTimestamp() });
-      flash(`Approved: ${row.name} · ${l.name} is on the Results page.`);
+      if (a && a.parentArcher) {
+        await writePublic("fam-" + l.id, payload, true);
+        await deleteDoc(doc(db, "results", "fam-" + l.id)).catch(() => {});
+        flash(`Approved: ${row.name} · ${l.name}. Parent archer, so it's on My Archers only, not the public site.`);
+      } else {
+        await setDoc(doc(db, "results", "fam-" + l.id), { data: JSON.stringify(payload), updatedAt: serverTimestamp() });
+        flash(`Approved: ${row.name} · ${l.name} is on the Results page.`);
+      }
     }
   } catch (err) { flash("Couldn't save: " + err.message, "err"); }
   loadFamilyTournaments().catch(() => {});
@@ -1893,7 +1899,42 @@ async function readPublic(id) {
     return snap.exists() ? JSON.parse(snap.data().data || "{}") : null;
   } catch { return null; }
 }
-async function writePublic(id, payload) {
+// Parent archers are never on the public site: their rows move to presults/{rosterId}, which only
+// that family and coaches can read. full = a fresh pull of the tournament (so stale private rows are cleared too).
+async function splitPrivate(id, payload, full) {
+  if (!roster.length) await loadRoster().catch(() => {});
+  const pk = new Map(roster.filter((a) => a.parentArcher).map((a) => [nameKey(a.firstName, a.lastName), a.id]));
+  if (!pk.size) return payload;
+  const mine = new Map();
+  const sections = (payload.sections || []).map((sec) => {
+    const keep = [];
+    for (const r of sec.rows || []) {
+      const rid = pk.get(nameKey(r.name));
+      if (!rid) { keep.push(r); continue; }
+      const list = mine.get(rid) || [];
+      let ps = list.find((x) => x.name === sec.name);
+      if (!ps) { ps = { ...sec, rows: [] }; list.push(ps); }
+      ps.rows.push(r);
+      mine.set(rid, list);
+    }
+    return { ...sec, rows: keep };
+  }).filter((sec) => sec.rows.length);
+  for (const rid of new Set(pk.values())) {
+    const secs = mine.get(rid);
+    if (!secs && !full) continue;
+    const ref = doc(db, "presults", rid);
+    let entries = [];
+    try { const sn = await getDoc(ref); if (sn.exists()) entries = JSON.parse(sn.data().data || "{}").entries || []; } catch { /* first one */ }
+    const had = entries.some((e) => e.id === id);
+    if (!secs && !had) continue;
+    entries = entries.filter((e) => e.id !== id);
+    if (secs) entries.push({ ...payload, id, onHome: false, sections: secs, keys: [...new Set(secs.flatMap((x) => x.rows.map((r) => nameKey(r.name))))] });
+    await setDoc(ref, { data: JSON.stringify({ entries }), updatedAt: serverTimestamp() });
+  }
+  return { ...payload, sections, keys: [...new Set(sections.flatMap((x) => x.rows.map((r) => nameKey(r.name))))] };
+}
+async function writePublic(id, payload, full = false) {
+  payload = await splitPrivate(id, payload, full);
   await setDoc(doc(db, "results", id), { data: JSON.stringify(payload), updatedAt: serverTimestamp() });
   publicCopy = { id, payload };
 }
@@ -1910,8 +1951,8 @@ async function publishResults(t, sections) {
     keys: [...new Set(withRows.flatMap((s) => s.rows.map((r) => r.key)))],
     updated: new Date().toISOString()
   };
-  try { await writePublic(t.id, payload); } catch (err) { flash("Results loaded, but the public copy didn't save: " + err.message, "err"); }
-  showPublicControls(payload);
+  try { await writePublic(t.id, payload, true); } catch (err) { flash("Results loaded, but the public copy didn't save: " + err.message, "err"); }
+  showPublicControls(publicCopy && publicCopy.id === t.id ? publicCopy.payload : payload);
 }
 function showPublicControls(p) {
   $("#pub-tools").hidden = false;
