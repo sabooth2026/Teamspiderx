@@ -3646,9 +3646,11 @@ function autoPinsBox() {
    everything before Dec 14 2026 counts as picked up. Families can say "never got it" (pinnever) and ask to pick up
    at an event (pinpick). Coaches approve, see a pack list per event, and tick pins off as they hand them out. */
 let picks = [], nevers = [], pickApprove = null, pickSub = "new";
-const pkText = (k) => { const [p, i] = String(k).split(":"); return PINS[+i] ? `${PINS[+i].name} ${p}` : k; };
+const isRep = (k) => String(k).endsWith(":r");
+const pkText = (k) => { const [p, i] = String(k).split(":"); return PINS[+i] ? `${PINS[+i].name} ${p}${isRep(k) ? " (replacement)" : ""}` : k; };
+const pkDue = (keys) => { const n = (keys || []).filter(isRep).length; return n ? `$${(n * 2.5).toFixed(2)} due` : ""; };
 const pkDot = (k, size = 20) => pinDot(+String(k).split(":")[1], size);
-const owedOf = (a) => (Array.isArray(a.pinOwed) ? a.pinOwed : []).filter((k) => /^(indoor|outdoor):\d+$/.test(k));
+const owedOf = (a) => (Array.isArray(a.pinOwed) ? a.pinOwed : []).filter((k) => /^(indoor|outdoor):\d+(:r)?$/.test(k));
 const evKey = (r) => `${(r.event && r.event.name) || "Event"}|${(r.event && r.event.date) || ""}`;
 async function loadPickups() {
   const [a, b] = await Promise.all([getDocs(collection(db, "pinpick")), getDocs(collection(db, "pinnever"))]);
@@ -3668,12 +3670,12 @@ function renderPickups() {
   const fresh = picks.filter((r) => r.status === "new").sort((x, y) => claimTime(x) - claimTime(y));
   const ok = picks.filter((r) => r.status === "ok");
   const sub = (k, t) => `<button type="button" class="chip" data-pksub="${k}" aria-pressed="${pickSub === k}">${t}</button>`;
-  let html = `<div class="chips pk-subs">${sub("new", `New requests${fresh.length ? " " + fresh.length : ""}`)}${sub("events", `By event${ok.length ? " " + ok.length : ""}`)}${sub("owed", "To pick up (shops)")}${sub("never", `Never got it${nevers.length ? " " + nevers.length : ""}`)}</div>`;
+  let html = `<div class="chips pk-subs">${sub("new", `New requests${fresh.length ? " " + fresh.length : ""}`)}${sub("events", `By event${ok.length ? " " + ok.length : ""}`)}${sub("owed", "To pick up (shops)")}${sub("never", `Never got it / lost${nevers.length ? " " + nevers.length : ""}`)}</div>`;
   const aName = (r) => { const a = roster.find((x) => x.id === r.rosterId); return a ? rosterName(a) : r.name || "Archer"; };
   if (pickSub === "new") {
     html += fresh.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Archer</th><th>Pins</th><th>Event</th><th>When</th><th></th></tr></thead><tbody>${fresh.map((r) => `
       <tr><td><strong>${esc(aName(r))}</strong><div class="muted-s">${esc(r.who || "")}${r.note ? ` · “${esc(r.note)}”` : ""}</div><div class="muted-s">${esc(r.by || "")}</div></td>
-      <td>${(r.pins || []).map((k) => `<span class="pk-pin">${pkDot(k)} ${esc(pkText(k))}</span>`).join(" ")}</td>
+      <td>${(r.pins || []).map((k) => `<span class="pk-pin">${pkDot(k)} ${esc(pkText(k))}</span>`).join(" ")}${pkDue(r.pins) ? `<div class="pk-due">${esc(pkDue(r.pins))} at pickup</div>` : ""}</td>
       <td>${esc((r.event && r.event.name) || "")}<div class="muted-s">${esc((r.event && r.event.date) || "")}</div></td><td>${esc(r.when || "")}</td>
       <td>${pickApprove === r.id ? `<form class="pk-ok" data-pkok="${esc(r.id)}"><label class="field"><span>Who's bringing them?</span><input name="coach" maxlength="60" value="${esc(coachFirst())}" required></label>
           <label class="field"><span>Where / when to find you</span><input name="where" maxlength="120" placeholder="Team tent, after the first end"></label>
@@ -3687,13 +3689,14 @@ function renderPickups() {
     html += list.length ? list.map(([k, rs]) => {
       const [name, date] = k.split("|"), tally = {};
       for (const r of rs) for (const pk of r.pins || []) { const i = +pk.split(":")[1]; tally[i] = (tally[i] || 0) + 1; }
+      const allPins = rs.flatMap((r) => r.pins || []), totDue = pkDue(allPins);
       const n = rs.reduce((t, r) => t + (r.pins || []).length, 0), bringers = [...new Set(rs.map((r) => r.coach).filter(Boolean))].join(", ");
-      return `<div class="pk-evt"><div class="pk-evt-h"><div><h3 class="pk-evt-name">${esc(name)}${date ? ` · ${esc(date)}` : ""}</h3><span class="muted-s">${rs.length} archer${rs.length > 1 ? "s" : ""} · ${n} pin${n > 1 ? "s" : ""}${bringers ? ` · brought by ${esc(bringers)}` : ""}</span></div>
+      return `<div class="pk-evt"><div class="pk-evt-h"><div><h3 class="pk-evt-name">${esc(name)}${date ? ` · ${esc(date)}` : ""}</h3><span class="muted-s">${rs.length} archer${rs.length > 1 ? "s" : ""} · ${n} pin${n > 1 ? "s" : ""}${bringers ? ` · brought by ${esc(bringers)}` : ""}${totDue ? ` · <strong class="pk-due">${esc(totDue.replace(" due", ""))} to collect</strong>` : ""}</span></div>
         <span class="row-actions"><button type="button" class="btn btn-outline btn-sm" data-pkprint="${esc(k)}">🖨 Print list</button><button type="button" class="btn btn-outline btn-sm" data-pkcopy="${esc(k)}">Copy for WhatsApp</button></span></div>
         <div class="pk-tally"><span class="muted-s">Pack these:</span> ${Object.keys(tally).sort((x, y) => y - x).map((i) => `<span class="pk-pin">${pinDot(+i, 20)} ${PINS[i].name} ×${tally[i]}</span>`).join(" ")}</div>
         <div class="table-wrap"><table class="table"><thead><tr><th>Archer</th><th>Pins</th><th>When</th><th>Handed out</th></tr></thead><tbody>${rs.map((r) => `
           <tr><td><strong>${esc(aName(r))}</strong><div class="muted-s">${esc(r.who || "")}${r.note ? ` · “${esc(r.note)}”` : ""}${r.where ? ` · you said: ${esc(r.where)}` : ""}</div></td>
-          <td>${(r.pins || []).map((k2) => `<span class="pk-pin">${pkDot(k2)} ${esc(pkText(k2))}</span>`).join(" ")}</td><td>${esc(r.when || "")}</td>
+          <td>${(r.pins || []).map((k2) => `<span class="pk-pin">${pkDot(k2)} ${esc(pkText(k2))}</span>`).join(" ")}</td><td>${esc(r.when || "")}${pkDue(r.pins) ? `<div class="pk-due">${esc(pkDue(r.pins))}</div>` : ""}</td>
           <td><button type="button" class="btn btn-red btn-sm" data-pkdone="${esc(r.id)}">✓ Handed out</button></td></tr>`).join("")}</tbody></table></div></div>`;
     }).join("") : `<p class="empty-note">No approved event pickups yet.</p>`;
   } else if (pickSub === "owed") {
@@ -3701,14 +3704,14 @@ function renderPickups() {
     const total = rows.reduce((t, a) => t + owedOf(a).length, 0);
     html += rows.length ? `<p class="muted-s">${total} pin${total === 1 ? "" : "s"} waiting to be picked up (usually at Texas Archery or Griffin Archery). Tick each one as it's handed out.</p>
       <div class="table-wrap"><table class="table"><thead><tr><th>Archer</th><th>To pick up</th><th>Event request</th></tr></thead><tbody>${rows.map((a) => `
-      <tr><td><strong>${esc(rosterName(a))}</strong></td><td>${owedOf(a).map((k) => `<span class="pk-pin">${pkDot(k)} ${esc(pkText(k))} <button type="button" class="link-btn" data-pkgot="${esc(a.id)}" data-pk="${esc(k)}">✓ Picked up</button></span>`).join(" ")}</td>
+      <tr><td><strong>${esc(rosterName(a))}</strong></td><td>${owedOf(a).map((k) => `<span class="pk-pin">${pkDot(k)} ${esc(pkText(k))} <button type="button" class="link-btn" data-pkgot="${esc(a.id)}" data-pk="${esc(k)}">✓ Picked up${isRep(k) ? " (paid $2.50)" : ""}</button></span>`).join(" ")}${pkDue(owedOf(a)) ? `<div class="pk-due">${esc(pkDue(owedOf(a)))}</div>` : ""}</td>
       <td>${picks.filter((r) => r.rosterId === a.id && (r.status === "new" || r.status === "ok")).map((r) => `<span class="muted-s">${esc((r.event && r.event.name) || "")} · ${r.status === "ok" ? "approved" : "new"}</span>`).join("<br>")}</td></tr>`).join("")}</tbody></table></div>`
       : `<p class="empty-note">No pins waiting to be picked up.</p>`;
   } else {
     html += nevers.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Archer</th><th>Pin</th><th>Note</th><th></th></tr></thead><tbody>${nevers.sort((x, y) => claimTime(y) - claimTime(x)).map((n) => `
-      <tr><td><strong>${esc(aName(n))}</strong><div class="muted-s">${esc(n.by || "")}</div></td><td><span class="pk-pin">${pkDot(n.pin)} ${esc(pkText(n.pin))}</span></td><td>${n.note ? `“${esc(n.note)}”` : ""}</td>
-      <td><span class="row-actions"><button type="button" class="btn btn-outline btn-sm" data-nvok="${esc(n.id)}">OK</button><button type="button" class="btn btn-outline btn-sm" data-nvgot="${esc(n.id)}">They did get it</button></span></td></tr>`).join("")}</tbody></table></div>
-      <p class="muted-s">Families switched these pins back to "to pick up". OK just clears the note. "They did get it" switches the pin back to picked up.</p>`
+      <tr><td><strong>${esc(aName(n))}</strong><div class="muted-s">${esc(n.by || "")}</div></td><td><span class="pk-pin">${pkDot(n.pin)} ${esc(pkText(n.pin))}</span><div class="muted-s">${n.kind === "replace" || isRep(n.pin) ? "Lost it · $2.50 at pickup" : "Never got it"}</div></td><td>${n.note ? `“${esc(n.note)}”` : ""}</td>
+      <td><span class="row-actions"><button type="button" class="btn btn-outline btn-sm" data-nvok="${esc(n.id)}">OK</button><button type="button" class="btn btn-outline btn-sm" data-nvgot="${esc(n.id)}">${isRep(n.pin) ? "Cancel replacement" : "They did get it"}</button></span></td></tr>`).join("")}</tbody></table></div>
+      <p class="muted-s">Families put these pins on the "to pick up" list (never got it, or lost it and need a $2.50 replacement). OK just clears the note. "They did get it" / "Cancel replacement" takes it off the list.</p>`
       : `<p class="empty-note">Nobody has said "never got it".</p>`;
   }
   body.innerHTML = html;
@@ -3717,7 +3720,7 @@ const coachFirst = () => { const c = (typeof coachesList !== "undefined" && Arra
 function pickText(k) {
   const rs = picks.filter((r) => r.status === "ok" && evKey(r) === k), [name, date] = k.split("|");
   const aName = (r) => { const a = roster.find((x) => x.id === r.rosterId); return a ? rosterName(a) : r.name || "Archer"; };
-  return `Pins for ${name}${date ? ` (${date})` : ""}\n` + rs.map((r) => `• ${aName(r)}: ${(r.pins || []).map(pkText).join(", ")}${r.when ? ` (${r.when})` : ""}`).join("\n");
+  return `Pins for ${name}${date ? ` (${date})` : ""}\n` + rs.map((r) => `• ${aName(r)}: ${(r.pins || []).map(pkText).join(", ")}${r.when ? ` (${r.when})` : ""}${pkDue(r.pins) ? ` · ${pkDue(r.pins)}` : ""}`).join("\n");
 }
 document.addEventListener("click", async (e) => {
   const t = e.target;

@@ -1003,8 +1003,11 @@ function pinPanel(a, hist) {
 
 
 /* ---------- Pins to pick up (roster.pinOwed) and event pickups (pinpick) ---------- */
-const owedOf = (a) => (Array.isArray(a.pinOwed) ? a.pinOwed : []).filter((k) => /^(indoor|outdoor):\d+$/.test(k));
-const pkText = (k) => { const [p, i] = String(k).split(":"); return PINS[+i] ? `${PINS[+i].name} ${p}` : k; };
+const owedOf = (a) => (Array.isArray(a.pinOwed) ? a.pinOwed : []).filter((k) => /^(indoor|outdoor):\d+(:r)?$/.test(k));
+const REPLACE_COST = 2.5;
+const isRep = (k) => String(k).endsWith(":r");
+const pkText = (k) => { const [p, i] = String(k).split(":"); return PINS[+i] ? `${PINS[+i].name} ${p}${isRep(k) ? " (replacement)" : ""}` : k; };
+const dueText = (keys) => { const n = keys.filter(isRep).length; return n ? `$${(n * REPLACE_COST).toFixed(2)} due at pickup (replacement${n > 1 ? "s" : ""})` : ""; };
 const pkDot = (k) => { const i = +String(k).split(":")[1]; return PINS[i] ? `<span class="pa-dot pa-dot-s" style="background:${PINS[i].color}" aria-hidden="true"></span>` : ""; };
 let picks = [], siteEvents = null, neverPick = null, neverMsg = "", pickMsg = "";
 async function loadPicks() {
@@ -1018,17 +1021,19 @@ function pickupSide(a) {
   const mine = picks.filter((r) => r.rosterId === a.id && (r.status !== "done" || (r.doneAt && r.doneAt.toDate && Date.now() - r.doneAt.toDate() < 30 * 864e5)))
     .sort((x, y) => (y.createdAt && y.createdAt.seconds || 0) - (x.createdAt && x.createdAt.seconds || 0));
   const earned = [];
-  for (const prog of ["indoor", "outdoor"]) for (let i = 0; i <= lvl(prog === "indoor" ? a.pinIndoor : a.pinOutdoor); i++) if (!owed.includes(`${prog}:${i}`)) earned.push(`${prog}:${i}`);
+  for (const prog of ["indoor", "outdoor"]) for (let i = 0; i <= lvl(prog === "indoor" ? a.pinIndoor : a.pinOutdoor); i++) if (!owed.includes(`${prog}:${i}`) && !owed.includes(`${prog}:${i}:r`)) earned.push(`${prog}:${i}`);
+  const lost = neverPick && neverPick.lost;
   const st = (r) => r.status === "new" ? `<span class="pa-st pa-st-wait">Waiting for coach</span>` : r.status === "ok" ? `<span class="pa-st pa-st-ok">✓ Approved</span>` : r.status === "no" ? `<span class="pa-st pa-st-no">Coach can't</span>` : `<span class="pa-st pa-st-done">Picked up</span>`;
-  return `${neverPick && neverPick.rid === a.id ? `<form class="pa-never" id="pa-never" data-rid="${esc(a.id)}">
-      <strong>Never got a pin?</strong>
+  return `${neverPick && neverPick.rid === a.id ? `<form class="pa-never" id="pa-never" data-rid="${esc(a.id)}"${lost ? ` data-lost="1"` : ""}>
+      <strong>${lost ? "Lost a pin? Get a replacement" : "Never got a pin?"}</strong>
       <label class="field"><span>Which pin</span><select name="pin">${earned.slice().reverse().map((k) => `<option value="${esc(k)}"${k === neverPick.k ? " selected" : ""}>${esc(pkText(k))}</option>`).join("")}</select></label>
-      <label class="field"><span>Anything we should know? (optional)</span><input name="note" maxlength="200" placeholder="Earned at Gator Cup, never handed out"></label>
-      <p class="muted-s">We'll switch it to <strong>To pick up</strong>. Get it at Texas Archery or Griffin Archery, or ask for it at an event.</p>
-      <span class="pa-inv-acts"><button class="btn btn-red btn-sm">Yes, switch it</button><button type="button" class="link-btn" data-nevercancel>Cancel</button></span></form>` : ""}
+      <label class="field"><span>Anything we should know? (optional)</span><input name="note" maxlength="200" placeholder="${lost ? "Fell off the quiver at Vegas" : "Earned at Gator Cup, never handed out"}"></label>
+      <p class="muted-s">${lost ? `Replacements are <strong>$${REPLACE_COST.toFixed(2)}</strong>, paid when you pick it up at Texas Archery, Griffin Archery, or an event.` : `We'll switch it to <strong>To pick up</strong>. Get it at Texas Archery or Griffin Archery, or ask for it at an event.`}</p>
+      <span class="pa-inv-acts"><button class="btn btn-red btn-sm">${lost ? `Yes, get a replacement ($${REPLACE_COST.toFixed(2)})` : "Yes, switch it"}</button><button type="button" class="link-btn" data-nevercancel>Cancel</button></span></form>` : ""}
     ${neverMsg ? `<p class="pa-sent" role="status">${esc(neverMsg)}</p>` : ""}
     ${owed.length ? `<div class="pa-owed"><div class="pa-lab pa-owed-h">${owed.length} pin${owed.length > 1 ? "s" : ""} to pick up</div>
       <div class="pa-owed-list">${owed.map((k) => `<span class="pa-owed-pin">${pkDot(k)} ${esc(pkText(k))}</span>`).join("")}</div>
+      ${dueText(owed) ? `<p class="pa-due">${esc(dueText(owed))}</p>` : ""}
       <p class="muted-s">Pins wait for you at <strong>Texas Archery</strong> or <strong>Griffin Archery</strong>.${coachView ? "" : " Can't get there?"}</p>
       ${coachView ? "" : `<button type="button" class="btn btn-red btn-sm" data-addpanel="pickup">Pick up at an event →</button>`}</div>` : ""}
     ${mine.length ? `<div class="pa-picks">${mine.map((r) => `<div class="pa-pick">${st(r)} <strong>${(r.pins || []).map(pkText).map(esc).join(" + ")}</strong>
@@ -1036,7 +1041,7 @@ function pickupSide(a) {
       ${r.status === "ok" ? `<span class="muted-s">${esc(r.coach || "A coach")} will have ${(r.pins || []).length > 1 ? "them" : "it"}${r.where ? `: ${esc(r.where)}` : ""}.</span>` : ""}
       ${r.status === "no" && r.reason ? `<span class="muted-s">“${esc(r.reason)}”</span>` : ""}
       ${r.status === "new" && !coachView ? `<button type="button" class="link-btn danger" data-pickcancel="${esc(r.id)}">Cancel request</button>` : ""}</div>`).join("")}</div>` : ""}
-    ${!owed.length && !coachView && !neverPick && earned.length ? `<button type="button" class="link-btn" data-never="">Never got a pin?</button>` : ""}`;
+    ${!coachView && !neverPick && earned.length ? `<span class="pa-pk-links"><button type="button" class="link-btn" data-never="">Never got a pin?</button> · <button type="button" class="link-btn" data-lost="">Lost a pin?</button></span>` : ""}`;
 }
 function pickupForm(a) {
   const owed = owedOf(a), today = new Date().toISOString().slice(0, 10);
@@ -1049,6 +1054,7 @@ function pickupForm(a) {
     ${!owed.length ? `<p class="muted">No pins to pick up right now. Never got one? Use "Never got a pin?" under Pins &amp; teams first.</p>` : `
     <form id="pa-pick" class="pa-pick-form" data-rid="${esc(a.id)}" novalidate>
       <fieldset class="pa-fs"><legend>1 · Which pins?</legend><div class="pa-pk-pins">${owed.map((k) => `<label class="pa-chk"><input type="checkbox" name="pins" value="${esc(k)}"${asked.has(k) ? "" : " checked"}> ${pkDot(k)} <span><strong>${esc(pkText(k))}</strong>${asked.has(k) ? ` <span class="muted-s">already asked</span>` : ""}</span></label>`).join("")}</div></fieldset>
+      ${dueText(owed) ? `<p class="pa-due">Replacements are $${REPLACE_COST.toFixed(2)} each, paid when you pick them up.</p>` : ""}
       <fieldset class="pa-fs"><legend>2 · Which event?</legend><div class="pa-pk-evs">
         ${evs.map((e, i) => `<label class="pa-radio"><input type="radio" name="ev" value="${i}"${i === 0 ? " checked" : ""}> <span><strong>${esc(e.name)}</strong> <span class="muted-s">· ${esc(evDate(e))}${e.place ? ` · ${esc(e.place)}` : ""}</span></span></label>`).join("")}
         <label class="pa-radio"><input type="radio" name="ev" value="other"${evs.length ? "" : " checked"}> <span><strong>Another event</strong></span></label>
@@ -1063,7 +1069,8 @@ function pickupForm(a) {
 }
 root.addEventListener("click", async (e) => {
   const nv = e.target.closest("[data-never]");
-  if (nv) { neverPick = { rid: kids[cur].id, k: nv.dataset.never }; neverMsg = ""; render(); document.getElementById("pa-never")?.scrollIntoView({ block: "center" }); return; }
+  const lo = e.target.closest("[data-lost]");
+  if (nv || lo) { neverPick = { rid: kids[cur].id, k: nv ? nv.dataset.never : lo.dataset.lost, lost: !!lo }; neverMsg = ""; render(); document.getElementById("pa-never")?.scrollIntoView({ block: "center" }); return; }
   if (e.target.closest("[data-nevercancel]")) { neverPick = null; render(); return; }
   const pc = e.target.closest("[data-pickcancel]");
   if (pc) {
@@ -1075,12 +1082,12 @@ root.addEventListener("click", async (e) => {
 root.addEventListener("submit", async (e) => {
   if (e.target.id === "pa-never") {
     e.preventDefault();
-    const f = e.target, a = kids.find((k) => k.id === f.dataset.rid), k = f.elements.pin.value, note = f.elements.note.value.trim().slice(0, 200);
+    const f = e.target, a = kids.find((k) => k.id === f.dataset.rid), lostIt = !!f.dataset.lost, k = f.elements.pin.value + (lostIt ? ":r" : ""), note = f.elements.note.value.trim().slice(0, 200);
     try {
       await updateDoc(doc(db, "roster", a.id), { pinOwed: arrayUnion(k), pinOwedBy: myEmail(), pinOwedAt: serverTimestamp() });
-      await addDoc(collection(db, "pinnever"), { rosterId: a.id, name: `${a.firstName} ${a.lastName || ""}`.trim().slice(0, 120), pin: k, note, by: myEmail(), createdAt: serverTimestamp() }).catch(() => {});
+      await addDoc(collection(db, "pinnever"), { rosterId: a.id, name: `${a.firstName} ${a.lastName || ""}`.trim().slice(0, 120), pin: k, kind: lostIt ? "replace" : "never", note, by: myEmail(), createdAt: serverTimestamp() }).catch(() => {});
       a.pinOwed = [...owedOf(a), k];
-      neverPick = null; neverMsg = `Switched: ${pkText(k)} is now "to pick up".`;
+      neverPick = null; neverMsg = lostIt ? `Replacement ${pkText(k).replace(" (replacement)", "")} pin is on the pick-up list. $${REPLACE_COST.toFixed(2)}, paid when you pick it up.` : `Switched: ${pkText(k)} is now "to pick up".`;
     } catch (ex) { neverMsg = "That didn't save: " + saveError(ex); }
     render();
     return;
@@ -1400,7 +1407,9 @@ function pinsBlock(a) {
       const when = hit && hit.at ? fmtDate(parseYmd(hit.at)) : "";
       out.push(pinLine(have, `${name}: ${PINS[have].name} pin${PINS[have].elite && have === 7 ? " · SPIDERx Elite" : ""}`, true, [when ? `Earned ${when}` : "", hit && hit.score ? `score ${hit.score}` : ""].filter(Boolean).join(" · ") || "Current pin"));
       const owedK = `${prog}:${have}`;
-      out.push(`<li class="pa-pin-st">${owedOf(a).includes(owedK) ? `<span class="pa-st pa-st-wait">To pick up</span>` : `<span class="pa-st pa-st-done">✓ Picked up</span>${coachView ? "" : ` <button type="button" class="link-btn" data-never="${prog}:${have}">Never got it?</button>`}`}</li>`);
+      const ow = owedOf(a);
+      out.push(`<li class="pa-pin-st">${ow.includes(owedK) ? `<span class="pa-st pa-st-wait">To pick up</span>` : ow.includes(owedK + ":r") ? `<span class="pa-st pa-st-wait">Replacement to pick up · $${REPLACE_COST.toFixed(2)}</span>`
+        : `<span class="pa-st pa-st-done">✓ Picked up</span>${coachView ? "" : ` <button type="button" class="link-btn" data-never="${prog}:${have}">Never got it?</button> <button type="button" class="link-btn" data-lost="${prog}:${have}">Lost it?</button>`}`}</li>`);
     } else out.push(`<li class="pa-pin"><span class="pa-dot pa-dot-none" aria-hidden="true"></span><div><strong>${name}: no pin yet</strong><span class="muted-s">Report a score to get started</span></div></li>`);
     const next = have + 1;
     if (next <= 10) {
