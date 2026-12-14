@@ -1518,6 +1518,7 @@ $("#famt-list").addEventListener("click", async (ev) => {
       if (l.link) payload.link = l.link;
       await setDoc(doc(db, "results", "fam-" + l.id), { data: JSON.stringify(payload), updatedAt: serverTimestamp() });
       flash(`Approved: ${row.name} · ${l.name} is on the Results page.`);
+      if ($("#famres-box")) loadFamResults().catch(() => {});
     }
   } catch (err) { flash("Couldn't save: " + err.message, "err"); }
   loadFamilyTournaments().catch(() => {});
@@ -1525,6 +1526,7 @@ $("#famt-list").addEventListener("click", async (ev) => {
 async function loadTournaments() {
   if (!roster.length) await loadRoster();
   loadFamilyTournaments().catch(() => {});
+  loadFamResults().catch(() => {});
   const snap = await getDocs(query(collection(db, "tournaments"), orderBy("startDate", "desc")));
   tournaments = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   $("#tourn-list").innerHTML = tournaments.length ? tournaments.map((t) => `
@@ -1536,6 +1538,30 @@ async function loadTournaments() {
       <button class="link-btn danger" data-tdel="${esc(t.id)}">Remove</button>
     </li>`).join("") : `<li class="empty">No tournaments yet. Add one above.</li>`;
 }
+// Family-entered results a coach approved (results/fam-*).
+async function loadFamResults() {
+  const snap = await getDocs(collection(db, "results"));
+  const list = snap.docs.filter((d) => d.id.startsWith("fam-")).map((d) => { try { return { id: d.id, ...JSON.parse(d.data().data) }; } catch { return null; } }).filter(Boolean)
+    .sort((x, y) => String(y.startDate || "").localeCompare(String(x.startDate || "")));
+  $("#famres-box").hidden = !list.length;
+  $("#famres-count").textContent = list.length ? `· ${list.length}` : "";
+  $("#famres-list").innerHTML = list.map((p) => {
+    const rows = (p.sections || []).flatMap((x) => x.rows || []);
+    const link = /^https?:\/\//i.test(p.link || "") ? p.link : "";
+    return `<li class="tourn-item famres-item"><div><span class="tourn-name">${esc(p.name)}</span>
+      <span class="tourn-meta">${esc(p.startDate || "")}${p.location ? " · " + esc(p.location) : ""} · ${rows.map((r) => `${esc(r.name)} <strong>${esc(r.total)}</strong>${r.inner ? ` · ${esc(r.inner)}X` : ""}`).join(", ")}</span>
+      <span class="tourn-meta">${link ? `🔗 <a href="${esc(link)}" target="_blank" rel="noopener noreferrer">${esc(link.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60))} ↗</a>` : "No results link"} · <a href="results.html?t=${encodeURIComponent(p.id)}" target="_blank" rel="noopener">On the Results page ↗</a></span></div>
+      <button class="link-btn danger" data-famres-rm="${esc(p.id)}">Remove from Results</button></li>`;
+  }).join("");
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-famres-rm]");
+  if (!b) return;
+  if (!confirm("Take this off the Results page? It goes back to \"Sent by families\", where you can approve it again or keep it private.")) return;
+  try { await deleteDoc(doc(db, "results", b.dataset.famresRm)); flash("Removed from the Results page. It's back in Sent by families."); }
+  catch (err) { flash("Couldn't remove: " + err.message, "err"); }
+  loadFamResults().catch(() => {}); loadFamilyTournaments().catch(() => {});
+});
 
 $("#tourn-form").addEventListener("submit", async (e) => {
   e.preventDefault();
