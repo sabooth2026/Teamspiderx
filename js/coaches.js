@@ -474,11 +474,11 @@ $("#signup-body").addEventListener("click", async (e) => {
 let roster = [];
 const FIELDS = [
   ["firstName", "First name"], ["lastName", "Last name"], ["gender", "Gender"], ["division", "Division"],
-  ["ageClass", "Age class"], ["birthYear", "Birth year"], ["group", "Team group"], ["club", "Local range / club"], ["usaNumber", "USA Archery #"],
+  ["ageClass", "Age class"], ["birthDate", "Birthday"], ["birthYear", "Birth year"], ["group", "Team group"], ["club", "Local range / club"], ["usaNumber", "USA Archery #"],
   ["parent", "Parent / guardian"], ["phone", "Phone"], ["email", "Email"], ["city", "City"], ["state", "State"], ["notes", "Notes"]
 ];
 const HEADER_MAP = {
-  "first name": "firstName", "last name": "lastName", gender: "gender", division: "division", "age class": "ageClass", "birth year": "birthYear",
+  "first name": "firstName", "last name": "lastName", gender: "gender", division: "division", "age class": "ageClass", "birth year": "birthYear", birthday: "birthDate",
   "target face": "group", "team group": "group", "local range or club": "club", club: "club", "parent or guardian name": "parent",
   "parent / guardian": "parent", "phone number": "phone", phone: "phone", "email address": "email", email: "email",
   city: "city", state: "state", "usa archery #": "usaNumber", "usa archery number": "usaNumber", "member number": "usaNumber",
@@ -1295,6 +1295,8 @@ $("#archer-form").addEventListener("submit", async (e) => {
   const f = e.target;
   const data = Object.fromEntries(FIELDS.map(([k]) => [k, f.elements[k].value.trim()]));
   if (!data.firstName || !data.lastName) return flash("First and last name are required.", "err");
+  if (data.birthDate && !/^\d{4}-\d{2}-\d{2}$/.test(data.birthDate)) return flash("Birthday must be a date.", "err");
+  if (data.birthDate) data.birthYear = data.birthDate.slice(0, 4);
   const id = f.dataset.id || rosterId(data);
   data.usaTeam = f.elements.usaTeam.checked;
   data.usaYear = f.elements.usaYear.value.trim().slice(0, 4);
@@ -3144,7 +3146,7 @@ $("#coach-alert").addEventListener("click", (ev) => {
 let lbSettings = { on: false, practice: false }, lbPublished = false;
 const lbBow = (d) => { const s = String(d || "").toLowerCase(); return /fixed|pins/.test(s) ? "Fixed Pins" : /bare/.test(s) ? "Barebow" : /hunter|bhfs/.test(s) ? "Bowhunter" : /recurve|olympic/.test(s) ? "Recurve" : /compound|freestyle/.test(s) ? "Compound" : ""; };
 const lbGender = (g) => { const s = String(g || "").trim().toLowerCase(); return /^(f|w|girl|wom)/.test(s) ? "W" : /^(m|b|boy|man)/.test(s) ? "M" : ""; };
-const lbBirth = (a) => { const y = +a.birthYear || +((String(a.notes || "").match(/\bborn\s+(\d{4})\b/i) || [])[1]); return y > 1900 && y < 2100 ? y : null; };
+const lbBirth = (a) => { const y = +String(a.birthDate || "").slice(0, 4) || +a.birthYear || +((String(a.notes || "").match(/\bborn\s+(\d{4})\b/i) || [])[1]); return y > 1900 && y < 2100 ? y : null; };
 const lbClass = (a) => {
   const by = lbBirth(a);
   if (by) { const age = new Date().getFullYear() - by; return age <= 12 ? "U13" : age <= 14 ? "U15" : age <= 17 ? "U18" : age <= 20 ? "U21" : "Senior"; }

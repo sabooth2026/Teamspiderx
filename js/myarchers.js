@@ -637,7 +637,7 @@ function yoyBlock(hist) {
 }
 
 /* ---------- age-up alert, personal records, goals, practice vs tournament, team leaderboard ---------- */
-const birthYearOf = (a) => { const y = +a.birthYear || +((String(a.notes || "").match(/\bborn\s+(\d{4})\b/i) || [])[1]); return y > 1900 && y < 2100 ? y : null; };
+const birthYearOf = (a) => { const y = +String(a.birthDate || "").slice(0, 4) || +a.birthYear || +((String(a.notes || "").match(/\bborn\s+(\d{4})\b/i) || [])[1]); return y > 1900 && y < 2100 ? y : null; };
 // USA Archery: age class by the calendar year of a birthday (U13 through the year you turn 12, U15 → 14, U18 → 17, U21 → 20).
 const classIn = (by, year) => { const age = year - by; return age <= 12 ? "U13" : age <= 14 ? "U15" : age <= 17 ? "U18" : age <= 20 ? "U21" : "Senior"; };
 const bowOf = (d) => { const s = String(d || "").toLowerCase(); return /fixed|pins/.test(s) ? "Fixed Pins" : /bare/.test(s) ? "Barebow" : /hunter|bhfs/.test(s) ? "Bowhunter" : /recurve|olympic/.test(s) ? "Recurve" : /compound|freestyle/.test(s) ? "Compound" : ""; };
@@ -649,6 +649,23 @@ const OUT_DIST = {
   "Fixed Pins": { U13: 30, U15: 40, U18: 50, U21: 50, Senior: 50 },
   Barebow: { U13: 30, U15: 30, U18: 50, U21: 50, Senior: 50 }
 };
+// Ask families for the birthday (sets age class, age-up alert and leaderboard group). Saved to the archer's roster profile.
+let bdayEdit = false;
+function birthdayBlock(a) {
+  const has = /^\d{4}-\d{2}-\d{2}$/.test(String(a.birthDate || ""));
+  if (coachView) return has ? "" : `<div class="pa-bday"><div><strong>No birthday on file for ${esc(a.firstName)}</strong><p class="muted-s">The family sees a box here asking them to add it.</p></div></div>`;
+  if (has && !bdayEdit) return "";
+  const y = new Date().getFullYear();
+  return `<form class="pa-bday" id="pa-bday" data-rid="${esc(a.id)}" novalidate>
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#C8102E" stroke-width="2" aria-hidden="true"><rect x="3" y="9" width="18" height="12" rx="1"/><path d="M3 14h18M12 9V5M8 9V7M16 9V7"/></svg>
+    <div class="pa-bday-txt"><strong class="pa-bday-h">${has ? `Update ${esc(a.firstName)}'s birthday` : `UPDATE your archer's birthday`}</strong>
+      <p class="muted-s">${has ? "" : `We don't have ${esc(a.firstName)}'s birthday yet. `}It sets the USA Archery age class, the move-up reminder and the team leaderboard group. Only coaches and your family can see it.</p></div>
+    <label class="field"><span>${esc(a.firstName)}'s birthday</span><input type="date" name="bday" required min="${y - 30}-01-01" max="${y - 3}-12-31" value="${has ? esc(a.birthDate) : ""}"></label>
+    <div class="pa-bday-acts"><button class="btn btn-red" type="submit">Save birthday</button>${has ? `<button type="button" class="link-btn" data-bdaycancel>Cancel</button>` : ""}</div>
+    <p class="join-error pa-wide" id="pa-bday-err" role="alert" hidden></p></form>`;
+}
+const bdayLine = (a) => !coachView && /^\d{4}-\d{2}-\d{2}$/.test(String(a.birthDate || "")) && !bdayEdit
+  ? `<p class="muted-s pa-bday-line">Birthday: ${esc(fmtDate(parseYmd(a.birthDate)))} · ${esc(classIn(birthYearOf(a), new Date().getFullYear()))} <button type="button" class="link-btn" data-bdayedit>Change</button></p>` : "";
 function ageUpBlock(a) {
   const by = birthYearOf(a), now = new Date(), y = now.getFullYear();
   if (!by || now.getMonth() < 7) return ""; // August to December, before the change on January 1
@@ -933,10 +950,11 @@ function render() {
     ${kids.length > 1 ? `<div class="pa-tabs" role="tablist" aria-label="Choose archer">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur}" data-kid="${i}">${esc(k.firstName)}</button>`).join("")}</div>` : ""}
   </div>
 
+  ${birthdayBlock(a)}
   ${ageUpBlock(a)}
   <section class="pa-hero">
     <div class="pa-card">${cardFor(a)}
-      <div class="pa-card-acts"><button type="button" class="btn btn-outline btn-sm" ${pre("photo")}>Send a new photo</button></div></div>
+      <div class="pa-card-acts"><button type="button" class="btn btn-outline btn-sm" ${pre("photo")}>Send a new photo</button></div>${bdayLine(a)}</div>
     <div class="pa-right">
       <div class="pa-seg" role="group" aria-label="Indoor or outdoor">${progs.map((p) => `<button type="button" aria-pressed="${p === program}" data-prog="${p}">${p === "indoor" ? "Indoor" : "Outdoor"}<small>${hist.filter((h) => h.program === p).length}</small></button>`).join("")}</div>
       ${seasons.length ? `<div class="pa-chips" role="group" aria-label="Season">${[...seasons, "all"].map((x) => `<button type="button" aria-pressed="${x === seasonSel}" data-season="${x}">${x === "all" ? "All seasons" : `${x} season`}</button>`).join("")}</div>` : ""}
@@ -1302,6 +1320,8 @@ root.addEventListener("click", async (e) => {
     return;
   }
   if (po) { practiceKey = po.dataset.pface; render(); return; }
+  if (e.target.closest("[data-bdayedit]")) { bdayEdit = true; render(); $("#pa-bday")?.scrollIntoView({ block: "center" }); return; }
+  if (e.target.closest("[data-bdaycancel]")) { bdayEdit = false; render(); return; }
   const au = e.target.closest("[data-ageup]");
   if (au) { try { localStorage.setItem("spx-ageup-" + au.dataset.ageup, "1"); } catch { /* */ } render(); return; }
   if (e.target.closest("[data-goalform]")) { goalForm = !goalForm; render(); return; }
@@ -1430,4 +1450,20 @@ root.addEventListener("submit", async (e) => {
     goalForm = false;
     render();
   } catch (ex) { err(saveError(ex)); }
+});
+
+// Save the birthday to the archer's roster profile (rules allow a family to change only these fields).
+root.addEventListener("submit", async (e) => {
+  if (e.target.id !== "pa-bday") return;
+  e.preventDefault();
+  const f = e.target, a = kids.find((k) => k.id === f.dataset.rid), v = f.elements.bday.value;
+  const err = (m) => { const x = $("#pa-bday-err"); x.textContent = m; x.hidden = false; };
+  const yr = +v.slice(0, 4), now = new Date().getFullYear();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || yr < now - 30 || yr > now - 3) return err("Please pick the birthday from the calendar.");
+  const btn = f.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = "Saving…";
+  try {
+    await setDoc(doc(db, "roster", a.id), { birthDate: v, birthYear: yr, birthBy: String(viewer.email || "").toLowerCase(), birthAt: serverTimestamp() }, { merge: true });
+    a.birthDate = v; a.birthYear = yr; bdayEdit = false;
+    render();
+  } catch (ex) { btn.disabled = false; btn.textContent = "Save birthday"; err(saveError(ex)); }
 });
