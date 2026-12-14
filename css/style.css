@@ -1379,3 +1379,6 @@ tr.ev-past td{opacity:.55}
 .cc-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .cc-acts select { min-height: 36px; background: #0A0A0A; color: #FFF; border: 1px solid #404040; padding: 0 8px; }
 .cc-posted { margin: 0; color: #4ADE80; font-size: 14px; }
+.pr-online { grid-column: 1 / -1; background: #08140D; border: 1px solid #1E4D2E; border-left: 4px solid #4ADE80; padding: 12px 14px; font-size: 15px; }
+.pin-online { color: #4ADE80; font-size: 14px; }
+.pin-online a { color: #4ADE80; text-decoration: underline; }
