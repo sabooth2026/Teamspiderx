@@ -843,7 +843,11 @@ function familyCell(a) {
   const sugg = siblingSuggestions(a);
   let html = "";
   if (fam.length) html += `<div class="fam">Family: ${fam.map((x) => esc(x.firstName)).join(", ")} <button type="button" class="linkbtn linkbtn-inline" data-fam-edit="${esc(a.id)}">Edit</button></div>`;
-  for (const x of sugg) html += `<div class="fam-sug">Sibling? <strong>${esc(x.firstName)} ${esc(x.lastName)}</strong> <button type="button" class="linkbtn linkbtn-inline" data-fam-link="${esc(a.id)}" data-fam-with="${esc(x.id)}">Link</button> · <button type="button" class="linkbtn linkbtn-inline linkbtn-muted" data-fam-no="${esc(a.id)}" data-fam-with="${esc(x.id)}">Not siblings</button></div>`;
+  for (const x of sugg) {
+    const aA = isAdultRec(a), xA = isAdultRec(x), nm = `<strong>${esc(x.firstName)} ${esc(x.lastName)}</strong>`;
+    const ask = aA && !xA ? `Parent of ${nm}?` : !aA && xA ? `Parent: ${nm}?` : aA && xA ? `Same family? ${nm}` : `Sibling? ${nm}`;
+    html += `<div class="fam-sug">${ask} <button type="button" class="linkbtn linkbtn-inline" data-fam-link="${esc(a.id)}" data-fam-with="${esc(x.id)}">Link</button> · <button type="button" class="linkbtn linkbtn-inline linkbtn-muted" data-fam-no="${esc(a.id)}" data-fam-with="${esc(x.id)}">${aA || xA ? "Not family" : "Not siblings"}</button></div>`;
+  }
   return html;
 }
 
