@@ -5,7 +5,7 @@ import {
   sendEmailVerification, sendPasswordResetEmail, signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc, writeBatch, serverTimestamp, orderBy, query, arrayUnion, where, deleteField
+  getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc, writeBatch, serverTimestamp, orderBy, query, arrayUnion, arrayRemove, where, deleteField
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
@@ -2553,6 +2553,7 @@ async function loadPins() {
   if (!roster.length) await loadRoster();
   await buildKeyMap();
   await loadPinChart();
+  loadPickups().catch(() => {});
   try { await loadPinCount(); } catch (e) { pinClaims = []; flash("Couldn't load pin reports: " + e.message, "err"); }
   renderPins();
 }
@@ -2582,6 +2583,7 @@ function renderPins() {
     return;
   }
   if (pinView === "archers") return renderArcherPins();
+  if (pinView === "pickups") return renderPickups();
   renderChartEditor();
 }
 // A pin report is matched to a roster archer by the family's key, or by a coach picking the archer ("Assign").
@@ -2728,11 +2730,14 @@ async function savePins(a, program, to, entries, batch) {
   const other = lvl(a[program === "indoor" ? "pinOutdoor" : "pinIndoor"]);
   const fields = { [field]: to, updatedAt: serverTimestamp() };
   if (entries.length) fields.pinLog = arrayUnion(...entries);
+  // New pins (not ones a coach set by hand for the past) go on the "to pick up" list.
+  const owe = entries.filter((e) => e.how !== "manual").map((e) => `${program}:${e.pin}`);
+  if (owe.length) fields.pinOwed = arrayUnion(...owe);
   const want = badgeFor(Math.max(to, other));
   let badgeNote = "";
   if (BADGE_RANK[want] > BADGE_RANK[a.badge || ""]) { fields.badge = want; badgeNote = ` Badge is now ${want}.`; }
   batch.set(doc(db, "roster", a.id), fields, { merge: true });
-  return () => { a[field] = to; a.pinLog = [...(a.pinLog || []), ...entries]; if (fields.badge) a.badge = fields.badge; return badgeNote; };
+  return () => { a[field] = to; a.pinLog = [...(a.pinLog || []), ...entries]; if (owe.length) a.pinOwed = [...new Set([...(a.pinOwed || []), ...owe])]; if (fields.badge) a.badge = fields.badge; return badgeNote; };
 }
 function kindLine(c) {
   if (c.parentOk) return `<div class="pin-ok">✓ Practice score · OK'd by parent / guardian ${esc(c.parentOk)}. Your final OK puts the pin on.</div>`;
@@ -3635,3 +3640,146 @@ function autoPinsBox() {
     ${rows.slice(0, 30).map(({ a, e }) => `<li>${pinDot(e.pin, 22)} <strong>${esc(a.firstName)} ${esc(a.lastName || "")}</strong> · ${PINS[e.pin].name} ${esc(e.program)} <span class="muted-s">· ${esc(e.score)}${e.x ? ` · ${esc(e.x)}X` : ""} · ${esc(e.place || "")}${e.date ? ` · ${esc(e.date)}` : ""}</span>${e.resultId ? ` <a href="results.html?t=${encodeURIComponent(e.resultId)}" target="_blank" rel="noopener" class="muted-s">check ↗</a>` : ""}</li>`).join("")}
   </ul><p class="muted-s">Wrong? Fix it in Archer pins. A tournament is only checked once, so a fix sticks.</p></div>`;
 }
+
+/* ---------- Pin pickups ----------
+   roster.pinOwed lists pins an archer still needs to pick up ("indoor:9"). New pins are added when they're earned;
+   everything before Dec 14 2026 counts as picked up. Families can say "never got it" (pinnever) and ask to pick up
+   at an event (pinpick). Coaches approve, see a pack list per event, and tick pins off as they hand them out. */
+let picks = [], nevers = [], pickApprove = null, pickSub = "new";
+const pkText = (k) => { const [p, i] = String(k).split(":"); return PINS[+i] ? `${PINS[+i].name} ${p}` : k; };
+const pkDot = (k, size = 20) => pinDot(+String(k).split(":")[1], size);
+const owedOf = (a) => (Array.isArray(a.pinOwed) ? a.pinOwed : []).filter((k) => /^(indoor|outdoor):\d+$/.test(k));
+const evKey = (r) => `${(r.event && r.event.name) || "Event"}|${(r.event && r.event.date) || ""}`;
+async function loadPickups() {
+  const [a, b] = await Promise.all([getDocs(collection(db, "pinpick")), getDocs(collection(db, "pinnever"))]);
+  picks = a.docs.map((d) => ({ id: d.id, ...d.data() }));
+  nevers = b.docs.map((d) => ({ id: d.id, ...d.data() }));
+  setPickBadge();
+  if (pinView === "pickups") renderPickups();
+}
+function setPickBadge() {
+  const n = picks.filter((r) => r.status === "new").length + nevers.length;
+  const chip = document.querySelector('#pin-filter [data-pv="pickups"]');
+  if (chip) chip.textContent = `Pin pickups${n ? " " + n : ""}`;
+}
+function renderPickups() {
+  setPickBadge();
+  const body = $("#pin-body");
+  const fresh = picks.filter((r) => r.status === "new").sort((x, y) => claimTime(x) - claimTime(y));
+  const ok = picks.filter((r) => r.status === "ok");
+  const sub = (k, t) => `<button type="button" class="chip" data-pksub="${k}" aria-pressed="${pickSub === k}">${t}</button>`;
+  let html = `<div class="chips pk-subs">${sub("new", `New requests${fresh.length ? " " + fresh.length : ""}`)}${sub("events", `By event${ok.length ? " " + ok.length : ""}`)}${sub("owed", "To pick up (shops)")}${sub("never", `Never got it${nevers.length ? " " + nevers.length : ""}`)}</div>`;
+  const aName = (r) => { const a = roster.find((x) => x.id === r.rosterId); return a ? rosterName(a) : r.name || "Archer"; };
+  if (pickSub === "new") {
+    html += fresh.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Archer</th><th>Pins</th><th>Event</th><th>When</th><th></th></tr></thead><tbody>${fresh.map((r) => `
+      <tr><td><strong>${esc(aName(r))}</strong><div class="muted-s">${esc(r.who || "")}${r.note ? ` · “${esc(r.note)}”` : ""}</div><div class="muted-s">${esc(r.by || "")}</div></td>
+      <td>${(r.pins || []).map((k) => `<span class="pk-pin">${pkDot(k)} ${esc(pkText(k))}</span>`).join(" ")}</td>
+      <td>${esc((r.event && r.event.name) || "")}<div class="muted-s">${esc((r.event && r.event.date) || "")}</div></td><td>${esc(r.when || "")}</td>
+      <td>${pickApprove === r.id ? `<form class="pk-ok" data-pkok="${esc(r.id)}"><label class="field"><span>Who's bringing them?</span><input name="coach" maxlength="60" value="${esc(coachFirst())}" required></label>
+          <label class="field"><span>Where / when to find you</span><input name="where" maxlength="120" placeholder="Team tent, after the first end"></label>
+          <span class="row-actions"><button class="btn btn-red btn-sm">Approve · tell the family</button><button type="button" class="link-btn" data-pkcancel>Cancel</button></span></form>`
+        : `<span class="row-actions"><button type="button" class="btn btn-red btn-sm" data-pkapprove="${esc(r.id)}">Approve</button><button type="button" class="btn btn-outline btn-sm" data-pkno="${esc(r.id)}">Can't</button></span>`}</td></tr>`).join("")}</tbody></table></div>`
+      : `<p class="empty-note">No new pickup requests. Families ask from My Archers when they can't get to Texas Archery or Griffin Archery.</p>`;
+  } else if (pickSub === "events") {
+    const groups = new Map();
+    for (const r of ok) { const k = evKey(r); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+    const list = [...groups.entries()].sort((x, y) => String(x[0].split("|")[1]).localeCompare(String(y[0].split("|")[1])));
+    html += list.length ? list.map(([k, rs]) => {
+      const [name, date] = k.split("|"), tally = {};
+      for (const r of rs) for (const pk of r.pins || []) { const i = +pk.split(":")[1]; tally[i] = (tally[i] || 0) + 1; }
+      const n = rs.reduce((t, r) => t + (r.pins || []).length, 0), bringers = [...new Set(rs.map((r) => r.coach).filter(Boolean))].join(", ");
+      return `<div class="pk-evt"><div class="pk-evt-h"><div><h3 class="pk-evt-name">${esc(name)}${date ? ` · ${esc(date)}` : ""}</h3><span class="muted-s">${rs.length} archer${rs.length > 1 ? "s" : ""} · ${n} pin${n > 1 ? "s" : ""}${bringers ? ` · brought by ${esc(bringers)}` : ""}</span></div>
+        <span class="row-actions"><button type="button" class="btn btn-outline btn-sm" data-pkprint="${esc(k)}">🖨 Print list</button><button type="button" class="btn btn-outline btn-sm" data-pkcopy="${esc(k)}">Copy for WhatsApp</button></span></div>
+        <div class="pk-tally"><span class="muted-s">Pack these:</span> ${Object.keys(tally).sort((x, y) => y - x).map((i) => `<span class="pk-pin">${pinDot(+i, 20)} ${PINS[i].name} ×${tally[i]}</span>`).join(" ")}</div>
+        <div class="table-wrap"><table class="table"><thead><tr><th>Archer</th><th>Pins</th><th>When</th><th>Handed out</th></tr></thead><tbody>${rs.map((r) => `
+          <tr><td><strong>${esc(aName(r))}</strong><div class="muted-s">${esc(r.who || "")}${r.note ? ` · “${esc(r.note)}”` : ""}${r.where ? ` · you said: ${esc(r.where)}` : ""}</div></td>
+          <td>${(r.pins || []).map((k2) => `<span class="pk-pin">${pkDot(k2)} ${esc(pkText(k2))}</span>`).join(" ")}</td><td>${esc(r.when || "")}</td>
+          <td><button type="button" class="btn btn-red btn-sm" data-pkdone="${esc(r.id)}">✓ Handed out</button></td></tr>`).join("")}</tbody></table></div></div>`;
+    }).join("") : `<p class="empty-note">No approved event pickups yet.</p>`;
+  } else if (pickSub === "owed") {
+    const rows = roster.filter((a) => owedOf(a).length).sort((x, y) => rosterName(x).localeCompare(rosterName(y)));
+    const total = rows.reduce((t, a) => t + owedOf(a).length, 0);
+    html += rows.length ? `<p class="muted-s">${total} pin${total === 1 ? "" : "s"} waiting to be picked up (usually at Texas Archery or Griffin Archery). Tick each one as it's handed out.</p>
+      <div class="table-wrap"><table class="table"><thead><tr><th>Archer</th><th>To pick up</th><th>Event request</th></tr></thead><tbody>${rows.map((a) => `
+      <tr><td><strong>${esc(rosterName(a))}</strong></td><td>${owedOf(a).map((k) => `<span class="pk-pin">${pkDot(k)} ${esc(pkText(k))} <button type="button" class="link-btn" data-pkgot="${esc(a.id)}" data-pk="${esc(k)}">✓ Picked up</button></span>`).join(" ")}</td>
+      <td>${picks.filter((r) => r.rosterId === a.id && (r.status === "new" || r.status === "ok")).map((r) => `<span class="muted-s">${esc((r.event && r.event.name) || "")} · ${r.status === "ok" ? "approved" : "new"}</span>`).join("<br>")}</td></tr>`).join("")}</tbody></table></div>`
+      : `<p class="empty-note">No pins waiting to be picked up.</p>`;
+  } else {
+    html += nevers.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Archer</th><th>Pin</th><th>Note</th><th></th></tr></thead><tbody>${nevers.sort((x, y) => claimTime(y) - claimTime(x)).map((n) => `
+      <tr><td><strong>${esc(aName(n))}</strong><div class="muted-s">${esc(n.by || "")}</div></td><td><span class="pk-pin">${pkDot(n.pin)} ${esc(pkText(n.pin))}</span></td><td>${n.note ? `“${esc(n.note)}”` : ""}</td>
+      <td><span class="row-actions"><button type="button" class="btn btn-outline btn-sm" data-nvok="${esc(n.id)}">OK</button><button type="button" class="btn btn-outline btn-sm" data-nvgot="${esc(n.id)}">They did get it</button></span></td></tr>`).join("")}</tbody></table></div>
+      <p class="muted-s">Families switched these pins back to "to pick up". OK just clears the note. "They did get it" switches the pin back to picked up.</p>`
+      : `<p class="empty-note">Nobody has said "never got it".</p>`;
+  }
+  body.innerHTML = html;
+}
+const coachFirst = () => { const c = (typeof coachesList !== "undefined" && Array.isArray(coachesList)) ? coachesList.find((x) => x.email === auth.currentUser.email) : null; return (c && c.name) || String(auth.currentUser.displayName || auth.currentUser.email.split("@")[0]).split(" ")[0]; };
+function pickText(k) {
+  const rs = picks.filter((r) => r.status === "ok" && evKey(r) === k), [name, date] = k.split("|");
+  const aName = (r) => { const a = roster.find((x) => x.id === r.rosterId); return a ? rosterName(a) : r.name || "Archer"; };
+  return `Pins for ${name}${date ? ` (${date})` : ""}\n` + rs.map((r) => `• ${aName(r)}: ${(r.pins || []).map(pkText).join(", ")}${r.when ? ` (${r.when})` : ""}`).join("\n");
+}
+document.addEventListener("click", async (e) => {
+  const t = e.target;
+  const sub = t.closest("[data-pksub]");
+  if (sub) { pickSub = sub.dataset.pksub; renderPickups(); return; }
+  const ap = t.closest("[data-pkapprove]");
+  if (ap) { pickApprove = ap.dataset.pkapprove; renderPickups(); return; }
+  if (t.closest("[data-pkcancel]")) { pickApprove = null; renderPickups(); return; }
+  const cp = t.closest("[data-pkcopy]");
+  if (cp) { try { await navigator.clipboard.writeText(pickText(cp.dataset.pkcopy)); flash("Copied. Paste it into WhatsApp."); } catch { flash("Couldn't copy.", "err"); } return; }
+  const pr = t.closest("[data-pkprint]");
+  if (pr) {
+    const w = window.open("", "_blank");
+    if (!w) return flash("Allow pop-ups to print.", "err");
+    w.document.write(`<title>Pin pickup list</title><pre style="font:16px/1.6 system-ui">${esc(pickText(pr.dataset.pkprint))}</pre>`);
+    w.document.close(); w.print(); return;
+  }
+  const no = t.closest("[data-pkno]"), done = t.closest("[data-pkdone]"), got = t.closest("[data-pkgot]"), nvok = t.closest("[data-nvok]"), nvgot = t.closest("[data-nvgot]");
+  if (!no && !done && !got && !nvok && !nvgot) return;
+  try {
+    if (no) {
+      const why = prompt("Short reason for the family (e.g. \"Not going to that event, pick up at Griffin\")");
+      if (why === null) return;
+      await setDoc(doc(db, "pinpick", no.dataset.pkno), { status: "no", reason: why.trim().slice(0, 200), decidedBy: auth.currentUser.email, decidedAt: serverTimestamp() }, { merge: true });
+      flash("Told the family.");
+    } else if (done) {
+      const r = picks.find((x) => x.id === done.dataset.pkdone);
+      const batch = writeBatch(db);
+      batch.set(doc(db, "pinpick", r.id), { status: "done", doneAt: serverTimestamp(), doneBy: auth.currentUser.email }, { merge: true });
+      if ((r.pins || []).length) batch.set(doc(db, "roster", r.rosterId), { pinOwed: arrayRemove(...r.pins) }, { merge: true });
+      await batch.commit();
+      const a = roster.find((x) => x.id === r.rosterId); if (a) a.pinOwed = owedOf(a).filter((k) => !(r.pins || []).includes(k));
+      flash("Marked handed out.");
+    } else if (got) {
+      const a = roster.find((x) => x.id === got.dataset.pkgot), k = got.dataset.pk;
+      await setDoc(doc(db, "roster", a.id), { pinOwed: arrayRemove(k) }, { merge: true });
+      a.pinOwed = owedOf(a).filter((x) => x !== k);
+      flash(`${a.firstName}: ${pkText(k)} picked up.`);
+    } else if (nvok) {
+      await deleteDoc(doc(db, "pinnever", nvok.dataset.nvok));
+    } else if (nvgot) {
+      const n = nevers.find((x) => x.id === nvgot.dataset.nvgot);
+      const batch = writeBatch(db);
+      batch.set(doc(db, "roster", n.rosterId), { pinOwed: arrayRemove(n.pin) }, { merge: true });
+      batch.delete(doc(db, "pinnever", n.id));
+      await batch.commit();
+      const a = roster.find((x) => x.id === n.rosterId); if (a) a.pinOwed = owedOf(a).filter((x) => x !== n.pin);
+      flash("Switched back to picked up.");
+    }
+  } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+  await loadPickups().catch(() => {});
+  renderPickups();
+});
+document.addEventListener("submit", async (e) => {
+  const f = e.target.closest("[data-pkok]");
+  if (!f) return;
+  e.preventDefault();
+  try {
+    await setDoc(doc(db, "pinpick", f.dataset.pkok), { status: "ok", coach: f.elements.coach.value.trim().slice(0, 60), where: f.elements.where.value.trim().slice(0, 120), decidedBy: auth.currentUser.email, decidedAt: serverTimestamp() }, { merge: true });
+    pickApprove = null;
+    flash("Approved. The family sees it on My Archers. It's on the By event list.");
+  } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+  await loadPickups().catch(() => {});
+  renderPickups();
+});

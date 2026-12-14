@@ -347,7 +347,7 @@ onAuthStateChanged(auth, async (user) => {
       <button class="btn btn-outline" type="button" data-signout>Sign out</button></div>`;
     return;
   }
-  const [res, pc, cm, lg, priv] = await Promise.all([loadResults(), loadSite("pinchart"), loadSite("cutouts"), loadLogs(), loadPrivateResults(), loadBoard(), loadChallenges(), loadCoachChallenges()]);
+  const [res, pc, cm, lg, priv] = await Promise.all([loadResults(), loadSite("pinchart"), loadSite("cutouts"), loadLogs(), loadPrivateResults(), loadBoard(), loadChallenges(), loadCoachChallenges(), loadPicks()]);
   logs = lg;
   results = [...res, ...priv];
   try { chart = mergeChart(pc.json ? JSON.parse(pc.json) : null); } catch { chart = mergeChart(null); }
@@ -1002,6 +1002,115 @@ function pinPanel(a, hist) {
 }
 
 
+/* ---------- Pins to pick up (roster.pinOwed) and event pickups (pinpick) ---------- */
+const owedOf = (a) => (Array.isArray(a.pinOwed) ? a.pinOwed : []).filter((k) => /^(indoor|outdoor):\d+$/.test(k));
+const pkText = (k) => { const [p, i] = String(k).split(":"); return PINS[+i] ? `${PINS[+i].name} ${p}` : k; };
+const pkDot = (k) => { const i = +String(k).split(":")[1]; return PINS[i] ? `<span class="pa-dot pa-dot-s" style="background:${PINS[i].color}" aria-hidden="true"></span>` : ""; };
+let picks = [], siteEvents = null, neverPick = null, neverMsg = "", pickMsg = "";
+async function loadPicks() {
+  picks = [];
+  for (const k of kids) {
+    try { (await getDocs(query(collection(db, "pinpick"), where("rosterId", "==", k.id)))).forEach((d) => picks.push({ id: d.id, ...d.data() })); } catch { /* none */ }
+  }
+}
+function pickupSide(a) {
+  const owed = owedOf(a);
+  const mine = picks.filter((r) => r.rosterId === a.id && (r.status !== "done" || (r.doneAt && r.doneAt.toDate && Date.now() - r.doneAt.toDate() < 30 * 864e5)))
+    .sort((x, y) => (y.createdAt && y.createdAt.seconds || 0) - (x.createdAt && x.createdAt.seconds || 0));
+  const earned = [];
+  for (const prog of ["indoor", "outdoor"]) for (let i = 0; i <= lvl(prog === "indoor" ? a.pinIndoor : a.pinOutdoor); i++) if (!owed.includes(`${prog}:${i}`)) earned.push(`${prog}:${i}`);
+  const st = (r) => r.status === "new" ? `<span class="pa-st pa-st-wait">Waiting for coach</span>` : r.status === "ok" ? `<span class="pa-st pa-st-ok">✓ Approved</span>` : r.status === "no" ? `<span class="pa-st pa-st-no">Coach can't</span>` : `<span class="pa-st pa-st-done">Picked up</span>`;
+  return `${neverPick && neverPick.rid === a.id ? `<form class="pa-never" id="pa-never" data-rid="${esc(a.id)}">
+      <strong>Never got a pin?</strong>
+      <label class="field"><span>Which pin</span><select name="pin">${earned.slice().reverse().map((k) => `<option value="${esc(k)}"${k === neverPick.k ? " selected" : ""}>${esc(pkText(k))}</option>`).join("")}</select></label>
+      <label class="field"><span>Anything we should know? (optional)</span><input name="note" maxlength="200" placeholder="Earned at Gator Cup, never handed out"></label>
+      <p class="muted-s">We'll switch it to <strong>To pick up</strong>. Get it at Texas Archery or Griffin Archery, or ask for it at an event.</p>
+      <span class="pa-inv-acts"><button class="btn btn-red btn-sm">Yes, switch it</button><button type="button" class="link-btn" data-nevercancel>Cancel</button></span></form>` : ""}
+    ${neverMsg ? `<p class="pa-sent" role="status">${esc(neverMsg)}</p>` : ""}
+    ${owed.length ? `<div class="pa-owed"><div class="pa-lab pa-owed-h">${owed.length} pin${owed.length > 1 ? "s" : ""} to pick up</div>
+      <div class="pa-owed-list">${owed.map((k) => `<span class="pa-owed-pin">${pkDot(k)} ${esc(pkText(k))}</span>`).join("")}</div>
+      <p class="muted-s">Pins wait for you at <strong>Texas Archery</strong> or <strong>Griffin Archery</strong>.${coachView ? "" : " Can't get there?"}</p>
+      ${coachView ? "" : `<button type="button" class="btn btn-red btn-sm" data-addpanel="pickup">Pick up at an event →</button>`}</div>` : ""}
+    ${mine.length ? `<div class="pa-picks">${mine.map((r) => `<div class="pa-pick">${st(r)} <strong>${(r.pins || []).map(pkText).map(esc).join(" + ")}</strong>
+      <span class="muted-s">${esc((r.event && r.event.name) || "")}${r.when ? ` · ${esc(r.when)}` : ""}</span>
+      ${r.status === "ok" ? `<span class="muted-s">${esc(r.coach || "A coach")} will have ${(r.pins || []).length > 1 ? "them" : "it"}${r.where ? `: ${esc(r.where)}` : ""}.</span>` : ""}
+      ${r.status === "no" && r.reason ? `<span class="muted-s">“${esc(r.reason)}”</span>` : ""}
+      ${r.status === "new" && !coachView ? `<button type="button" class="link-btn danger" data-pickcancel="${esc(r.id)}">Cancel request</button>` : ""}</div>`).join("")}</div>` : ""}
+    ${!owed.length && !coachView && !neverPick && earned.length ? `<button type="button" class="link-btn" data-never="">Never got a pin?</button>` : ""}`;
+}
+function pickupForm(a) {
+  const owed = owedOf(a), today = new Date().toISOString().slice(0, 10);
+  const asked = new Set(picks.filter((r) => r.rosterId === a.id && (r.status === "new" || r.status === "ok")).flatMap((r) => r.pins || []));
+  const evs = (siteEvents || []).filter((e) => e && e.name && e.show !== false && (e.end || e.start) >= today).sort((x, y) => String(x.start).localeCompare(String(y.start))).slice(0, 12);
+  const evDate = (e) => { const f = (d) => fmtDate(parseYmd(d)); return e.end && e.end !== e.start ? `${f(e.start)} – ${f(e.end)}` : f(e.start); };
+  return `<section class="pa-box pa-add" aria-labelledby="pa-pk-h">
+    <div class="pa-chart-head"><h2 class="pa-h2" id="pa-pk-h">Pick up ${esc(a.firstName)}'s pins at an event</h2><button type="button" class="link-btn" data-closeadd>Close ✕</button></div>
+    ${pickMsg ? `<p class="pa-sent" role="status">${esc(pickMsg)}</p>` : ""}
+    ${!owed.length ? `<p class="muted">No pins to pick up right now. Never got one? Use "Never got a pin?" under Pins &amp; teams first.</p>` : `
+    <form id="pa-pick" class="pa-pick-form" data-rid="${esc(a.id)}" novalidate>
+      <fieldset class="pa-fs"><legend>1 · Which pins?</legend><div class="pa-pk-pins">${owed.map((k) => `<label class="pa-chk"><input type="checkbox" name="pins" value="${esc(k)}"${asked.has(k) ? "" : " checked"}> ${pkDot(k)} <span><strong>${esc(pkText(k))}</strong>${asked.has(k) ? ` <span class="muted-s">already asked</span>` : ""}</span></label>`).join("")}</div></fieldset>
+      <fieldset class="pa-fs"><legend>2 · Which event?</legend><div class="pa-pk-evs">
+        ${evs.map((e, i) => `<label class="pa-radio"><input type="radio" name="ev" value="${i}"${i === 0 ? " checked" : ""}> <span><strong>${esc(e.name)}</strong> <span class="muted-s">· ${esc(evDate(e))}${e.place ? ` · ${esc(e.place)}` : ""}</span></span></label>`).join("")}
+        <label class="pa-radio"><input type="radio" name="ev" value="other"${evs.length ? "" : " checked"}> <span><strong>Another event</strong></span></label>
+        <div class="pa-pk-other"><label class="field"><span>Event name</span><input name="evname" maxlength="100"></label><label class="field"><span>Date</span><input name="evdate" type="date"></label></div></div></fieldset>
+      <div class="pa-pk-grid"><label class="field"><span>3 · Best day / time</span><input name="when" maxlength="60" placeholder="Saturday morning"></label>
+        <label class="field"><span>Who's picking up?</span><input name="who" maxlength="60" placeholder="${esc(a.firstName)} + Mom"></label></div>
+      <label class="field"><span>Note for the coach (optional)</span><input name="note" maxlength="200" placeholder="We shoot line 2 Saturday 8am"></label>
+      <p class="join-error" id="pa-pick-err" role="alert" hidden></p>
+      <button class="btn btn-red">Send pickup request →</button>
+      <p class="muted-s">A coach approves it so someone is there with your pins.</p>
+    </form>`}</section>`;
+}
+root.addEventListener("click", async (e) => {
+  const nv = e.target.closest("[data-never]");
+  if (nv) { neverPick = { rid: kids[cur].id, k: nv.dataset.never }; neverMsg = ""; render(); document.getElementById("pa-never")?.scrollIntoView({ block: "center" }); return; }
+  if (e.target.closest("[data-nevercancel]")) { neverPick = null; render(); return; }
+  const pc = e.target.closest("[data-pickcancel]");
+  if (pc) {
+    if (!confirm("Cancel this pickup request?")) return;
+    try { await deleteDoc(doc(db, "pinpick", pc.dataset.pickcancel)); picks = picks.filter((r) => r.id !== pc.dataset.pickcancel); } catch (ex) { alert("Couldn't cancel: " + saveError(ex)); }
+    render();
+  }
+});
+root.addEventListener("submit", async (e) => {
+  if (e.target.id === "pa-never") {
+    e.preventDefault();
+    const f = e.target, a = kids.find((k) => k.id === f.dataset.rid), k = f.elements.pin.value, note = f.elements.note.value.trim().slice(0, 200);
+    try {
+      await updateDoc(doc(db, "roster", a.id), { pinOwed: arrayUnion(k), pinOwedBy: myEmail(), pinOwedAt: serverTimestamp() });
+      await addDoc(collection(db, "pinnever"), { rosterId: a.id, name: `${a.firstName} ${a.lastName || ""}`.trim().slice(0, 120), pin: k, note, by: myEmail(), createdAt: serverTimestamp() }).catch(() => {});
+      a.pinOwed = [...owedOf(a), k];
+      neverPick = null; neverMsg = `Switched: ${pkText(k)} is now "to pick up".`;
+    } catch (ex) { neverMsg = "That didn't save: " + saveError(ex); }
+    render();
+    return;
+  }
+  if (e.target.id !== "pa-pick") return;
+  e.preventDefault();
+  const f = e.target, a = kids.find((k) => k.id === f.dataset.rid), err = (m) => { const x = $("#pa-pick-err"); x.textContent = m; x.hidden = false; };
+  const pins = [...f.querySelectorAll('input[name="pins"]:checked')].map((i) => i.value);
+  if (!pins.length) return err("Tick the pin(s) you need.");
+  const today = new Date().toISOString().slice(0, 10);
+  const evs = (siteEvents || []).filter((x) => x && x.name && x.show !== false && (x.end || x.start) >= today).sort((x, y) => String(x.start).localeCompare(String(y.start))).slice(0, 12);
+  const pick = (f.querySelector('input[name="ev"]:checked') || {}).value;
+  let event;
+  if (pick === "other" || pick == null) {
+    const n = f.elements.evname.value.trim(), d = f.elements.evdate.value;
+    if (!n) return err("Type the event name.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return err("Pick the event date.");
+    event = { name: n.slice(0, 100), date: d };
+  } else { const ev = evs[+pick]; event = { name: String(ev.name).slice(0, 100), date: String(ev.start || ""), ...(ev.id ? { id: String(ev.id).slice(0, 60) } : {}) }; }
+  const btn = f.querySelector("button.btn-red"); btn.disabled = true;
+  try {
+    const data = { rosterId: a.id, name: `${a.firstName} ${a.lastName || ""}`.trim().slice(0, 120), pins, event, when: f.elements.when.value.trim().slice(0, 60), who: f.elements.who.value.trim().slice(0, 60), note: f.elements.note.value.trim().slice(0, 200), by: myEmail(), status: "new", createdAt: serverTimestamp() };
+    const ref = await addDoc(collection(db, "pinpick"), data);
+    picks.push({ id: ref.id, ...data, createdAt: { seconds: Date.now() / 1000 } });
+    addPanel = ""; pickMsg = "";
+    neverMsg = `Sent! A coach will confirm who'll have ${a.firstName}'s pins at ${event.name}.`;
+  } catch (ex) { btn.disabled = false; return err(saveError(ex)); }
+  render();
+});
+
 /* ---------- Practice pin scores waiting for this parent's OK (pinclaims with pemail == this login) ---------- */
 let pinOks = [], pinOkMsg = "";
 function parentOkBlock() {
@@ -1290,6 +1399,8 @@ function pinsBlock(a) {
       const hit = [...log].reverse().find((l) => l.program === prog && l.pin === have);
       const when = hit && hit.at ? fmtDate(parseYmd(hit.at)) : "";
       out.push(pinLine(have, `${name}: ${PINS[have].name} pin${PINS[have].elite && have === 7 ? " · SPIDERx Elite" : ""}`, true, [when ? `Earned ${when}` : "", hit && hit.score ? `score ${hit.score}` : ""].filter(Boolean).join(" · ") || "Current pin"));
+      const owedK = `${prog}:${have}`;
+      out.push(`<li class="pa-pin-st">${owedOf(a).includes(owedK) ? `<span class="pa-st pa-st-wait">To pick up</span>` : `<span class="pa-st pa-st-done">✓ Picked up</span>${coachView ? "" : ` <button type="button" class="link-btn" data-never="${prog}:${have}">Never got it?</button>`}`}</li>`);
     } else out.push(`<li class="pa-pin"><span class="pa-dot pa-dot-none" aria-hidden="true"></span><div><strong>${name}: no pin yet</strong><span class="muted-s">Report a score to get started</span></div></li>`);
     const next = have + 1;
     if (next <= 10) {
@@ -1416,6 +1527,7 @@ function render() {
       <div class="pa-box pa-side-box">
         <h2 class="pa-lab">Pins &amp; teams</h2>
         <ul class="pa-pins">${pinsBlock(a)}</ul>
+        ${pickupSide(a)}
       </div>
       <div class="pa-box pa-side-box pa-addbox">
         <h2 class="pa-lab">Add a score</h2>
@@ -1428,7 +1540,7 @@ function render() {
     </aside>
 
     <div class="pa-main">
-      ${addPanel === "tournament" ? `<div id="pa-addwrap">${addTournamentBlock(a)}</div>` : addPanel === "practice" ? `<div id="pa-addwrap">${practiceBlock(a)}</div>` : addPanel === "me" ? `<div id="pa-addwrap">${parentForm()}</div>` : addPanel === "pin" ? `<div id="pa-addwrap">${pinPanel(a, hist)}</div>` : ""}
+      ${addPanel === "tournament" ? `<div id="pa-addwrap">${addTournamentBlock(a)}</div>` : addPanel === "practice" ? `<div id="pa-addwrap">${practiceBlock(a)}</div>` : addPanel === "me" ? `<div id="pa-addwrap">${parentForm()}</div>` : addPanel === "pin" ? `<div id="pa-addwrap">${pinPanel(a, hist)}</div>` : addPanel === "pickup" ? `<div id="pa-addwrap">${pickupForm(a)}</div>` : ""}
 
       <section class="pa-sec" aria-labelledby="pa-glance-h">
         <div class="pa-sec-h"><h2 class="pa-h2" id="pa-glance-h">At a glance</h2></div>
@@ -1848,7 +1960,8 @@ root.addEventListener("click", async (e) => {
     await loadChallenges(); render(); return;
   }
   const ap = e.target.closest("[data-addpanel]");
-  if (ap) { addPanel = addPanel === ap.dataset.addpanel ? "" : ap.dataset.addpanel; editingId = null; sentNote = ""; render(); if (addPanel) $("#pa-addwrap")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+  if (ap && ap.dataset.addpanel === "pickup" && siteEvents === null) { try { const ev = await loadSite("events"); siteEvents = JSON.parse(ev.json || "[]"); } catch { siteEvents = []; } }
+  if (ap) { addPanel = addPanel === ap.dataset.addpanel ? "" : ap.dataset.addpanel; editingId = null; sentNote = ""; pickMsg = ""; render(); if (addPanel) $("#pa-addwrap")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
   if (e.target.closest("[data-closeadd]")) { addPanel = ""; editingId = null; render(); return; }
   if (e.target.closest("[data-tableall]")) { tableAll = !tableAll; render(); return; }
   if (e.target.closest("[data-bdayedit]")) { bdayEdit = true; render(); $("#pa-bday")?.scrollIntoView({ block: "center" }); return; }
