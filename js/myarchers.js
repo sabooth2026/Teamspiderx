@@ -806,11 +806,11 @@ function gapBlock(a, hist) {
 }
 
 // Team leaderboard: coaches publish the team list (lb/board); families can hide their archer (lbopt/{rosterId}).
-let lbBoard = null, lbHidden = new Set(), lbMode = "tour", lbG = "", lbKey = "", lbCache = null;
+let lbBoard = null, lbHidden = new Set(), lbMode = "tour", lbG = "", lbKey = "", lbAge = "", lbCache = null;
 function lbGroupFor(a) {
   const me = lbBoard && (lbBoard.archers || []).find((x) => x.id === a.id);
   const by = birthYearOf(a);
-  return { bow: (me && me.bow) || bowOf(a.division), cls: (me && me.cls) || (by ? classIn(by, new Date().getFullYear()) : String(a.ageClass || "")), g: (me && me.g) || genderOf(a.gender) };
+  return { bow: (me && me.bow) || bowOf(a.division), cls: by ? classIn(by, new Date().getFullYear()) : (me && me.cls) || "", g: (me && me.g) || genderOf(a.gender) };
 }
 function lbHistories() {
   if (lbCache && lbCache.n === results.length) return lbCache.map;
@@ -824,7 +824,14 @@ function leaderboardBlock(a) {
   const grp = lbGroupFor(a);
   if (!grp.bow) return "";
   const gsel = lbG || grp.g || "all";
-  const pool = (lbBoard.archers || []).filter((x) => x.bow === grp.bow && (x.cls || "") === (grp.cls || "") && (gsel === "all" || x.g === gsel) && !lbHidden.has(x.id));
+  // Your own archer always uses the age class from their saved birthday; everyone else uses the coach-published list.
+  const team = (lbBoard.archers || []).map((x) => x.id === a.id ? { ...x, cls: grp.cls, bow: grp.bow, g: grp.g || x.g } : x);
+  if (!team.some((x) => x.id === a.id)) team.push({ id: a.id, n: `${a.firstName} ${String(a.lastName || "").slice(0, 1)}.`, key: nameKey(`${a.firstName}${a.lastName}`), bow: grp.bow, cls: grp.cls, g: grp.g });
+  const sameBow = team.filter((x) => x.bow === grp.bow && (x.id === a.id || !lbHidden.has(x.id)));
+  // Age: your class when at least 3 archers in it are known, otherwise all ages (most birthdays aren't in yet).
+  const known = grp.cls ? sameBow.filter((x) => x.cls === grp.cls).length : 0;
+  const asel = lbAge || (known >= 3 ? grp.cls : "all");
+  const pool = sameBow.filter((x) => (asel === "all" || x.cls === asel) && (gsel === "all" || x.g === gsel));
   const inSeason = (d) => seasonSel === "all" || seasonOf(d) === seasonSel;
   let keys = [], rowsFor;
   if (lbMode === "practice" && lbBoard.practice) {
@@ -841,20 +848,22 @@ function leaderboardBlock(a) {
     keys = ORGS.filter((o) => pool.some((x) => stats(x, o.id))).map((o) => ({ id: o.id, name: o.name }));
     rowsFor = (k) => pool.map((x) => stats(x, k)).filter(Boolean);
   }
-  if (!keys.some((k) => k.id === lbKey)) lbKey = (keys[0] || {}).id || "";
+  if (!keys.some((k) => k.id === lbKey)) lbKey = (keys.find((k) => rowsFor(k.id).some((r) => r.x.id === a.id)) || keys[0] || {}).id || "";
   const rows = lbKey ? rowsFor(lbKey).sort((p, q) => q.best - p.best || q.avg - p.avg) : [];
   const meIdx = rows.findIndex((r) => r.x.id === a.id);
   const gName = { M: "Men", W: "Women", all: "Men & women" }[gsel];
   const hidden = lbHidden.has(a.id);
   return `<section class="pa-box pa-lb">
     <div class="pa-chart-head"><div><h2 class="pa-h2">Team leaderboard</h2>
-      <p class="muted-s">${esc(grp.bow)}${grp.cls ? " · " + esc(grp.cls) : ""} · ${gName} · ${seasonSel === "all" ? "all seasons" : esc(seasonSel) + " season"} · ${program}${meIdx >= 0 ? ` · <strong>${esc(a.firstName)} is ${ordinal(meIdx + 1)} of ${rows.length}</strong>` : ""}</p></div>
+      <p class="muted-s">${esc(grp.bow)} · ${asel === "all" ? "all ages" : esc(asel)} · ${gName} · ${seasonSel === "all" ? "all seasons" : esc(seasonSel) + " season"} · ${program}${meIdx >= 0 ? ` · <strong>${esc(a.firstName)} is ${ordinal(meIdx + 1)} of ${rows.length}</strong>` : ""}</p></div>
       ${lbBoard.practice ? `<div class="pa-chips" role="group" aria-label="Scores"><button type="button" aria-pressed="${lbMode !== "practice"}" data-lbmode="tour">Tournaments</button><button type="button" aria-pressed="${lbMode === "practice"}" data-lbmode="practice">Practice</button></div>` : ""}</div>
-    <div class="pa-chips" role="group" aria-label="Who to compare">${[["M", "Men"], ["W", "Women"], ["all", "Everyone"]].map(([v, l]) => `<button type="button" aria-pressed="${gsel === v}" data-lbg="${v}">${l}</button>`).join("")}</div>
+    <div class="pa-lb-filters"><div class="pa-chips" role="group" aria-label="Men or women">${[["M", "Men"], ["W", "Women"], ["all", "Everyone"]].map(([v, l]) => `<button type="button" aria-pressed="${gsel === v}" data-lbg="${v}">${l}</button>`).join("")}</div>
+      <div class="pa-chips" role="group" aria-label="Age class">${grp.cls ? `<button type="button" aria-pressed="${asel === grp.cls}" data-lbage="${esc(grp.cls)}">${esc(grp.cls)} only</button>` : ""}<button type="button" aria-pressed="${asel === "all"}" data-lbage="all">All ages</button></div></div>
     ${keys.length ? `<div class="pa-chips" role="group" aria-label="Organization or target face">${keys.map((k) => `<button type="button" aria-pressed="${k.id === lbKey}" data-lbkey="${k.id}">${esc(k.name)}</button>`).join("")}</div>
     <div class="pa-scroll"><table class="pa-table"><thead><tr><th>#</th><th>Archer</th><th class="num">Best</th><th class="num">Average</th></tr></thead><tbody>
       ${rows.map((r, i) => `<tr${r.x.id === a.id ? ` class="pa-lb-me"` : ""}><td>${i + 1}</td><td>${esc(r.x.n)}${r.x.id === a.id ? " (you)" : ""}</td><td class="num">${r.best}</td><td class="num">${r.avg}</td></tr>`).join("")}
     </tbody></table></div>` : `<p class="muted">No ${lbMode === "practice" ? "practice" : "tournament"} scores in this group ${seasonSel === "all" ? "yet" : "this season"}.</p>`}
+    ${asel !== "all" ? `<p class="muted-s">Only archers with a birthday on file are placed in an age class. Others show under All ages.</p>` : ""}
     <p class="muted-s">First name and last initial only. Seen only by signed-in SPIDERx families, never on the public website.${lbMode === "practice" ? " Practice scores are entered by families." : " Best = best single round."}</p>
     ${coachView ? "" : `<div class="pa-lb-opt"><span><strong>Show ${esc(a.firstName)} on team leaderboards</strong><br><span class="muted-s">${hidden ? `Hidden: other families don't see ${esc(a.firstName)}.` : `Turn off to hide ${esc(a.firstName)}. You'll still see the board.`}</span></span>
       <button type="button" class="pa-switch" role="switch" aria-checked="${!hidden}" aria-label="Show ${esc(a.firstName)} on team leaderboards" data-lbopt="${esc(a.id)}"><span></span></button></div>`}
@@ -995,12 +1004,6 @@ function render() {
       ${orgCards ? "" : `<p class="muted">No ${program} tournament scores${seasonSel === "all" ? "" : " this season"} yet.</p>`}
       <div class="pa-orgs">${orgCards}${practiceCard(a)}</div>
       ${orgOpen === "practice" ? practicePanel(a) : orgOpen ? orgPanel(ORG[orgOpen], openList, seasonSel === "all" ? "all seasons" : `the ${seasonSel} season`) : ""}
-      <div class="pa-box">
-        <div class="pa-chart-head"><h2 class="pa-h2">Progress</h2>
-          <div class="pa-legend">${ORGS.filter((o) => scored.some((h) => h.org === o.id)).map((o) => `<span><i style="background:${o.color}"></i>${esc(o.name)}</span>`).join("")}</div></div>
-        ${chartSVG(scored, scale)}
-        <p class="muted-s">Each dot is one tournament, as points per round out of ${scale}${program === "indoor" ? ". Lancaster (330) and Texas Ringer (420) are scaled to 300 so they fit on the same chart; tap or hover a dot to see the real score" : ""}.</p>
-      </div>
     </div>
   </section>
 
@@ -1362,6 +1365,8 @@ root.addEventListener("click", async (e) => {
   if (lm) { lbMode = lm.dataset.lbmode; render(); return; }
   if (lg2) { lbG = lg2.dataset.lbg; render(); return; }
   if (lk) { lbKey = lk.dataset.lbkey; render(); return; }
+  const la = e.target.closest("[data-lbage]");
+  if (la) { lbAge = la.dataset.lbage; render(); return; }
   if (lo) {
     const rid = lo.dataset.lbopt, hide = !lbHidden.has(rid);
     lo.disabled = true;
