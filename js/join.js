@@ -189,6 +189,9 @@ function startForm(path, prefill = {}) {
   $("#pick-label").textContent = existing ? "A coach will look for" : "In OrgMyRange you'll choose";
   $("#account-field").hidden = !existing;
   $("#pay-section").hidden = mode !== "new";
+  $("#who-section").hidden = mode !== "new";
+  if (mode === "new") form.elements.who.value = "youth";
+  syncWho();
   if (mode === "new") { form.elements.pay.value = "online"; }
   syncPay();
   list.innerHTML = (found.length && mode !== "new" ? found : [{ first: prefill.first, last: prefill.last }]).map((a, i) => archerFields(i, a)).join("");
@@ -199,6 +202,18 @@ function startForm(path, prefill = {}) {
   window.scrollTo({ top: 0 });
   $("#form-title").focus?.();
 }
+
+/* ---------------- New sign-ups: youth or adult archer? ---------------- */
+const isAdultJoin = () => mode === "new" && ((document.querySelector('input[name="who"]:checked') || {}).value === "adult");
+function syncWho() {
+  const adult = isAdultJoin();
+  $("#archers-section").hidden = adult;
+  $("#adult-section").hidden = !adult;
+  $("#jh-parent").textContent = adult ? "Your details" : "Parent or guardian";
+  if (adult) form.elements.plan.value = "monthly";
+  updatePlan();
+}
+document.querySelectorAll('input[name="who"]').forEach((r) => r.addEventListener("change", syncWho));
 
 /* ---------------- New sign-ups: how will you pay? ---------------- */
 const payChoice = () => mode === "new" ? ((document.querySelector('input[name="pay"]:checked') || {}).value || "online") : "";
@@ -224,7 +239,8 @@ form.addEventListener("submit", async (e) => {
   err.hidden = true;
   if ($("#join-website").value) return; // spam trap: real people never see this field
   const archers = [];
-  for (const fs of list.querySelectorAll(".join-archer")) {
+  const adult = isAdultJoin();
+  for (const fs of adult ? [] : list.querySelectorAll(".join-archer")) {
     const get = (n) => fs.querySelector(`[name="${n}"]`);
     const first = get("first").value.trim(), last = get("last").value.trim();
     if (!first) return fail("Please enter each archer's first name.", get("first"));
@@ -246,6 +262,15 @@ form.addEventListener("submit", async (e) => {
   if (!parentFirst || !parentLast) return fail("Please enter the parent or guardian's name.", parentFirst ? f.parentLast : f.parentFirst);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("Please enter a valid email address.", f.email);
   if (phone.replace(/\D/g, "").length < 10) return fail("Please enter a mobile phone number.", f.phone);
+  let adultData = null;
+  if (adult) {
+    const bd = f.adultBday.value, y = Number(bd.slice(0, 4));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(bd) || y > thisYear - 18 || y < thisYear - 100) return fail("Please pick your birthday. Adult archers are 18 or older.", f.adultBday);
+    if (!f.adultG.value) return fail("Please choose men or women.", f.adultG);
+    if (!f.adultBow.value) return fail("Please choose your bow style.", f.adultBow);
+    archers.push({ first: parentFirst, last: parentLast, bow: f.adultBow.value });
+    adultData = { adult: true, birthDate: bd, gender: f.adultG.value };
+  }
   if (!f.waiver.checked) return fail("Please read and agree to the registration packet to continue.", f.waiver);
 
   const plan = currentPlan();
@@ -256,6 +281,7 @@ form.addEventListener("submit", async (e) => {
     status: mode === "existing" ? "verify" : "pending", source: "website", createdAt: serverTimestamp()
   };
   if (mode === "existing" && f.accountName.value.trim()) data.accountName = f.accountName.value.trim().slice(0, 80);
+  if (adultData) Object.assign(data, adultData);
   const pay = payChoice();
   if (pay) data.pay = pay;
   if (pay === "already") data.payHow = f.payHow.value === "shop" ? "shop" : "phone";

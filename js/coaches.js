@@ -206,7 +206,7 @@ function renderSignups() {
     const anyMatch = matches.some(Boolean);
     const membership = s.kind === "existing"
       ? `Says <strong>${esc(s.plan)}</strong>: look for ${esc(s.membership)}${s.accountName ? `<div class="muted-s">OrgMyRange account: ${esc(s.accountName)}</div>` : ""}`
-      : `${esc(s.membership)}${s.kind === "renew" ? `<div class="muted-s">Renewing</div>` : ""}${s.pay === "already" ? `<div><span class="spill spill-paid">Already paying · ${s.payHow === "shop" ? "at the shop" : "by phone"}</span></div>` : s.pay === "unsure" ? `<div><span class="spill spill-verify">Not sure how to pay · call or text</span></div>` : s.pay === "online" ? `<div class="muted-s">Paying online · check OrgMyRange</div>` : ""}`;
+      : `${s.adult ? `<div><span class="parent-tag" style="margin:0">Adult archer</span></div>` : ""}${esc(s.membership)}${s.kind === "renew" ? `<div class="muted-s">Renewing</div>` : ""}${s.pay === "already" ? `<div><span class="spill spill-paid">Already paying · ${s.payHow === "shop" ? "at the shop" : "by phone"}</span></div>` : s.pay === "unsure" ? `<div><span class="spill spill-verify">Not sure how to pay · call or text</span></div>` : s.pay === "online" ? `<div class="muted-s">Paying online · check OrgMyRange</div>` : ""}`;
     const next = s.status === "verify"
       ? `<button type="button" class="btn btn-red btn-sm" data-verify="${esc(s.id)}">Verified</button><button type="button" class="btn btn-outline btn-sm" data-notpaying="${esc(s.id)}">Not paying</button><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`
       : s.status === "pending"
@@ -286,6 +286,7 @@ async function markPaid(s) {
       photoRelease: !!s.photoOk, publicShow: false, badge: "", signupId: s.id, updatedAt: serverTimestamp(),
       membership: s.membership, memberStatus: status, paidDate, expiresDate, ...money(!firstDone),
       memberCheckedBy: auth.currentUser.email, memberCheckedAt: serverTimestamp(), ...fam,
+      ...(s.adult ? { adult: true, birthDate: s.birthDate || "", birthYear: s.birthDate ? s.birthDate.slice(0, 4) : "", gender: s.gender || "", parent: "", photoRelease: false } : {}),
     };
     firstDone = true;
     const base = rosterId(data);
@@ -700,6 +701,7 @@ $("#paid-form").addEventListener("submit", (e) => {
 });
 
 // "Email to pay": a ready-to-send Gmail message with the OrgMyRange payment steps. The coach reviews and sends it.
+const isAdultRec = (a) => !!(a && (a.parentArcher || a.adult));
 function payReason(a) {
   if (a.parentArcher) return "";
   if (!isMember(a)) return "unpaid";
@@ -744,7 +746,7 @@ function payMailLink(a) {
   return `<a class="linkbtn pay-mail" href="${esc(payMailUrl(a))}" target="_blank" rel="noopener" data-paymail="${esc(a.id)}">✉ Email to pay</a>${sent}`;
 }
 function memberCell(a) {
-  if (a.parentArcher) return `<span class="member-parent">Parent archer · free</span><div class="muted-s">Added on My Archers${a.childId ? "" : ""}</div>`;
+  if (a.parentArcher) return `<span class="member-parent">Adult · parent · free</span><div class="muted-s">Added on My Archers</div>`;
   if (!isMember(a)) return `<span class="muted-s">Not confirmed</span><button type="button" class="linkbtn" data-paydate="${esc(a.id)}">+ Set membership</button>${payMailLink(a)}`;
   const famN = familyOf(a).length;
   const plan = (a.plan === "yearly" ? "Yearly" : a.plan === "monthly" ? "Monthly" : "") + (famN ? ` family plan (${famN + 1} archers)` : "");
@@ -932,7 +934,7 @@ function renderRoster() {
     : rosterFilter === "noamount" ? activeMember(a) && !feeCovered(a)
     : rosterFilter === "family" ? familyOf(a).length > 0 : rosterFilter === "siblings" ? siblingSuggestions(a).length > 0
     : rosterFilter === "usa" ? a.usaTeam === true : rosterFilter === "photo" ? hasPhoto(a) : rosterFilter === "nophoto" ? !hasPhoto(a)
-    : rosterFilter === "waived" ? a.feeWaived === true && isMember(a) : a.badge === rosterFilter);
+    : rosterFilter === "waived" ? a.feeWaived === true && isMember(a) : rosterFilter === "adults" ? isAdultRec(a) : a.badge === rosterFilter);
   const rows = roster.filter((a) => pass(a) && (!q || norm([a.firstName, a.lastName, a.division, a.ageClass, a.group, a.club, a.badge].join(" ")).includes(q)));
   const shown = roster.filter((a) => a.publicShow === true).length;
   $("#team-pub-count").textContent = `${shown} of ${roster.length} archer${roster.length === 1 ? "" : "s"} shown`;
@@ -945,13 +947,14 @@ function renderRoster() {
   counts.photo = roster.filter(hasPhoto).length;
   counts.nophoto = roster.length - counts.photo;
   counts.waived = roster.filter((a) => a.feeWaived === true && isMember(a)).length;
+  counts.adults = roster.filter(isAdultRec).length;
   counts.siblings = roster.filter((a) => siblingSuggestions(a).length > 0).length;
   counts.expiring = roster.filter((a) => isMember(a) && ["soon", "expired"].includes(expiryState(expiryOf(a)))).length;
   $$("#roster-filter [data-rf]").forEach((c) => { c.setAttribute("aria-pressed", c.dataset.rf === rosterFilter); c.dataset.n = counts[c.dataset.rf]; });
   $("#roster-count").textContent = `${roster.length} archer${roster.length === 1 ? "" : "s"}`;
   $("#roster-body").innerHTML = rows.length ? rows.map((a) => `
     <tr>
-      <td><div class="rname">${photoThumb(a)}<div><strong>${esc(a.firstName)} ${esc(a.lastName)}</strong>${a.parentArcher ? ` <span class="parent-tag">Parent archer</span>` : ""}${a.photoRelease === false ? ` <span class="nophoto-tag">No photo release</span>` : ""}<div>${photoTag(a)}</div></div></div>${familyCell(a)}</td>
+      <td><div class="rname">${photoThumb(a)}<div><strong>${esc(a.firstName)} ${esc(a.lastName)}</strong>${a.parentArcher ? ` <span class="parent-tag">Adult · parent</span>` : a.adult ? ` <span class="parent-tag">Adult</span>` : ""}${a.photoRelease === false ? ` <span class="nophoto-tag">No photo release</span>` : ""}<div>${photoTag(a)}</div></div></div>${familyCell(a)}</td>
       <td>${memberCell(a)}</td>
       <td><span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${a.publicShow === true}" data-show="${esc(a.id)}" aria-label="Show ${esc(a.firstName)} ${esc(a.lastName)} on the public team page"><span></span></button>${a.publicShow === true ? "Shown" : "Hidden"}</span></td>
       <td><span class="switch-wrap"><button type="button" class="switch switch-usa" role="switch" aria-checked="${a.usaTeam === true}" data-usa="${esc(a.id)}" aria-label="${esc(a.firstName)} ${esc(a.lastName)} is on Team USA"><span></span></button>${a.usaTeam === true ? `<img class="usa-star-sm" src="images/team-usa-star.webp" alt="">${esc(a.usaYear || "")}` : "No"}</span></td>
@@ -1009,7 +1012,7 @@ function archerPhoto(a) {
 // Public page order: Platinum, Gold, Elite, then archers with no badge; alphabetical within each.
 const PUBLIC_RANK = { Platinum: 0, Gold: 1, Elite: 2 };
 async function publishTeam() {
-  const archers = roster.filter((a) => a.publicShow === true).map((a) => {
+  const archers = roster.filter((a) => a.publicShow === true && !isAdultRec(a)).map((a) => {
     const noPhoto = a.photoRelease === false; // no photo release: the public page shows the spider logo
     const o = { name: publicName(a), badge: BADGES.includes(a.badge) ? a.badge : "", photo: noPhoto ? "" : a.photoUrl || "", photoKey: noPhoto ? "" : "elite-" + slug(`${a.firstName} ${a.lastName}`) };
     if (noPhoto) o.noPhoto = true;
@@ -1045,6 +1048,7 @@ $("#roster-body").addEventListener("click", (e) => {
   const sw = e.target.closest("[data-show]");
   if (sw) {
     const a = roster.find((x) => x.id === sw.dataset.show);
+    if (isAdultRec(a)) return flash(`${a.firstName} ${a.lastName} is an adult archer. Adults are never shown on the website.`, "err");
     const on = a.publicShow !== true;
     return updateArchers([a.id], { publicShow: on }, `${a.firstName} ${a.lastName} ${on ? "is now shown" : "is now hidden"} on the team page.`);
   }
@@ -1504,10 +1508,10 @@ $("#famt-list").addEventListener("click", async (ev) => {
         sections: [{ name: "Scores (entered by family, approved by a coach)", innerLabel: "Xs", bracket: false, rows: [row] }],
         keys: [a ? nameKey(a.firstName, a.lastName) : l.rosterId], updated: new Date().toISOString()
       };
-      if (a && a.parentArcher) {
+      if (isAdultRec(a)) {
         await writePublic("fam-" + l.id, payload, true);
         await deleteDoc(doc(db, "results", "fam-" + l.id)).catch(() => {});
-        flash(`Approved: ${row.name} · ${l.name}. Parent archer, so it's on My Archers only, not the public site.`);
+        flash(`Approved: ${row.name} · ${l.name}. Adult archer, so it's on My Archers only, not the public site.`);
       } else {
         await setDoc(doc(db, "results", "fam-" + l.id), { data: JSON.stringify(payload), updatedAt: serverTimestamp() });
         flash(`Approved: ${row.name} · ${l.name} is on the Results page.`);
@@ -1903,7 +1907,7 @@ async function readPublic(id) {
 // that family and coaches can read. full = a fresh pull of the tournament (so stale private rows are cleared too).
 async function splitPrivate(id, payload, full) {
   if (!roster.length) await loadRoster().catch(() => {});
-  const pk = new Map(roster.filter((a) => a.parentArcher).map((a) => [nameKey(a.firstName, a.lastName), a.id]));
+  const pk = new Map(roster.filter(isAdultRec).map((a) => [nameKey(a.firstName, a.lastName), a.id]));
   if (!pk.size) return payload;
   const mine = new Map();
   const sections = (payload.sections || []).map((sec) => {
@@ -3205,8 +3209,13 @@ async function publishLeaderboard() {
   const archers = roster.filter((a) => a.firstName && lbBow(a.division)).map((a) => ({
     id: a.id, n: `${String(a.firstName).trim()} ${a.lastName ? String(a.lastName).trim()[0].toUpperCase() + "." : ""}`.trim(),
     key: nameKey(a.firstName, a.lastName), bow: lbBow(a.division), cls: lbClass(a), g: lbGender(a.gender),
-    ad: !!a.parentArcher || ["Senior", "50+", "60+", "70+"].includes(lbClass(a))
+    ad: isAdultRec(a) || ["Senior", "50+", "60+", "70+"].includes(lbClass(a))
   }));
+  // Adults' tournament scores are private (presults); copy them onto the board so signed-in families can rank adults.
+  const adultResults = [];
+  for (const a of roster.filter(isAdultRec)) {
+    try { const sn = await getDoc(doc(db, "presults", a.id)); if (sn.exists()) adultResults.push(...(JSON.parse(sn.data().data || "{}").entries || [])); } catch { /* none */ }
+  }
   if (lbSettings.practice) {
     const season = lbSeason(new Date().toISOString().slice(0, 10));
     const snap = await getDocs(query(collection(db, "archerlog"), where("type", "==", "practice")));
@@ -3223,7 +3232,7 @@ async function publishLeaderboard() {
       for (const [face, list] of Object.entries(faces)) x.pr[face] = { best: Math.max(...list), avg: Math.round((list.reduce((t, n) => t + n, 0) / list.length) * 10) / 10, n: list.length };
     }
   }
-  await setDoc(doc(db, "lb", "board"), { on: lbSettings.on, practice: lbSettings.practice, data: JSON.stringify({ archers, updated: new Date().toISOString() }), updatedAt: serverTimestamp() });
+  await setDoc(doc(db, "lb", "board"), { on: lbSettings.on, practice: lbSettings.practice, data: JSON.stringify({ archers, adultResults: lbSettings.on ? adultResults : [], updated: new Date().toISOString() }), updatedAt: serverTimestamp() });
 }
 async function loadLeaderboard() {
   try { const s = await getDoc(doc(db, "lb", "board")); if (s.exists()) lbSettings = { on: !!s.data().on, practice: !!s.data().practice }; } catch { /* */ }

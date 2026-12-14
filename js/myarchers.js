@@ -12,7 +12,7 @@ import {
   signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail,
   GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, collection, query, where, getDocs, getDoc, doc, addDoc, setDoc, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, collection, query, where, getDocs, getDoc, doc, addDoc, setDoc, deleteDoc, updateDoc, arrayUnion, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
 import { pcardHTML } from "./pcard.js?v=6";
 import { PINS, mergeChart, needText } from "./pins-core.js?v=3";
@@ -245,7 +245,7 @@ async function loadResults() {
 // Parent archers' tournament scores are kept off the public site, in presults/{rosterId} (family + coaches only).
 async function loadPrivateResults() {
   const out = [];
-  for (const k of kids.filter((x) => x.parentArcher)) {
+  for (const k of kids.filter(isAdultRec)) {
     try {
       const sn = await getDoc(doc(db, "presults", k.id));
       if (sn.exists()) for (const e of JSON.parse(sn.data().data || "{}").entries || []) if (e && Array.isArray(e.sections)) out.push(e);
@@ -328,7 +328,7 @@ onAuthStateChanged(auth, async (user) => {
       <button class="btn btn-outline" type="button" data-signout>Sign out</button></div>`;
     return;
   }
-  const [res, pc, cm, lg, priv] = await Promise.all([loadResults(), loadSite("pinchart"), loadSite("cutouts"), loadLogs(), loadPrivateResults(), loadBoard()]);
+  const [res, pc, cm, lg, priv] = await Promise.all([loadResults(), loadSite("pinchart"), loadSite("cutouts"), loadLogs(), loadPrivateResults(), loadBoard(), loadChallenges()]);
   logs = lg;
   results = [...res, ...priv];
   try { chart = mergeChart(pc.json ? JSON.parse(pc.json) : null); } catch { chart = mergeChart(null); }
@@ -652,6 +652,7 @@ const birthYearOf = (a) => { const y = +String(a.birthDate || "").slice(0, 4) ||
 // USA Archery: age class by the calendar year of a birthday (U13 through the year you turn 12, U15 → 14, U18 → 17, U21 → 20).
 const classIn = (by, year) => { const age = year - by; return age <= 12 ? "U13" : age <= 14 ? "U15" : age <= 17 ? "U18" : age <= 20 ? "U21" : age >= 70 ? "70+" : age >= 60 ? "60+" : age >= 50 ? "50+" : "Senior"; };
 const isAdultCls = (c) => ["Senior", "50+", "60+", "70+"].includes(c);
+const isAdultRec = (k) => !!(k && (k.parentArcher || k.adult));
 const bowOf = (d) => { const s = String(d || "").toLowerCase(); return /fixed|pins/.test(s) ? "Fixed Pins" : /bare/.test(s) ? "Barebow" : /hunter|bhfs/.test(s) ? "Bowhunter" : /recurve|olympic/.test(s) ? "Recurve" : /compound|freestyle/.test(s) ? "Compound" : ""; };
 const genderOf = (g) => { const s = String(g || "").trim().toLowerCase(); return /^(f|w|girl|wom)/.test(s) ? "W" : /^(m|b|boy|man)/.test(s) ? "M" : ""; };
 // Outdoor (USA Archery) distance in metres by bow and age class.
@@ -736,7 +737,7 @@ const myEmail = () => String(viewer && viewer.email || "").toLowerCase();
 const parentCount = () => kids.filter((k) => k.parentArcher && String(k.loginEmail || "") === myEmail()).length;
 function parentInvite() {
   const n = parentCount();
-  if (coachView || selfView || n >= 2 || !kids.some((k) => !k.parentArcher)) return "";
+  if (coachView || selfView || n >= 2 || !kids.some((k) => !isAdultRec(k))) return "";
   return `<div class="pa-box pa-side-box pa-addbox">
     <h2 class="pa-lab" style="color:#FF9A9A">${n ? "Does another parent shoot?" : "Do you shoot too?"}</h2>
     <p class="muted-s" style="color:#D4D4D4">${n ? "Add a second parent as an archer, also free. They share this family login and info." : "Add yourself as an archer. It's <strong>free for SPIDERx parents</strong>: track your own scores, records and goals."}</p>
@@ -744,27 +745,135 @@ function parentInvite() {
     <button type="button" class="btn ${addPanel === "me" ? "btn-outline" : "btn-red"}" data-addpanel="me" aria-expanded="${addPanel === "me"}">${n ? "+ Add another parent" : "+ Add myself"}</button></div>`;
 }
 function parentForm() {
-  const child = kids.find((k) => !k.parentArcher) || kids[0];
+  const child = kids.find((k) => !isAdultRec(k)) || kids[0];
   const second = parentCount() > 0;
   const [pf, ...pl] = second ? [""] : String(child.parent || "").trim().split(/\s+/);
   const famName = child.lastName || pl.join(" ");
   const wa = waList(child);
   const y = new Date().getFullYear();
   return `<section class="pa-box pa-add" aria-labelledby="pa-me-h">
-    <div class="pa-chart-head"><h2 class="pa-h2" id="pa-me-h">${second ? "Add another parent as an archer" : "Add yourself as an archer"}</h2><span><span class="pa-free">Free · parent archer</span> <button type="button" class="link-btn" data-closeadd>Close ✕</button></span></div>
+    <div class="pa-chart-head"><h2 class="pa-h2" id="pa-me-h">${second ? "Add another parent as an archer" : "Add yourself as an archer"}</h2><span><span class="pa-free">Free · adult (parent)</span> <button type="button" class="link-btn" data-closeadd>Close ✕</button></span></div>
     <form id="pa-me" class="pa-form" data-child="${esc(child.id)}" novalidate>
       <label class="field"><span>First name</span><input name="first" maxlength="60" required autocomplete="given-name" value="${esc(pf || "")}"></label>
       <label class="field"><span>Last name</span><input name="last" maxlength="60" required autocomplete="family-name" value="${esc(second ? "" : pl.join(" ") || child.lastName || "")}"></label>
-      <p class="muted-s pa-wide">Parent archers are NOT listed on the website. Only your family and the coaches see this profile.</p>
+      <p class="muted-s pa-wide">Adults are NOT listed on the website. Only your family and the coaches see this profile.</p>
       <label class="field"><span>Birthday</span><input name="bday" type="date" required min="${y - 100}-01-01" max="${y - 18}-12-31"></label>
       <label class="field"><span>Men / women</span><select name="g" required><option value="">Choose…</option><option value="Male">Men</option><option value="Female">Women</option></select></label>
       <label class="field"><span>Bow style</span><select name="bow" required><option value="">Choose…</option>${["Compound", "Recurve", "Barebow", "Fixed Pins", "Bowhunter", "Traditional"].map((b) => `<option>${b}</option>`).join("")}</select></label>
       <label class="field"><span>Usual range (optional)</span><input name="club" maxlength="80" placeholder="e.g. Texas Archery"></label>
       <div class="pa-wide pa-famnote"><strong>You'll join the ${esc(famName)} family</strong>
-        <span class="muted-s">Same login, same family info. You and ${esc(kids.filter((k) => !k.parentArcher).map((k) => k.firstName).join(" and "))} share the family email${wa.length ? ` and WhatsApp numbers (${wa.map((c) => esc(c.rel + (c.name ? " · " + c.name : ""))).join(", ")})` : " and WhatsApp numbers"}. Change a number once and it updates for everyone.</span></div>
+        <span class="muted-s">Same login, same family info. You and ${esc(kids.filter((k) => !isAdultRec(k)).map((k) => k.firstName).join(" and "))} share the family email${wa.length ? ` and WhatsApp numbers (${wa.map((c) => esc(c.rel + (c.name ? " · " + c.name : ""))).join(", ")})` : " and WhatsApp numbers"}. Change a number once and it updates for everyone.</span></div>
       <p class="join-error pa-wide" id="pa-me-err" role="alert" hidden></p>
       <button class="btn btn-red pa-wide" type="submit">Add me →</button>
     </form></section>`;
+}
+
+
+/* ---------- Weekly challenges: up to 6 teammates, 7 days, only the people in it (and coaches) can see it ---------- */
+let chals = [], invites = [], chalForm = false, chalMsg = "";
+const CH_METRICS = { avg: "Best average score", best: "Best single score", arrows: "Most arrows shot", days: "Most days shot" };
+const ymdAdd = (ymd, n) => { const d = parseYmd(ymd); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const shortName = (k) => `${k.firstName} ${String(k.lastName || "").slice(0, 1)}.`.trim();
+async function loadChallenges() {
+  chals = []; invites = [];
+  const seen = new Map();
+  try {
+    if (coachView) {
+      for (const k of kids) (await getDocs(query(collection(db, "chal"), where("members", "array-contains", k.id)))).forEach((d) => seen.set(d.id, { id: d.id, ...d.data() }));
+    } else {
+      (await getDocs(query(collection(db, "chal"), where("emails", "array-contains", myEmail())))).forEach((d) => seen.set(d.id, { id: d.id, ...d.data() }));
+    }
+  } catch { /* none yet */ }
+  chals = [...seen.values()];
+  for (const k of kids) {
+    try { (await getDocs(query(collection(db, "chalinv"), where("rid", "==", k.id)))).forEach((d) => invites.push({ id: d.id, ...d.data() })); } catch { /* none */ }
+  }
+}
+// Fair play: compound uses the inner 10 (10s that aren't X count 9) when other bows are in it; barebow gets bonus points per 300 vs other bows.
+function chScore(c, rid, e) {
+  const bow = (c.bows || {})[rid] || "", bows = Object.values(c.bows || {});
+  let v = +e.s || 0;
+  if (bow === "Compound" && bows.some((b) => b !== "Compound")) v -= +e.t || 0;
+  if (bow === "Barebow" && bows.some((b) => b !== "Barebow")) v += (+c.bonus || 0) * ((+e.o || 300) / 300);
+  return Math.round(v * 10) / 10;
+}
+function standings(c) {
+  return (c.members || []).filter((rid) => (c.status || {})[rid] === "in").map((rid) => {
+    const log = ((c.log || {})[rid] || []).filter((e) => e.d >= c.start && e.d <= c.end);
+    const sc = log.filter((e) => e.s != null && e.s !== "").map((e) => chScore(c, rid, e));
+    const raw = log.filter((e) => e.s != null && e.s !== "").map((e) => +e.s);
+    let val = null, rawv = null;
+    if (c.metric === "avg" && sc.length) { val = one(sc.reduce((t, n) => t + n, 0) / sc.length); rawv = one(raw.reduce((t, n) => t + n, 0) / raw.length); }
+    if (c.metric === "best" && sc.length) { val = Math.max(...sc); rawv = Math.max(...raw); }
+    if (c.metric === "arrows") val = log.reduce((t, e) => t + (+e.a || 0), 0);
+    if (c.metric === "days") val = new Set(log.map((e) => e.d)).size;
+    return { rid, name: (c.names || {})[rid] || "Archer", bow: (c.bows || {})[rid] || "", val, rawv, n: c.metric === "avg" || c.metric === "best" ? sc.length : log.length };
+  }).sort((x, y) => (y.val ?? -1) - (x.val ?? -1));
+}
+function challengeCard(c, a) {
+  const today = todayYmd(), done = c.end < today, live = c.start <= today && !done;
+  const rows = standings(c), face = FACE[c.face];
+  const isScore = c.metric === "avg" || c.metric === "best";
+  const pending = (c.members || []).filter((rid) => !(c.status || {})[rid]).map((rid) => (c.names || {})[rid]).filter(Boolean);
+  const winner = done && rows[0] && rows[0].val ? rows[0] : null;
+  const canLog = !coachView && live && (c.status || {})[a.id] === "in";
+  const bow = (c.bows || {})[a.id] || "";
+  const unit = c.metric === "arrows" ? "arrows" : c.metric === "days" ? "days" : "";
+  return `<div class="pa-chal${winner ? " is-done" : ""}">
+    <div class="pa-chal-top"><strong>${esc(CH_METRICS[c.metric] || "")}${isScore && face ? ` · ${esc(face.name)}` : ""}</strong>
+      <span class="muted-s">${esc(fmtDate(parseYmd(c.start)))}–${esc(fmtDate(parseYmd(c.end)))} · ${done ? "finished" : live ? `${Math.round((parseYmd(c.end) - parseYmd(today)) / 864e5) + 1} days left` : "starts " + esc(fmtDate(parseYmd(c.start)))}</span></div>
+    ${winner ? `<p class="pa-chal-win">🏆 <strong>${esc(winner.rid === a.id ? `${a.firstName} won!` : `${winner.name} won`)}</strong> with ${winner.val}${unit ? " " + unit : ""}</p>` : ""}
+    <div class="pa-scroll"><table class="pa-table"><thead><tr><th>#</th><th>Archer</th>${isScore ? `<th class="num">Score</th><th class="num">Challenge</th>` : `<th class="num">${unit === "arrows" ? "Arrows" : "Days"}</th>`}<th class="num">${isScore ? "Rounds" : "Entries"}</th></tr></thead><tbody>
+      ${rows.map((r, i) => `<tr${r.rid === a.id ? ` class="pa-lb-me"` : ""}><td>${r.val ? i + 1 : "–"}</td><td>${esc(r.name)}${r.rid === a.id ? " (you)" : ""} <span class="muted-s">${esc(r.bow)}</span></td>${isScore ? `<td class="num">${r.rawv ?? "—"}</td><td class="num"><strong>${r.val ?? "—"}</strong></td>` : `<td class="num"><strong>${r.val || 0}</strong></td>`}<td class="num">${r.n}</td></tr>`).join("")}
+    </tbody></table></div>
+    ${pending.length && !done ? `<p class="muted-s">Waiting on: ${esc(pending.join(", "))}</p>` : ""}
+    ${isScore && Object.values(c.bows || {}).some((b, _, all) => all.some((x) => x !== b)) ? `<p class="muted-s">Fair play: compound counts only X's as 10 (inner 10)${+c.bonus ? `; barebow gets +${+c.bonus} per 300 round` : ""}.</p>` : ""}
+    ${canLog ? `<form class="pa-form pa-form-row pa-chal-log" data-chal="${esc(c.id)}" novalidate>
+      <label class="field"><span>Date</span><input name="d" type="date" value="${today}" min="${c.start}" max="${today < c.end ? today : c.end}" required></label>
+      ${isScore ? `<label class="field"><span>Score${face ? ` (out of ${face.out})` : ""}</span><input name="s" type="number" min="0" max="1440" inputmode="numeric" required></label>
+        <label class="field"><span>X's</span><input name="x" type="number" min="0" max="200" inputmode="numeric"></label>
+        ${bow === "Compound" ? `<label class="field"><span>10s (not X)</span><input name="t" type="number" min="0" max="200" inputmode="numeric" required></label>` : ""}`
+      : `<label class="field"><span>Arrows shot</span><input name="a" type="number" min="1" max="1000" inputmode="numeric" ${c.metric === "arrows" ? "required" : ""}></label>`}
+      <button class="btn btn-red" type="submit">Log it</button><p class="join-error pa-wide" role="alert" hidden></p></form>` : ""}
+    ${!coachView && c.by === a.id && !done ? `<button type="button" class="link-btn danger" data-chaldel="${esc(c.id)}">Cancel this challenge</button>` : ""}
+  </div>`;
+}
+function challengesBlock(a) {
+  const mine = chals.filter((c) => (c.members || []).includes(a.id) && (c.status || {})[a.id] === "in");
+  const myInv = invites.filter((iv) => iv.rid === a.id);
+  const today = todayYmd();
+  const active = mine.filter((c) => c.end >= today).sort((x, y) => x.start.localeCompare(y.start));
+  const past = mine.filter((c) => c.end < today).sort((x, y) => y.end.localeCompare(x.end));
+  const won = past.filter((c) => { const r = standings(c)[0]; return r && r.val && r.rid === a.id; }).length;
+  const pool = lbBoard && lbBoard.archers ? lbBoard.archers.filter((x) => x.id !== a.id && !lbHidden.has(x.id)) : [];
+  if (coachView && !mine.length && !myInv.length) return "";
+  const next = (() => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
+  return `<section class="pa-box pa-chals" aria-labelledby="pa-ch-h">
+    <div class="pa-chart-head"><div><h2 class="pa-h2" id="pa-ch-h">Challenges</h2>
+      <p class="muted-s">${past.length ? `${a.firstName}: ${won} won, ${past.length} played · ` : ""}Only the people in a challenge (and coaches) can see it.</p></div>
+      ${coachView ? "" : `<button type="button" class="btn ${chalForm ? "btn-outline" : "btn-red"} btn-sm" data-chalform>${chalForm ? "Cancel" : "+ New challenge"}</button>`}</div>
+    ${chalMsg ? `<p class="pa-sent" role="status">${esc(chalMsg)}</p>` : ""}
+    ${myInv.map((iv) => `<div class="pa-chal pa-chal-inv"><div><strong>${esc(iv.from)} challenged ${esc(a.firstName)}</strong>
+      <p class="muted-s">${esc(CH_METRICS[iv.metric] || "")}${(iv.metric === "avg" || iv.metric === "best") && FACE[iv.face] ? ` · ${esc(FACE[iv.face].name)}` : ""} · ${esc(fmtDate(parseYmd(iv.start)))}–${esc(fmtDate(parseYmd(iv.end)))} · with ${esc((iv.names || []).join(", "))}</p></div>
+      ${coachView ? "" : `<span class="pa-chal-acts"><button type="button" class="btn btn-red btn-sm" data-chalyes="${esc(iv.id)}">Accept</button><button type="button" class="btn btn-outline btn-sm" data-chalno="${esc(iv.id)}">Decline</button></span>`}</div>`).join("")}
+    ${chalForm && !coachView ? (pool.length ? `<form id="pa-chalnew" class="pa-chal-new" data-rid="${esc(a.id)}" novalidate>
+      <fieldset class="pa-chal-metrics"><legend class="pa-lab">What are you competing on?</legend>
+        ${Object.entries(CH_METRICS).map(([k, v], i) => `<label class="pa-chal-metric"><input type="radio" name="metric" value="${k}"${i ? "" : " checked"}><span>${v}</span></label>`).join("")}</fieldset>
+      <div class="pa-form pa-form-row">
+        <label class="field"><span>Target face (score challenges)</span><select name="face">${FACES.map((f) => `<option value="${f.id}">${esc(f.name)}${f.hint ? ` (${esc(f.hint)})` : ""}</option>`).join("")}</select></label>
+        <label class="field"><span>Starts (7 days)</span><input name="start" type="date" value="${next}" min="${today}"></label>
+        <label class="field"><span>Barebow bonus per 300</span><input name="bonus" type="number" min="0" max="60" value="20" inputmode="numeric"></label>
+      </div>
+      <fieldset><legend class="pa-lab">Challenge who? (up to 6)</legend>
+        <div class="pa-chal-pick">${pool.map((x) => `<label class="pa-chal-p"><input type="checkbox" name="who" value="${esc(x.id)}"><span>${esc(x.n)} <small>${esc(x.bow)}${x.ad ? " · adult" : ""}</small></span></label>`).join("")}</div></fieldset>
+      <p class="muted-s">Fair play like USA Archery: compound scores with the inner 10 (only X's count 10) and barebow gets the bonus above when other bows are in the challenge.</p>
+      <p class="join-error" id="pa-chal-err" role="alert" hidden></p>
+      <button class="btn btn-red" type="submit">Send challenge →</button></form>`
+      : `<p class="muted">Challenges use the team list from the leaderboard. Ask a coach to turn on team leaderboards first.</p>`) : ""}
+    ${active.map((c) => challengeCard(c, a)).join("")}
+    ${past.slice(0, 3).map((c) => challengeCard(c, a)).join("")}
+    ${!active.length && !past.length && !myInv.length && !chalForm ? `<p class="muted">Challenge up to 6 teammates to a one-week contest: best average, best score, most arrows or most days shot.</p>` : ""}
+  </section>`;
 }
 
 // Exact age on a date (NFAA and the Texas Ringer go by age on the day you shoot).
@@ -786,7 +895,7 @@ function divisionsPanel(a) {
   if (!dv) return "";
   const row = (org, val, note) => `<li><span class="pa-div-org">${org}</span><strong>${esc(val)}</strong><span class="muted-s">${note}</span></li>`;
   const usaTxt = ["50+", "60+", "70+"].includes(dv.usa) ? `${dv.usa} or Senior` : dv.usa;
-  return `<div class="pa-divs"><p class="pa-lab">${esc(a.firstName)}'s divisions${dv.age != null ? ` · age ${dv.age}` : ""}${a.parentArcher ? " · parent archer" : ""}</p>
+  return `<div class="pa-divs"><p class="pa-lab">${esc(a.firstName)}'s divisions${dv.age != null ? ` · age ${dv.age}` : ""}${a.parentArcher ? " · adult (parent)" : a.adult ? " · adult" : ""}</p>
     <ul>${row("USA Archery", usaTxt, "changes Jan 1")}${dv.nfaa ? row("NFAA / TFAA", dv.nfaa, "changes on birthday") + row("Texas Ringer", dv.ringer, "changes on birthday") : ""}</ul>
     ${dv.nfaa ? "" : `<p class="muted-s">Add the full birthday to see NFAA and Texas Ringer divisions.</p>`}
     ${!coachView && hasBday(a) && !bdayEdit ? `<p class="muted-s">Birthday: ${esc(fmtDate(parseYmd(a.birthDate)))} · <button type="button" class="link-btn" data-bdayedit>Change</button></p>` : ""}</div>`;
@@ -919,7 +1028,13 @@ function lbGroupFor(a) {
 function lbHistories() {
   if (lbCache && lbCache.n === results.length) return lbCache.map;
   const map = new Map();
-  for (const x of lbBoard.archers || []) map.set(x.id, historyFor({ id: x.id, firstName: x.key, lastName: "" }));
+  // Adults' tournament scores aren't public; the coach copies them onto the board for signed-in families.
+  const have = new Set(results.map((p) => p.id));
+  const extra = (lbBoard.adultResults || []).filter((p) => p && Array.isArray(p.sections) && !have.has(p.id));
+  const saved = results;
+  results = [...saved, ...extra];
+  try { for (const x of lbBoard.archers || []) map.set(x.id, historyFor({ id: x.id, firstName: x.key, lastName: "" })); }
+  finally { results = saved; }
   lbCache = { n: results.length, map };
   return map;
 }
@@ -929,10 +1044,10 @@ function leaderboardBlock(a) {
   if (!grp.bow) return "";
   const gsel = lbG || grp.g || "all";
   // Your own archer always uses the age class from their saved birthday; everyone else uses the coach-published list.
-  const team = (lbBoard.archers || []).map((x) => x.id === a.id ? { ...x, cls: grp.cls, bow: grp.bow, g: grp.g || x.g, ad: !!a.parentArcher || isAdultCls(grp.cls) } : x);
+  const team = (lbBoard.archers || []).map((x) => x.id === a.id ? { ...x, cls: grp.cls, bow: grp.bow, g: grp.g || x.g, ad: isAdultRec(a) || isAdultCls(grp.cls) } : x);
   if (!team.some((x) => x.id === a.id)) team.push({ id: a.id, n: `${a.firstName} ${String(a.lastName || "").slice(0, 1)}.`, key: nameKey(`${a.firstName}${a.lastName}`), bow: grp.bow, cls: grp.cls, g: grp.g });
   const adultOf = (x) => x.ad === true || isAdultCls(x.cls);
-  const meAdult = !!a.parentArcher || isAdultCls(grp.cls);
+  const meAdult = isAdultRec(a) || isAdultCls(grp.cls);
   const sameBow = team.filter((x) => x.bow === grp.bow && (x.id === a.id ? true : !lbHidden.has(x.id) && adultOf(x) === meAdult));
   // Age: your class when at least 3 archers in it are known, otherwise all ages (most birthdays aren't in yet).
   const known = grp.cls ? sameBow.filter((x) => x.cls === grp.cls).length : 0;
@@ -1098,7 +1213,7 @@ function render() {
   <div class="pa-top">
     <div><p class="eyebrow">${coachView ? "Coach preview · what this parent sees" : "Parents"}</p><h1 class="h2">My Archers</h1>
       <p class="muted">${coachView ? "" : `Signed in as ${esc(viewer.email)} · `}<button type="button" class="link-btn" data-signout>Sign out</button></p></div>
-    ${kids.length > 1 ? `<div class="pa-tabs" role="tablist" aria-label="Choose archer">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur}" data-kid="${i}">${esc(k.firstName)}${k.parentArcher ? " · parent" : ""}</button>`).join("")}</div>` : ""}
+    ${kids.length > 1 ? `<div class="pa-tabs" role="tablist" aria-label="Choose archer">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur}" data-kid="${i}">${esc(k.firstName)}${isAdultRec(k) ? " · adult" : ""}</button>`).join("")}</div>` : ""}
   </div>
 
   ${birthdayBlock(a)}
@@ -1132,6 +1247,7 @@ function render() {
         <div class="pa-sec-h"><h2 class="pa-h2" id="pa-glance-h">At a glance</h2></div>
         ${recordsBlock(a, hist)}
         <div class="pa-two">${goalsBlock(a, hist)}${leaderboardBlock(a)}</div>
+        ${challengesBlock(a)}
       </section>
 
       <section class="pa-sec" aria-labelledby="pa-scores-h">
@@ -1493,6 +1609,28 @@ root.addEventListener("click", async (e) => {
   if (e.target.closest("[data-waadd]")) { const box = $("#pa-wa .pa-wa-rows"); if (box.children.length < 8) { box.insertAdjacentHTML("beforeend", waRow({ rel: "Other" }, 9)); box.lastElementChild.querySelector("input").focus(); } return; }
   const wd = e.target.closest("[data-wadel]");
   if (wd) { const box = wd.closest(".pa-wa-rows"); wd.closest("[data-warow]").remove(); if (!box.children.length) box.insertAdjacentHTML("beforeend", waRow({}, 0)); return; }
+  if (e.target.closest("[data-chalform]")) { chalForm = !chalForm; chalMsg = ""; render(); return; }
+  const cy = e.target.closest("[data-chalyes]"), cn = e.target.closest("[data-chalno]"), cd = e.target.closest("[data-chaldel]");
+  if (cy || cn) {
+    const iv = invites.find((x) => x.id === (cy || cn).dataset[cy ? "chalyes" : "chalno"]);
+    if (!iv) return;
+    (cy || cn).disabled = true;
+    try {
+      await updateDoc(doc(db, "chal", iv.cid), cy ? { [`status.${iv.rid}`]: "in", emails: arrayUnion(myEmail()), lastBy: iv.rid } : { [`status.${iv.rid}`]: "out", lastBy: iv.rid });
+      await deleteDoc(doc(db, "chalinv", iv.id)).catch(() => {});
+      chalMsg = cy ? "You're in! Log your scores during the week." : "Challenge declined.";
+    } catch (ex) { chalMsg = "That didn't save: " + saveError(ex); }
+    await loadChallenges(); render(); return;
+  }
+  if (cd) {
+    if (!confirm("Cancel this challenge for everyone?")) return;
+    try {
+      const c = chals.find((x) => x.id === cd.dataset.chaldel);
+      for (const rid of c.members || []) await deleteDoc(doc(db, "chalinv", `${c.id}_${rid}`)).catch(() => {});
+      await deleteDoc(doc(db, "chal", c.id)); chalMsg = "Challenge cancelled.";
+    } catch (ex) { chalMsg = "Couldn't cancel: " + saveError(ex); }
+    await loadChallenges(); render(); return;
+  }
   const ap = e.target.closest("[data-addpanel]");
   if (ap) { addPanel = addPanel === ap.dataset.addpanel ? "" : ap.dataset.addpanel; editingId = null; sentNote = ""; render(); if (addPanel) $("#pa-addwrap")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
   if (e.target.closest("[data-closeadd]")) { addPanel = ""; editingId = null; render(); return; }
@@ -1711,5 +1849,59 @@ root.addEventListener("submit", async (e) => {
   } catch (ex) {
     btn.disabled = false; btn.textContent = "Add me →";
     err(ex && ex.code === "permission-denied" ? "We couldn't add you. You may already have an archer profile, or your email isn't verified yet. Ask a coach to help." : saveError(ex));
+  }
+});
+
+// New challenge + logging challenge scores.
+root.addEventListener("submit", async (e) => {
+  const f = e.target;
+  if (f.id === "pa-chalnew") {
+    e.preventDefault();
+    const err = (m) => { const x = $("#pa-chal-err"); x.textContent = m; x.hidden = false; };
+    const me = kids.find((k) => k.id === f.dataset.rid);
+    const who = [...f.querySelectorAll('input[name="who"]:checked')].map((i) => i.value);
+    if (!who.length) return err("Pick at least one archer to challenge.");
+    if (who.length > 6) return err("You can challenge up to 6 archers.");
+    const start = f.elements.start.value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || start < todayYmd()) return err("Pick a start date from today on.");
+    const metric = f.elements.metric.value, end = ymdAdd(start, 6);
+    const board = lbBoard.archers || [];
+    const meB = board.find((x) => x.id === me.id);
+    const names = { [me.id]: meB ? meB.n : shortName(me) }, bows = { [me.id]: (meB && meB.bow) || bowOf(me.division) };
+    for (const id of who) { const x = board.find((b) => b.id === id); names[id] = x ? x.n : "Archer"; bows[id] = x ? x.bow : ""; }
+    const btn = f.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = "Sending…";
+    try {
+      const ref = await addDoc(collection(db, "chal"), {
+        by: me.id, metric, face: f.elements.face.value, start, end, bonus: Math.max(0, Math.min(60, Math.round(+f.elements.bonus.value || 0))),
+        members: [me.id, ...who], names, bows, emails: [myEmail()], status: { [me.id]: "in" }, log: {}, lastBy: me.id, createdAt: serverTimestamp()
+      });
+      for (const rid of who) {
+        await setDoc(doc(db, "chalinv", `${ref.id}_${rid}`), { cid: ref.id, rid, from: names[me.id], metric, face: f.elements.face.value, start, end,
+          names: Object.entries(names).filter(([k]) => k !== rid).map(([, v]) => v), createdAt: serverTimestamp() });
+      }
+      chalForm = false; chalMsg = `Challenge sent to ${who.map((id) => names[id]).join(", ")}. It starts ${fmtDate(parseYmd(start))}.`;
+      await loadChallenges(); render();
+    } catch (ex) { btn.disabled = false; btn.textContent = "Send challenge →"; err(saveError(ex)); }
+    return;
+  }
+  if (f.classList && f.classList.contains("pa-chal-log")) {
+    e.preventDefault();
+    const c = chals.find((x) => x.id === f.dataset.chal), a = kids[cur], el = f.elements;
+    const errEl = f.querySelector(".join-error"), err = (m) => { errEl.textContent = m; errEl.hidden = false; };
+    const entry = { id: Date.now(), d: el.d.value };
+    if (!entry.d || entry.d < c.start || entry.d > c.end) return err("Pick a date inside the challenge week.");
+    if (el.s) {
+      const sc = Math.round(+el.s.value);
+      if (!(sc > 0)) return err("Please enter the score.");
+      entry.s = sc; entry.o = (FACE[c.face] || {}).out || 300; entry.x = Math.round(+el.x.value || 0);
+      if (el.t) { if (el.t.value === "") return err("Compound: enter how many 10s were not X's."); entry.t = Math.round(+el.t.value || 0); }
+    }
+    if (el.a) { const n = Math.round(+el.a.value || 0); if (c.metric === "arrows" && !(n > 0)) return err("How many arrows?"); if (n) entry.a = n; }
+    if (entry.s == null && !entry.a) return err("Add a score or arrows.");
+    try {
+      await updateDoc(doc(db, "chal", c.id), { [`log.${a.id}`]: arrayUnion(entry), lastBy: a.id });
+      chalMsg = "Logged!";
+      await loadChallenges(); render();
+    } catch (ex) { err(saveError(ex)); }
   }
 });
