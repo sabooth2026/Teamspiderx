@@ -1471,3 +1471,12 @@ tr.ev-past td{opacity:.55}
 .pa-ou-line{display:grid;gap:6px;max-width:420px;margin:8px 0}
 .famt-link{margin-top:6px;font-size:14px}.famt-link a{color:#FF6B6B;font-weight:600}
 .famres-box{margin-top:28px}.famres-h{margin:0 0 4px;font-size:20px}.famres-item .tourn-meta{display:block}.famres-item a{color:#FF6B6B}
+
+/* Records on the player card */
+.pcard-recs { margin-top: 8px; }
+.pcard-rtag { display: inline-block; margin: 0 3px 4px; padding: 3px 8px 2px; border-radius: 999px; font: 800 10.5px/1.2 var(--display); letter-spacing: .14em; text-transform: uppercase; }
+.pcard-rtag-w { background: linear-gradient(135deg, #F7E08A, #D4B062); color: #1A1406; }
+.pcard-rtag-n { background: #0D1F8C; color: #fff; box-shadow: inset 0 0 0 1px #D3122F; }
+.pcard-recs ul { list-style: none; margin: 2px 0 0; padding: 0; font-size: 11px; line-height: 1.35; color: #CFCFCF; }
+.pcard-recs li b { color: #fff; font-weight: 700; margin-right: 2px; }
+.pcard-recs li i { color: #8E8E8E; font-style: normal; }
