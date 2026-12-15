@@ -160,7 +160,7 @@
       <div class="pr-row">
         <fieldset class="seg"><legend class="sr-only">Indoor or outdoor</legend><label><input type="radio" name="program" value="indoor" checked><span>Indoor</span></label><label><input type="radio" name="program" value="outdoor"><span>Outdoor</span></label></fieldset>
         <label class="field"><span>Bow</span><select name="bow"><option>Compound</option><option>Bowhunter</option><option>Recurve</option><option>Barebow</option></select></label>
-        <label class="field" id="pr-round-f"><span>Round</span><select name="round"><option value="FITA 40cm">FITA 40cm (30 arrows)</option><option value="NFAA">NFAA (60 arrows)</option></select></label>
+        <label class="field" id="pr-round-f"><span>Round</span><select name="round"><option value="FITA 40cm">FITA 40cm (30 arrows)</option><option value="FITA 60cm" data-rb>FITA 60cm (30 arrows · Purple to Red only)</option><option value="NFAA">NFAA (60 arrows)</option></select></label>
         <label class="field" id="pr-idist-f"><span>Distance</span><select name="idist" required><option value="">Choose…</option><option value="10 yd">10 yards</option><option value="20 yd">20 yards (or 18m)</option></select></label>
         <label class="field" id="pr-dist-f" hidden><span>Distance</span><select name="distance"></select></label>
       </div>
@@ -210,7 +210,7 @@
     </div>
   </div>
 </footer>
-<script type="module" src="js/awards.js?v=13"></script>
+<script type="module" src="js/awards.js?v=14"></script>
 <script>try { if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } catch (e) {}</script>
 </body>
 </html>
