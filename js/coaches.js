@@ -11,6 +11,7 @@ import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://ww
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
 import { pcardHTML } from "./pcard.js?v=7";
 import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor, INDOOR_DISTANCES, indoorDistLabel, isTenYards, TEN_YARD_MAX, SIXTY_ROUND, SIXTY_MAX, sixtyBow } from "./pins-core.js?v=6";
+import { fourhPdfFromLink, parseFourhPdf, fourhRank, fourhCat } from "./fourh.js?v=1";
 import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason, parseAsaLink, asaMenus, parseIanseoLink, computeIanseo } from "./results-core.js?v=10";
 
 const app = initializeApp(firebaseConfig);
@@ -1631,7 +1632,7 @@ async function loadTournaments() {
     <li class="tourn-item">
       <button class="tourn-open" data-open="${esc(t.id)}">
         <span class="tourn-name">${esc(t.name)}</span>
-        <span class="tourn-meta">${esc(t.startDate || "")} · ${esc(t.location || "")} · ${{ be: "Between Ends", eosa: "Eyes on Score (archive)", eos: "Eyes on Score", tfaa: "Texas Field Archery", asa: "ASA", ianseo: "Ianseo", eosweb: "eyesonscore.com (saved copy)", lfaa: "Louisiana Field Archery (saved copy)" }[t.source] || ""}</span>
+        <span class="tourn-meta">${esc(t.startDate || "")} · ${esc(t.location || "")} · ${{ be: "Between Ends", eosa: "Eyes on Score (archive)", eos: "Eyes on Score", tfaa: "Texas Field Archery", asa: "ASA", ianseo: "Ianseo", "4h": "Texas 4-H (results PDF)", eosweb: "eyesonscore.com (saved copy)", lfaa: "Louisiana Field Archery (saved copy)" }[t.source] || ""}</span>
       </button>
       <button class="link-btn danger" data-tdel="${esc(t.id)}">Remove</button>
     </li>`).join("") : `<li class="empty">No tournaments yet. Add one above.</li>`;
@@ -1786,10 +1787,12 @@ function onSourceChange() {
   $("#tourn-asa-date").hidden = !isA;
   const isI = $("#tourn-source").value === "ianseo";
   $("#tourn-input").placeholder = isA ? "Paste the asaarchery.com event-scores link" : isI ? "Paste the ianseo.net competition link" : "Paste a tournament link or ID, or type its name";
+  const isF = $("#tourn-source").value === "4h";
   const isT = $("#tourn-source").value === "tfaa";
-  $("#tourn-input").hidden = isT;
-  $("#tourn-input").required = !isT;
-  $("#tourn-submit").hidden = isT;
+  $("#tourn-input").hidden = isT || isF;
+  $("#tourn-input").required = !isT && !isF;
+  $("#tourn-submit").hidden = isT || isF;
+  $("#fourh-picker").hidden = !isF;
   $("#tfaa-picker").hidden = !isT;
   $("#tourn-pick-wrap").hidden = true;
   if (isT) tfaaInit();
@@ -2049,7 +2052,7 @@ async function showResults(id, quiet) {
   }
   try {
     // Old eyesonscore.com web pages: copied once into the public results, nothing to pull again.
-    if (t.source === "eosweb" || t.source === "lfaa") {
+    if (t.source === "eosweb" || t.source === "lfaa" || t.source === "4h") {
       const p = await readPublic(t.id);
       if (!p) throw new Error("No saved copy of these results.");
       renderSections(p.sections || []);
@@ -2176,6 +2179,7 @@ async function publishResults(t, sections) {
     onHome: prev ? prev.onHome !== false : true, status: (prev && prev.status) || "auto",
     season: t.season || (prev && prev.season) || "", groupOverride: (prev && prev.groupOverride) || "",
     ...(t.organizer && /\bNFAA|Field Archery Association/i.test(t.organizer) ? { org: "nfaa" } : {}),
+    ...(t.source === "4h" ? { org: "4h" } : {}),
     sections: withRows.map((s) => ({ name: s.name, innerLabel: s.innerLabel, bracket: !!s.bracket, rows: publicRows(s.rows) })),
     keys: [...new Set(withRows.flatMap((s) => s.rows.map((r) => r.key)))],
     // Names typed differently at the event, matched by the Eyes on Score code: lets the live Results page keep them.
@@ -3316,7 +3320,7 @@ $("#tourn-refresh").addEventListener("click", async (e) => {
   let ok = 0, bad = 0;
   for (const [i, t] of tournaments.entries()) {
     note.textContent = `Refreshing ${i + 1} of ${tournaments.length}: ${t.name}…`;
-    if (t.source === "eosweb" || t.source === "lfaa") { ok++; continue; } // saved copy of an old eyesonscore.com page
+    if (t.source === "eosweb" || t.source === "lfaa" || t.source === "4h") { ok++; continue; } // saved copy of an old eyesonscore.com page
     try {
       const { sections } = await pullResults(t);
       applyRoundFix(t, sections);
@@ -3824,6 +3828,7 @@ function tpIndoorRound(org, bow, cat, a, name) {
     if (cls <= 15) return SIXTY_ROUND;
   }
   if (org === "vegas" && bow === "Recurve" && /youth|young adult/i.test(c) && !/championship/i.test(c)) return SIXTY_ROUND;
+  if (org === "4h") return SIXTY_ROUND; // Texas 4-H Indoor Match: Recurve, Barebow and NASP shoot a 60cm face
   return base;
 }
 const tpBow = (d) => { const b = lbBow(d); return b === "Fixed Pins" || b === "Bowhunter" ? "Bowhunter" : b; };
@@ -3849,6 +3854,7 @@ async function autoTournamentPins() {
         const q = sec && sec.rows.find((r) => nameKey(r.name, "") === key);
         if (!q || !q.total) continue;
         fresh.push(p.id);
+        if (/\b9 ?m\b/i.test(q.cat || "")) continue; // 4-H Junior first-year 9m round: not a pin distance
         const prog = tpProgram(p, q), org = tpOrg(p), rounds = tpRounds(q, org, prog);
         const rs = Array.isArray(q.rs) && q.rs.length ? q.rs : null;
         if (!rs && rounds !== 1) continue; // only a total for several rounds: can't tell the best round
@@ -4256,4 +4262,121 @@ $("#a-eos").addEventListener("click", async (e) => {
     e.target.closest(".eos-code").remove();
     flash("Code unlinked. It won't be linked to this archer again.");
   } catch (err) { flash("Couldn't unlink: " + err.message, "err"); }
+});
+
+/* Texas 4-H: read the results PDF (link or upload), check our archers, then save to Results.
+   Also works by hand: add each archer's class, score and place. */
+const fourh = { rows: [], pick: [] };
+const FH_BOWS = ["Compound Aided", "Compound Unaided", "Barebow", "Recurve", "NASP"];
+const FH_DIVS = ["Junior", "Intermediate", "Senior"];
+function fourhRender() {
+  const box = $("#fourh-review");
+  box.hidden = false;
+  const opts = (list, v) => list.map((x) => `<option${x === v ? " selected" : ""}>${esc(x)}</option>`).join("");
+  const rosterOpts = roster.filter((a) => a.firstName).slice().sort((a, b) => rosterName(a).localeCompare(rosterName(b)))
+    .map((a) => `<option value="${esc(a.id)}">${esc(rosterName(a))}</option>`).join("");
+  box.innerHTML = `
+    <p class="muted-s" style="margin:12px 0 6px">${fourh.rows.length ? `Read ${fourh.rows.length} archers from the PDF. ` : ""}${fourh.pick.filter((x) => x.on).length} SPIDERx archer${fourh.pick.filter((x) => x.on).length === 1 ? "" : "s"} will be saved. Check the boxes, fix anything that's off, then save.</p>
+    <div class="table-wrap"><table class="ctable fh-table">
+      <thead><tr><th></th><th>Archer</th><th>Bow class</th><th>Division</th><th>1st year</th><th>Score</th><th>Place</th><th>Of</th></tr></thead>
+      <tbody>${fourh.pick.map((x, i) => `<tr data-fh="${i}">
+        <td><input type="checkbox" data-k="on"${x.on ? " checked" : ""} aria-label="Save this archer"></td>
+        <td><strong>${esc(x.rosterName)}</strong>${x.listedAs ? `<div class="muted-s">listed as “${esc(x.listedAs)}”${x.maybe ? " · possible match" : ""}</div>` : ""}${x.county ? `<div class="muted-s">${esc(x.county)} County</div>` : ""}</td>
+        <td><select data-k="bow">${opts(FH_BOWS, x.bow)}</select></td>
+        <td><select data-k="division">${opts(FH_DIVS, x.division)}</select></td>
+        <td><input type="checkbox" data-k="firstYear"${x.firstYear ? " checked" : ""} aria-label="First year"></td>
+        <td><input type="number" data-k="score" min="0" max="600" value="${x.score}" style="width:76px"></td>
+        <td><input type="number" data-k="place" min="1" value="${x.place || ""}" style="width:64px"></td>
+        <td><input type="number" data-k="of" min="1" value="${x.of || ""}" style="width:64px"></td></tr>`).join("") || `<tr><td colspan="8" class="muted-s">No SPIDERx archers yet. ${fourh.rows.length ? "None of our roster names are in this PDF." : "Add them below."}</td></tr>`}</tbody>
+    </table></div>
+    <div class="fh-add"><select id="fh-add-who"><option value="">+ Add an archer by hand…</option>${rosterOpts}</select></div>
+    <div class="tfaa-foot"><span class="muted-s">Places are worked out within each class from the whole PDF. A Junior first-year score of 300 or less counts as the 9m round (no pins).</span>
+      <button id="fourh-save" class="btn btn-red" type="button">Save to Results</button></div>`;
+}
+$("#fourh-read").addEventListener("click", async () => {
+  const file = $("#fourh-file").files[0], link = $("#fourh-link").value.trim();
+  if (!file && !link) return flash("Paste the 4-H results PDF link, or upload the PDF.", "err");
+  const btn = $("#fourh-read");
+  btn.disabled = true; btn.textContent = "Reading…";
+  try {
+    if (!roster.length) await loadRoster();
+    const bytes = file ? new Uint8Array(await file.arrayBuffer()) : await fourhPdfFromLink(link);
+    const rows = fourhRank(await parseFourhPdf(bytes));
+    if (!rows.length) throw new Error("No score rows found in that PDF. You can type the scores by hand instead.");
+    fourh.rows = rows;
+    fourh.pick = [];
+    const used = new Set();
+    for (const r of rows) {
+      let a = matchRoster(r.first, r.last), maybe = false;
+      if (!a) { const c = roster.filter((x) => eosNameClose(x, r.first, r.last)); if (c.length === 1) { a = c[0]; maybe = true; } }
+      if (!a || used.has(a.id + fourhCat(r))) continue;
+      used.add(a.id + fourhCat(r));
+      const listed = `${r.first} ${r.last}`;
+      fourh.pick.push({ id: a.id, rosterName: `${a.firstName} ${a.lastName}`, listedAs: maybe || nameKey(listed, "") !== nameKey(a.firstName, a.lastName) ? listed : "", maybe,
+        on: !maybe, county: r.county, bow: r.bow, division: r.division, firstYear: r.firstYear, score: r.score, place: r.place, of: r.of });
+    }
+    if (!$("#fourh-name").value.trim()) {
+      const y = (/(20\d\d)/.exec(file ? file.name : link) || [])[1] || "";
+      $("#fourh-name").value = `${y ? y + " " : ""}Texas 4-H Indoor Archery Match`;
+    }
+    fourhRender();
+  } catch (err) { flash("Couldn't read the 4-H PDF: " + err.message, "err"); }
+  finally { btn.disabled = false; btn.textContent = "Read PDF"; }
+});
+$("#fourh-manual").addEventListener("click", async () => {
+  if (!roster.length) await loadRoster().catch(() => {});
+  if (!$("#fourh-name").value.trim()) $("#fourh-name").value = `${new Date().getFullYear()} Texas 4-H Indoor Archery Match`;
+  fourhRender();
+});
+$("#fourh-review").addEventListener("change", (e) => {
+  if (e.target.id === "fh-add-who") {
+    const a = roster.find((x) => x.id === e.target.value);
+    if (!a) return;
+    fourh.pick.push({ id: a.id, rosterName: `${a.firstName} ${a.lastName}`, listedAs: "", on: true, county: "", bow: lbBow(a.division) === "Compound" ? "Compound Aided" : lbBow(a.division) || "Recurve",
+      division: "Junior", firstYear: false, score: 0, place: "", of: "" });
+    return fourhRender();
+  }
+  const tr = e.target.closest("tr[data-fh]");
+  if (!tr) return;
+  const x = fourh.pick[+tr.dataset.fh], k = e.target.dataset.k;
+  if (!x || !k) return;
+  x[k] = e.target.type === "checkbox" ? e.target.checked : e.target.type === "number" ? (e.target.value === "" ? "" : +e.target.value) : e.target.value;
+  // Class or score changed and the PDF was read: work the place out again from the whole PDF.
+  if (fourh.rows.length && ["bow", "division", "firstYear", "score"].includes(k)) {
+    const peers = fourh.rows.filter((r) => r.bow === x.bow && r.division === x.division && r.firstYear === x.firstYear && !(nameKey(`${r.first} ${r.last}`, "") === nameKey(x.listedAs || x.rosterName, "")));
+    x.of = peers.length + 1;
+    x.place = peers.filter((r) => r.score > (+x.score || 0)).length + 1;
+    fourhRender();
+  }
+});
+document.addEventListener("click", async (e) => {
+  if (e.target.id !== "fourh-save") return;
+  const name = $("#fourh-name").value.trim(), date = $("#fourh-date").value, link = $("#fourh-link").value.trim();
+  if (!name) { $("#fourh-name").focus(); return flash("Give the tournament a name.", "err"); }
+  if (!date) { $("#fourh-date").focus(); return flash("Pick the date of the match (the 4-H PDF doesn't list it).", "err"); }
+  const keep = fourh.pick.filter((x) => x.on && +x.score > 0);
+  if (!keep.length) return flash("Check at least one archer with a score.", "err");
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50);
+  const id = `4h-${date}-${slug}`;
+  const t = { id, source: "4h", extId: link, name: /\b4-?h\b/i.test(name) ? name : `${name} (4-H)`, location: $("#fourh-loc").value.trim(), startDate: date, endDate: "" };
+  const rows = keep.map((x) => {
+    const short = x.division === "Junior" && x.firstYear && +x.score <= 300;
+    return { name: x.rosterName, cat: fourhCat({ ...x, short }), target: "", total: +x.score, inner: 0, tens: 0, arrows: short ? 30 : 60,
+      rank: +x.place || null, of: +x.of || null, key: nameKey(x.rosterName, ""), ...(x.listedAs ? { listedAs: x.listedAs } : {}) };
+  });
+  const btn = e.target;
+  btn.disabled = true;
+  try {
+    await setDoc(doc(db, "tournaments", id), { source: "4h", extId: link, link, name: t.name, location: t.location, startDate: date, endDate: "", org: "4h",
+      addedBy: auth.currentUser.email, addedAt: serverTimestamp() });
+    await publishResults(t, [{ name: "Results", innerLabel: "Xs", rows }]);
+    flash(`Saved ${t.name}: ${rows.length} archer${rows.length === 1 ? "" : "s"}.`);
+    fourh.rows = []; fourh.pick = [];
+    $("#fourh-review").hidden = true; $("#fourh-review").innerHTML = "";
+    ["#fourh-link", "#fourh-name", "#fourh-date", "#fourh-loc"].forEach((s) => { $(s).value = ""; });
+    $("#fourh-file").value = "";
+    await loadTournaments();
+    showResults(id);
+  } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+  finally { btn.disabled = false; }
 });
