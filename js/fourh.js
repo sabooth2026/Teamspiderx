@@ -30,6 +30,11 @@ async function pdfLines(bytes) {
   const { getDocument } = await pdfjs();
   const pdf = await getDocument({ data: bytes }).promise;
   const lines = [];
+  // When the PDF was made (a good first guess at the match date: the 4-H PDF doesn't print one).
+  try {
+    const m = /D:(\d{4})(\d{2})(\d{2})/.exec(((await pdf.getMetadata()).info || {}).CreationDate || "");
+    if (m) lines.made = `${m[1]}-${m[2]}-${m[3]}`;
+  } catch { /* no metadata */ }
   for (let p = 1; p <= pdf.numPages; p++) {
     const page = await pdf.getPage(p);
     const tc = await page.getTextContent();
@@ -106,6 +111,7 @@ export async function parseFourhPdf(bytes) {
     const bow = bowM ? niceBow(bowM[1]) : heading;
     out.push({ first: cap(first), last: cap(last), county: cap(county), division: cap(divM[1]), firstYear: fy, bow, score: +scoreCell.s });
   }
+  out.made = lines.made || "";
   return out;
 }
 

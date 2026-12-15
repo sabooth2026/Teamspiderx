@@ -11,7 +11,7 @@ import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://ww
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
 import { pcardHTML } from "./pcard.js?v=7";
 import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor, INDOOR_DISTANCES, indoorDistLabel, isTenYards, TEN_YARD_MAX, SIXTY_ROUND, SIXTY_MAX, sixtyBow } from "./pins-core.js?v=6";
-import { fourhPdfFromLink, parseFourhPdf, fourhRank, fourhCat } from "./fourh.js?v=1";
+import { fourhPdfFromLink, parseFourhPdf, fourhRank, fourhCat } from "./fourh.js?v=2";
 import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason, parseAsaLink, asaMenus, parseIanseoLink, computeIanseo } from "./results-core.js?v=10";
 
 const app = initializeApp(firebaseConfig);
@@ -4266,7 +4266,7 @@ $("#a-eos").addEventListener("click", async (e) => {
 
 /* Texas 4-H: read the results PDF (link or upload), check our archers, then save to Results.
    Also works by hand: add each archer's class, score and place. */
-const fourh = { rows: [], pick: [] };
+const fourh = { rows: [], pick: [], date: "", loc: "", src: "" };
 const FH_BOWS = ["Compound Aided", "Compound Unaided", "Barebow", "Recurve", "NASP"];
 const FH_DIVS = ["Junior", "Intermediate", "Senior"];
 function fourhRender() {
@@ -4276,7 +4276,10 @@ function fourhRender() {
   const rosterOpts = roster.filter((a) => a.firstName).slice().sort((a, b) => rosterName(a).localeCompare(rosterName(b)))
     .map((a) => `<option value="${esc(a.id)}">${esc(rosterName(a))}</option>`).join("");
   box.innerHTML = `
-    <p class="muted-s" style="margin:12px 0 6px">${fourh.rows.length ? `Read ${fourh.rows.length} archers from the PDF. ` : ""}${fourh.pick.filter((x) => x.on).length} SPIDERx archer${fourh.pick.filter((x) => x.on).length === 1 ? "" : "s"} will be saved. Check the boxes, fix anything that's off, then save.</p>
+    <div class="fh-meta"><label><span class="tfaa-label">Date of the match</span><input id="fourh-date" type="date" value="${esc(fourh.date)}"></label>
+      <label><span class="tfaa-label">Location (optional)</span><input id="fourh-loc" type="text" value="${esc(fourh.loc)}"></label>
+      ${fourh.date && fourh.rows.length ? `<span class="muted-s">Date is a guess from when the PDF was made: check it.</span>` : ""}</div>
+    <p class="muted-s" style="margin:12px 0 6px">${fourh.rows.length ? `Read ${fourh.rows.length} archers from ${esc(fourh.src)}. ` : ""}${fourh.pick.filter((x) => x.on).length} SPIDERx archer${fourh.pick.filter((x) => x.on).length === 1 ? "" : "s"} will be saved. Check the boxes, fix anything that's off, then save.</p>
     <div class="table-wrap"><table class="ctable fh-table">
       <thead><tr><th></th><th>Archer</th><th>Bow class</th><th>Division</th><th>1st year</th><th>Score</th><th>Place</th><th>Of</th></tr></thead>
       <tbody>${fourh.pick.map((x, i) => `<tr data-fh="${i}">
@@ -4293,18 +4296,18 @@ function fourhRender() {
     <div class="tfaa-foot"><span class="muted-s">Places are worked out within each class from the whole PDF. A Junior first-year score of 300 or less counts as the 9m round (no pins).</span>
       <button id="fourh-save" class="btn btn-red" type="button">Save to Results</button></div>`;
 }
-$("#fourh-read").addEventListener("click", async () => {
-  const file = $("#fourh-file").files[0], link = $("#fourh-link").value.trim();
-  if (!file && !link) return flash("Paste the 4-H results PDF link, or upload the PDF.", "err");
-  const btn = $("#fourh-read");
-  btn.disabled = true; btn.textContent = "Reading…";
+async function fourhRead(file, link) {
+  $("#fourh-note").textContent = "Reading the PDF…";
   try {
     if (!roster.length) await loadRoster();
     const bytes = file ? new Uint8Array(await file.arrayBuffer()) : await fourhPdfFromLink(link);
-    const rows = fourhRank(await parseFourhPdf(bytes));
-    if (!rows.length) throw new Error("No score rows found in that PDF. You can type the scores by hand instead.");
+    const parsed = await parseFourhPdf(bytes);
+    const rows = fourhRank(parsed);
+    if (!rows.length) throw new Error("no score rows found in it. You can type the scores by hand instead.");
     fourh.rows = rows;
     fourh.pick = [];
+    fourh.src = file ? file.name : "the PDF";
+    fourh.date = fourh.date || parsed.made || "";
     const used = new Set();
     for (const r of rows) {
       let a = matchRoster(r.first, r.last), maybe = false;
@@ -4316,17 +4319,38 @@ $("#fourh-read").addEventListener("click", async () => {
         on: !maybe, county: r.county, bow: r.bow, division: r.division, firstYear: r.firstYear, score: r.score, place: r.place, of: r.of });
     }
     if (!$("#fourh-name").value.trim()) {
-      const y = (/(20\d\d)/.exec(file ? file.name : link) || [])[1] || "";
+      const y = (/(20\d\d)/.exec(file ? file.name : link) || [])[1] || (fourh.date || "").slice(0, 4);
       $("#fourh-name").value = `${y ? y + " " : ""}Texas 4-H Indoor Archery Match`;
     }
+    $("#fourh-note").textContent = `Read ${fourh.src}.`;
     fourhRender();
-  } catch (err) { flash("Couldn't read the 4-H PDF: " + err.message, "err"); }
-  finally { btn.disabled = false; btn.textContent = "Read PDF"; }
+  } catch (err) {
+    $("#fourh-note").textContent = "The PDF is read as soon as you add it.";
+    flash("Couldn't read the 4-H PDF: " + err.message, "err");
+  }
+}
+$("#fourh-file").addEventListener("change", () => { const f = $("#fourh-file").files[0]; if (f) { $("#fourh-link").value = ""; fourhRead(f, ""); } });
+const fourhLinkGo = () => { const v = $("#fourh-link").value.trim(); if (/^https?:\/\/\S+\.pdf(\?.*)?$/i.test(v)) { $("#fourh-file").value = ""; fourhRead(null, v); } };
+$("#fourh-link").addEventListener("change", fourhLinkGo);
+$("#fourh-link").addEventListener("paste", () => setTimeout(fourhLinkGo, 0));
+const fhDrop = $("#fourh-drop");
+["dragenter", "dragover"].forEach((ev) => fhDrop.addEventListener(ev, (e) => { e.preventDefault(); fhDrop.classList.add("over"); }));
+["dragleave", "drop"].forEach((ev) => fhDrop.addEventListener(ev, () => fhDrop.classList.remove("over")));
+fhDrop.addEventListener("drop", (e) => {
+  e.preventDefault();
+  const f = [...(e.dataTransfer.files || [])].find((x) => /pdf$/i.test(x.type) || /\.pdf$/i.test(x.name));
+  if (!f) return flash("Drop a PDF file.", "err");
+  $("#fourh-link").value = "";
+  fourhRead(f, "");
 });
 $("#fourh-manual").addEventListener("click", async () => {
   if (!roster.length) await loadRoster().catch(() => {});
   if (!$("#fourh-name").value.trim()) $("#fourh-name").value = `${new Date().getFullYear()} Texas 4-H Indoor Archery Match`;
   fourhRender();
+});
+$("#fourh-review").addEventListener("input", (e) => {
+  if (e.target.id === "fourh-date") fourh.date = e.target.value;
+  if (e.target.id === "fourh-loc") fourh.loc = e.target.value;
 });
 $("#fourh-review").addEventListener("change", (e) => {
   if (e.target.id === "fh-add-who") {
@@ -4371,9 +4395,10 @@ document.addEventListener("click", async (e) => {
       addedBy: auth.currentUser.email, addedAt: serverTimestamp() });
     await publishResults(t, [{ name: "Results", innerLabel: "Xs", rows }]);
     flash(`Saved ${t.name}: ${rows.length} archer${rows.length === 1 ? "" : "s"}.`);
-    fourh.rows = []; fourh.pick = [];
+    fourh.rows = []; fourh.pick = []; fourh.date = ""; fourh.loc = ""; fourh.src = "";
+    $("#fourh-note").textContent = "The PDF is read as soon as you add it.";
     $("#fourh-review").hidden = true; $("#fourh-review").innerHTML = "";
-    ["#fourh-link", "#fourh-name", "#fourh-date", "#fourh-loc"].forEach((s) => { $(s).value = ""; });
+    ["#fourh-link", "#fourh-name"].forEach((s) => { $(s).value = ""; });
     $("#fourh-file").value = "";
     await loadTournaments();
     showResults(id);
