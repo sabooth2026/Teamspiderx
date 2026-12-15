@@ -2635,7 +2635,7 @@ async function saveEvents(msg) {
   renderEvents();
   if (msg) flash(msg);
 }
-const ORGS = ["USA Archery", "TFAA", "NFAA", "ASA", "4-H", "HLSR", "Team SPIDERx"];
+const ORGS = ["USA Archery", "TSAA", "TFAA", "NFAA", "ASA", "4-H", "HLSR", "Team SPIDERx"];
 function openEvent(e, copy = false) {
   editingEvent = e && !copy ? e : null;
   $("#event-title").textContent = editingEvent ? "Edit tournament" : copy ? "Copy tournament" : "Add tournament";

@@ -384,6 +384,7 @@ function programOf(p, row) {
 // Which organization a tournament belongs to. Each has its own season best and average.
 const ORGS = [
   { id: "usa", name: "USA Archery", color: "#60A5FA" },
+  { id: "tsaa", name: "TSAA", color: "#E879F9" },
   { id: "nfaa", name: "NFAA", color: "#F5B942" },
   { id: "vegas", name: "Vegas", color: "#F472B6" },
   { id: "lancaster", name: "Lancaster", color: "#4ADE80" },
@@ -410,6 +411,8 @@ function orgOf(p) {
   if (p.org && ORG[p.org]) return p.org;
   if (p.source === "tfaa" || /\btfaa\b|texas field/i.test(n)) return "tfaa";
   if (/\bnfaa\b|sectional|shooter'?s? school/i.test(n)) return "nfaa";
+  // TSAA: Texas State Archery Association (USA Archery's Texas state association, state indoor/outdoor championships).
+  if (p.org === "tsaa" || /\btsaa\b|texas state archery|texas state (indoor|outdoor) championship/i.test(n)) return "tsaa";
   if (p.source === "be" || /usa archery|joad|usat|nationals|aggie|jod/i.test(n)) return "usa";
   return "other";
 }
@@ -806,7 +809,7 @@ const CH_SCORE = new Set(["avg", "best", "dhigh", "ou"]);
 const chSealed = (c, rid, me) => !coachView && rid !== me && c.end >= todayYmd();
 const chLog = (c, rid, me) => ((c.log || {})[rid] || []).filter((e) => e.d >= c.start && e.d <= c.end && !(chSealed(c, rid, me) && e.d >= todayYmd()));
 // Season average on a target face (practice logged on the site + tournament rounds), for Over / Under.
-const OU_ORGS = { nfaa5: ["nfaa", "tfaa", "sywab"], fita18: ["usa", "hlsr", "4h"], vegas: ["vegas"], ringer: ["ringer"], lancaster: ["lancaster"], fita: ["usa"], otarget: ["usa"] };
+const OU_ORGS = { nfaa5: ["nfaa", "tfaa", "sywab"], fita18: ["usa", "tsaa", "hlsr", "4h"], vegas: ["vegas"], ringer: ["ringer"], lancaster: ["lancaster"], fita: ["usa", "tsaa"], otarget: ["usa", "tsaa"] };
 function seasonAvg(a, faceId) {
   const f = FACE[faceId];
   if (!f) return { avg: null, n: 0 };
@@ -1403,7 +1406,7 @@ function goalsBlock(a, hist) {
 }
 
 // Practice average vs tournament average on the same target face, as points per round.
-const FACE_ORGS = { vegas: ["vegas"], nfaa5: ["nfaa", "tfaa", "sywab"], fita18: ["usa", "hlsr", "4h"], ringer: ["ringer"], lancaster: ["lancaster"], fita: ["usa"], nfaa: ["nfaa", "tfaa"], otarget: ["usa"], ofield: ["nfaa", "tfaa"] };
+const FACE_ORGS = { vegas: ["vegas"], nfaa5: ["nfaa", "tfaa", "sywab"], fita18: ["usa", "tsaa", "hlsr", "4h"], ringer: ["ringer"], lancaster: ["lancaster"], fita: ["usa", "tsaa"], nfaa: ["nfaa", "tfaa"], otarget: ["usa", "tsaa"], ofield: ["nfaa", "tfaa"] };
 const faceRound = (f) => f.out > 420 ? f.out / 2 : f.out;
 function gapBlock(a, hist) {
   const inSeason = (d) => seasonSel === "all" || seasonOf(d) === seasonSel;
@@ -1746,7 +1749,7 @@ function addTournamentBlock(a) {
         <label class="field"><span>Start date</span><input name="start" type="date" required min="${todayYmd()}"></label>
         <label class="field"><span>End date (optional)</span><input name="end" type="date" min="${todayYmd()}"></label>
         <label class="field"><span>Location</span><input name="place" maxlength="120" placeholder="Range, city"></label>
-        <label class="field"><span>Organization</span><select name="org">${["USA Archery", "TFAA", "NFAA", "ASA", "Vegas", "Lancaster", "Texas Ringer", "4-H", "HLSR Target", "HLSR 3D", "Other"].map((o) => `<option>${o}</option>`).join("")}</select></label>
+        <label class="field"><span>Organization</span><select name="org">${["USA Archery", "TSAA", "TFAA", "NFAA", "ASA", "Vegas", "Lancaster", "Texas Ringer", "4-H", "HLSR Target", "HLSR 3D", "Other"].map((o) => `<option>${o}</option>`).join("")}</select></label>
         <label class="field pa-wide"><span>Registration link</span><input name="link" type="url" required maxlength="500" placeholder="https://…"></label>
         <label class="field pa-wide"><span>Notes for the coaches (optional)</span><input name="notes" maxlength="300" placeholder="Divisions, deadlines, anything useful"></label>
         <p class="join-error pa-wide" id="pa-upcoming-err" role="alert" hidden></p>
