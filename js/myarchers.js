@@ -15,7 +15,7 @@ import {
 import { getFirestore, collection, query, where, getDocs, getDoc, doc, addDoc, setDoc, deleteDoc, updateDoc, arrayUnion, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
 import { pcardHTML } from "./pcard.js?v=6";
-import { PINS, mergeChart, needText, columnFor } from "./pins-core.js?v=4";
+import { PINS, mergeChart, needText, columnFor, SIXTY_ROUND, sixtyBow } from "./pins-core.js?v=5";
 import { BE_API, eosGet } from "./results-core.js?v=9";
 
 const app = initializeApp(firebaseConfig);
@@ -1052,6 +1052,17 @@ function coachChalBlock(a) {
 
 /* ---------- Pin from an online tournament score: no score card needed (online results are official) ---------- */
 const PIN_ROUND = { usa: "FITA 40cm", hlsr: "FITA 40cm", "4h": "FITA 40cm", vegas: "FITA 40cm", nfaa: "NFAA", tfaa: "NFAA", sywab: "NFAA" };
+// USA Archery: Recurve and Barebow U15 and younger shoot a 60cm face; Vegas youth and young adult recurve too (not the
+// Young Adult Championship). A 60cm score earns Purple through Red only.
+function pinRound(h, bow) {
+  const base = PIN_ROUND[h.org] || "";
+  if (base !== "FITA 40cm" || !sixtyBow(bow)) return base;
+  const c = String(h.cat || h.division || "");
+  const m = /\bU(\d{1,2})\b/i.exec(c);
+  if (h.org === "usa" && m && +m[1] <= 15) return SIXTY_ROUND;
+  if (h.org === "vegas" && bow === "Recurve" && /youth|young adult/i.test(c) && !/championship/i.test(c)) return SIXTY_ROUND;
+  return base;
+}
 const pinBow = (d) => { const b = bowOf(d); return b === "Fixed Pins" || b === "Bowhunter" ? "Bowhunter" : b || "Compound"; };
 function pinChoices(a, hist) {
   return hist.filter((h) => !h.manual && !String(h.id).startsWith("fam-") && h.exact && h.bestRound != null && h.date
@@ -2035,7 +2046,7 @@ root.addEventListener("click", async (e) => {
   if (pu) {
     const a = kids[cur], h = historyFor(a).find((x) => x.id === pu.dataset.pinuse);
     if (!h) return;
-    const online = { tid: h.id, program: h.program, bow: pinBow(a.division), round: h.program === "indoor" ? PIN_ROUND[h.org] : "", score: Math.round(h.bestRound),
+    const online = { tid: h.id, program: h.program, bow: pinBow(a.division), round: h.program === "indoor" ? pinRound(h, pinBow(a.division)) : "", score: Math.round(h.bestRound),
       x: h.rounds === 1 && h.xs ? +h.xs : 0, date: h.date, place: h.name.slice(0, 120), org: ORG[h.org].name };
     try { sessionStorage.setItem("spx-prefill", JSON.stringify({ first: a.firstName, last: a.lastName, contact: a.email || viewer.email, online })); } catch { /* */ }
     location.href = "awards.html#report";

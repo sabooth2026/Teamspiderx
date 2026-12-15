@@ -90,12 +90,19 @@ export function columnFor(chart, program, bow, round) {
     const i = chart.outdoor.cols.findIndex((c) => c.bow === b);
     return i < 0 ? null : { key: "outdoor", col: i };
   }
+  // A 60cm face (Recurve and Barebow U15 and younger at USA Archery, Vegas youth and young adult recurve) reads the
+  // FITA 40cm column, but only Purple through Red can be earned on it.
+  const face60 = isSixtyRound(round);
   for (const key of ["indoorCompound", "indoorRecurve"]) {
-    const i = chart[key].cols.findIndex((c) => c.bow === bow && c.round === round);
-    if (i >= 0) return { key, col: i };
+    const i = chart[key].cols.findIndex((c) => c.bow === bow && c.round === (face60 ? "FITA 40cm" : round));
+    if (i >= 0) return face60 ? { key, col: i, face60: true } : { key, col: i };
   }
   return null;
 }
+export const SIXTY_ROUND = "FITA 60cm";
+export const SIXTY_MAX = 4; // Red
+export const isSixtyRound = (round) => /60\s*cm/i.test(String(round || ""));
+export const sixtyBow = (bow) => bow === "Recurve" || bow === "Barebow";
 // Indoor distance. Purple through Red (the first 5 pins) can be earned at 10 yards; White and up need 20 yards (or 18m).
 export const INDOOR_DISTANCES = [["20 yd", "20 yards (or 18m)"], ["10 yd", "10 yards"]];
 export const TEN_YARD_MAX = 4; // Red
@@ -118,6 +125,7 @@ export function highestPin(chart, sel, score, x, distance) {
       if (hit && score >= +hit[1]) best = i;
     } else if (meets(score, x, parseReq(cell))) best = i;
   });
+  if (sel.face60) best = Math.min(best, SIXTY_MAX);
   return isTenYards(sel, distance) ? Math.min(best, TEN_YARD_MAX) : best;
 }
 // What's needed for a given pin in this column, as text.
@@ -128,6 +136,7 @@ export function needText(chart, sel, i, distance) {
     const hit = (cell || []).find(([d]) => d === distance);
     return hit ? `${hit[1]} at ${distance}` : (cell || []).map(([d, s]) => `${s} at ${d}`).join(" or ");
   }
+  if (sel.face60 && i > SIXTY_MAX) return `${fmtReq(cell)} on a 40cm face`;
   return isTenYards(sel, distance) && i > TEN_YARD_MAX ? `${fmtReq(cell)} at 20 yards` : fmtReq(cell);
 }
 // Merge a stored chart over the defaults (keeps the shape if a coach saved an older version).

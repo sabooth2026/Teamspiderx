@@ -5,7 +5,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, collection, addDoc, doc, getDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
-import { PINS, CHART_KEYS, mergeChart, fmtReq, columnFor, distancesFor, highestPin, needText, jerseyFor, isTenYards, indoorDistLabel, TEN_YARD_MAX } from "./pins-core.js?v=4";
+import { PINS, CHART_KEYS, mergeChart, fmtReq, columnFor, distancesFor, highestPin, needText, jerseyFor, isTenYards, indoorDistLabel, TEN_YARD_MAX, SIXTY_MAX, sixtyBow } from "./pins-core.js?v=5";
 
 const db = getFirestore(initializeApp(firebaseConfig));
 const $ = (s, r = document) => r.querySelector(s);
@@ -27,7 +27,7 @@ const JERSEY_ROWS = {
 };
 const NOTES = {
   indoorCompound: "* Purple through Red pins: 11U shoots at 10 yards, everyone else at 20 yards. White and up must be shot at 20 yards (or 18m). Use either a 40cm FITA target (30 arrows) or an NFAA target (60 arrows), and read the column for the round you shot.",
-  indoorRecurve: "* Purple through Red pins: 11U shoots at 10 yards, everyone else at 20 yards. White and up must be shot at 20 yards (or 18m). Use either a 40cm FITA target (30 arrows) or an NFAA target (60 arrows), and read the column for the round you shot.",
+  indoorRecurve: "* Purple through Red pins: 11U shoots at 10 yards, everyone else at 20 yards. White and up must be shot at 20 yards (or 18m). Use either a 40cm FITA target (30 arrows) or an NFAA target (60 arrows), and read the column for the round you shot. A 60cm FITA target (USA Archery U15 and younger, Vegas youth) uses the FITA 40cm column but only counts for Purple through Red; White and up need the 40cm target.",
   outdoor: "Shoot any one of the distances listed for a pin and reach that score. Bowhunters use the Compound scores."
 };
 let tab = "indoorCompound";
@@ -149,6 +149,8 @@ function current() {
 function syncForm() {
   const c = current();
   $("#pr-round-f").hidden = c.program !== "indoor";
+  const o60 = c.f.round.querySelector("[data-rb]");
+  if (o60) { o60.hidden = o60.disabled = !sixtyBow(c.bow); if (o60.disabled && o60.selected) { c.f.round.value = "FITA 40cm"; return syncForm(); } }
   $("#pr-idist-f").hidden = c.program !== "indoor";
   $("#pr-x-f").hidden = c.program !== "indoor";
   $("#pr-dist-f").hidden = c.program !== "outdoor";
@@ -175,6 +177,11 @@ function preview() {
   const have = found.levels[c.program === "indoor" ? 0 : 1];
   const best = highestPin(chart, c.sel, c.score, c.x, c.distance);
   const label = c.program === "indoor" ? `${c.bow} · ${c.round} · ${indoorDistLabel(c.distance)}` : `${c.bow} · ${c.distance}`;
+  if (best <= have && c.sel.face60 && have >= SIXTY_MAX) {
+    box.className = "pr-preview pr-short";
+    box.innerHTML = `<strong>Red is the highest pin on a 60cm target.</strong> ${esc(found.first)} already has ${esc(PINS[have].name)}, so the next pin, ${have < 10 ? `<strong>${PINS[have + 1].name}</strong>, ` : ""}needs a score shot on the 40cm target.`;
+    return;
+  }
   if (best <= have && isTenYards(c.sel, c.distance) && have >= TEN_YARD_MAX) {
     box.className = "pr-preview pr-short";
     box.innerHTML = `<strong>Red is the highest pin at 10 yards.</strong> ${esc(found.first)} already has ${esc(PINS[have].name)}, so the next pin, ${have < 10 ? `<strong>${PINS[have + 1].name}</strong>, ` : ""}needs a score shot at 20 yards (or 18m).`;
@@ -199,7 +206,7 @@ function preview() {
   const count = best - have;
   box.className = "pr-preview pr-good";
   box.innerHTML = `<div class="pr-big">${c.score}${c.x ? ` · ${c.x}X` : ""} earns ${count} new ${c.program} pin${count === 1 ? "" : "s"}</div>
-    <p class="muted-s">${esc(label)}.${isTenYards(c.sel, c.distance) && best === TEN_YARD_MAX ? " Red is the highest pin at 10 yards; White and up are shot at 20 yards." : ""}${count > 1 ? " Pins skipped on the way up are marked Fast-tracked, so no separate score is needed." : ""}</p>
+    <p class="muted-s">${esc(label)}.${c.sel.face60 && best === SIXTY_MAX ? " Red is the highest pin on a 60cm target; White and up need the 40cm target." : ""}${isTenYards(c.sel, c.distance) && best === TEN_YARD_MAX ? " Red is the highest pin at 10 yards; White and up are shot at 20 yards." : ""}${count > 1 ? " Pins skipped on the way up are marked Fast-tracked, so no separate score is needed." : ""}</p>
     <ul class="pr-pins">${items.join("")}</ul>
     ${best >= 7 && have < 7 ? `<p class="pr-elite">★ The Black pin makes ${esc(found.first)} part of the SPIDERx Elite team!</p>` : ""}`;
   claim = { program: c.program, bow: c.bow, round: c.round, distance: c.distance, col: c.sel.key + ":" + c.sel.col, score: c.score, x: c.x, fromPin: have, toPin: best };
