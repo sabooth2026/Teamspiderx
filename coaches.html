@@ -122,7 +122,7 @@
         <summary><span class="money-title">Approved My Archers logins</span> <span id="acc-count" class="muted-s"></span></summary>
         <ul id="acc-ok-list" class="evreq-list"></ul>
       </details>
-      <details class="money-box" open>
+      <details class="money-box money-only" open hidden>
         <summary><span class="money-title">Monthly income</span> <span class="muted-s">Team SPIDERx fees and range fees, from the amounts entered in Edit membership</span></summary>
         <div id="money-body"></div>
       </details>
@@ -331,6 +331,7 @@
         <button class="btn btn-red" type="submit">Add coach</button>
       </form>
       <p class="muted-s">After you add a coach, they open this page, choose "Create your coach account" with the same email, and verify it. Removing a coach takes away their access immediately.</p>
+      <p class="muted-s"><strong>Can see money:</strong> membership amounts, the Monthly income totals, and (later) Archémon sales. Coaches without it still see who has paid, plans and dates.</p>
       <ul id="coach-list" class="coach-list"></ul>
     </div>
   </section>
@@ -507,10 +508,10 @@
           <label class="field"><span>Team plan</span><select id="paid-plan"><option value="">Not set</option><option value="yearly">Yearly</option><option value="monthly">Monthly</option></select></label>
         </div>
         <div class="paid-grid paid-range">
-          <label class="field"><span>Range membership ($)</span><input id="paid-range" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Leave blank if none"></label>
+          <label class="field" id="paid-range-wrap"><span>Range membership ($)</span><input id="paid-range" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Leave blank if none"></label>
           <label class="field"><span>Range plan</span><select id="paid-range-plan"><option value="">Not set</option><option value="yearly">Yearly</option><option value="monthly">Monthly</option></select></label>
         </div>
-        <p class="muted-s">Amounts are for coaches only and never shown on the website. The family checkbox above copies the dates, plans and fee waived, not the amounts.</p>
+        <p class="muted-s" id="paid-money-note"></p>
       </div>
       <div class="dialog-actions"><button type="button" id="paid-cancel" class="btn btn-outline">Cancel</button><button class="btn btn-red" type="submit" id="paid-ok">Save</button></div>
     </form>
@@ -567,7 +568,7 @@
 </footer>
 <script>window.ELITE_ROSTER=["Andrew Xie", "Caelan Shanklin", "Cole Ware", "Connor Goehring", "Ellie Booth", "Hasan El-Abid", "Jacob Goff", "Jewel Blakey", "Joel Bonner", "Joshua Judice", "Josiah Herrington", "Khadijah El-Abid", "Kinley Harris", "Landry Blakey", "Micah Xie", "Milla Shanklin", "Miriam Randall", "Omar El-Abid", "Riley Berger", "Ryleigh Telischak", "Sofia Daily", "Teal Mazzola", "Trustin Nelson", "Vivian Wong"];window.DEFAULT_PHOTOS={"hero": "images/hero.jpg", "program-elite": "images/elite.jpg", "program-youth": "images/program.jpg", "usa-caelan-shanklin": "images/usa-caelan.webp", "usa-micah-xie": "images/usa-micah.webp", "usa-connor-goehring": "images/usa-connor.webp", "usa-jewel-blakey": "images/usa-jewel.webp", "usa-vivian-wong": "images/usa-vivian.webp", "usa-hasan-el-abid": "images/usa-hasan.webp", "elite-andrew-xie": "images/elite/andrew-xie.webp", "elite-caelan-shanklin": "images/elite/caelan-shanklin.webp", "elite-cole-ware": "images/elite/cole-ware.webp", "elite-connor-goehring": "images/elite/connor-goehring.webp", "elite-ellie-booth": "images/elite/ellie-booth.webp", "elite-hasan-el-abid": "images/elite/hasan-el-abid.webp", "elite-jacob-goff": "images/elite/jacob-goff.webp", "elite-jewel-blakey": "images/elite/jewel-blakey.webp", "elite-joel-bonner": "images/elite/joel-bonner.webp", "elite-joshua-judice": "images/elite/joshua-judice.webp", "elite-josiah-herrington": "images/elite/josiah-herrington.webp", "elite-khadijah-el-abid": "images/elite/khadijah-el-abid.webp", "elite-kinley-harris": "images/elite/kinley-harris.webp", "elite-landry-blakey": "images/elite/landry-blakey.webp", "elite-micah-xie": "images/elite/micah-xie.webp", "elite-milla-shanklin": "images/elite/milla-shanklin.webp", "elite-miriam-randall": "images/elite/miriam-randall.webp", "elite-omar-el-abid": "images/elite/omar-el-abid.webp", "elite-riley-berger": "images/elite/riley-berger.webp", "elite-ryleigh-telischak": "images/elite/ryleigh-telischak.webp", "elite-sofia-daily": "images/elite/sofia-daily.webp", "elite-teal-mazzola": "images/elite/teal-mazzola.webp", "elite-trustin-nelson": "images/elite/trustin-nelson.webp", "elite-vivian-wong": "images/elite/vivian-wong.webp"};</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script type="module" src="js/coaches.js?v=96"></script>
+<script type="module" src="js/coaches.js?v=97"></script>
 <script>try { if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } catch (e) {}</script>
 </body>
 </html>
