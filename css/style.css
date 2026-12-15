@@ -1585,3 +1585,5 @@ tr.ev-past td{opacity:.55}
 .fh-drop:hover, .fh-drop.over { border-color: var(--red, #C8102E); background: rgba(200,16,46,.06); }
 .fh-meta { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin: 12px 0 4px; }
 .fh-meta label { display: grid; gap: 4px; }
+.tourn-search { display: flex; gap: 12px; align-items: center; margin: 14px 0 4px; }
+.tourn-search input { flex: 1; max-width: 520px; }
