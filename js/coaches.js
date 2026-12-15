@@ -1636,7 +1636,22 @@ async function loadTournaments() {
       </button>
       <button class="link-btn danger" data-tdel="${esc(t.id)}">Remove</button>
     </li>`).join("") : `<li class="empty">No tournaments yet. Add one above.</li>`;
+  filterTournaments();
 }
+// Search the tournaments already added (and the family-entered ones): every word must match the name, date, place or source.
+function filterTournaments() {
+  const words = norm($("#tourn-search").value).split(" ").filter(Boolean);
+  let shown = 0, total = 0;
+  for (const li of document.querySelectorAll("#tourn-list > li.tourn-item, #famres-list > li.tourn-item")) {
+    total++;
+    const t = norm(li.textContent);
+    const hit = words.every((w) => t.includes(w));
+    li.hidden = !hit;
+    if (hit) shown++;
+  }
+  $("#tourn-search-n").textContent = words.length ? `${shown} of ${total}` : "";
+}
+$("#tourn-search").addEventListener("input", filterTournaments);
 // Family-entered results a coach approved (results/fam-*).
 async function loadFamResults() {
   const snap = await getDocs(collection(db, "results"));
@@ -1652,6 +1667,7 @@ async function loadFamResults() {
       <span class="tourn-meta">${link ? `🔗 <a href="${esc(link)}" target="_blank" rel="noopener noreferrer">${esc(link.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60))} ↗</a>` : "No results link"} · <a href="results.html?t=${encodeURIComponent(p.id)}" target="_blank" rel="noopener">On the Results page ↗</a></span></div>
       <button class="link-btn danger" data-famres-rm="${esc(p.id)}">Remove from Results</button></li>`;
   }).join("");
+  filterTournaments();
 }
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-famres-rm]");
