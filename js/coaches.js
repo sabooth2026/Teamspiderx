@@ -11,7 +11,7 @@ import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://ww
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
 import { pcardHTML } from "./pcard.js?v=7";
 import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor, INDOOR_DISTANCES, indoorDistLabel, isTenYards, TEN_YARD_MAX, SIXTY_ROUND, SIXTY_MAX, sixtyBow } from "./pins-core.js?v=6";
-import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason, parseAsaLink, asaMenus, parseIanseoLink, computeIanseo } from "./results-core.js?v=9";
+import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason, parseAsaLink, asaMenus, parseIanseoLink, computeIanseo } from "./results-core.js?v=10";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -598,7 +598,7 @@ async function approveTourReq(r) {
   const id = `${r.source}-${r.extId}`;
   const tsnap = await getDoc(doc(db, "tournaments", id));
   if (tsnap.exists()) { await setDoc(doc(db, "tourreqs", r.id), { status: "exists", doneAt: serverTimestamp() }, { merge: true }); return `${r.name} was already in Tournaments.`; }
-  const { meta, sections } = await computeResults(r.source, r.extId, (f, l) => !!matchRoster(f, l));
+  const { meta, sections } = await pullResults({ id, name: r.name, source: r.source, extId: r.extId });
   const t = { id, source: r.source, extId: String(r.extId), name: (meta && meta.name) || r.name, location: (meta && meta.location) || r.location || "",
     startDate: (meta && meta.startDate) || r.startDate || "", endDate: (meta && meta.endDate) || "" };
   await setDoc(doc(db, "tournaments", id), { source: t.source, extId: t.extId, name: t.name, location: t.location, startDate: t.startDate, endDate: t.endDate,
@@ -1383,6 +1383,10 @@ function openArcher(a) {
   f.elements.usaYear.value = (a && a.usaYear) || "";
   f.elements.usaDivision.value = (a && a.usaDivision) || "";
   f.elements.recText.value = recToText(a && a.records);
+  const ek = (a && a.eosKeys) || [];
+  $("#a-eos").innerHTML = ek.length ? ek.map((k) => `<div class="eos-code"><code>${esc(k)}</code><button type="button" class="link-btn danger" data-eos-unlink="${esc(k)}">Unlink</button></div>`).join("")
+    : `<p class="muted-s" style="margin:0">No code yet. It's saved automatically the first time this archer's name matches on an Eyes on Score event.</p>`;
+  $("#a-eos").dataset.id = (a && a.id) || "";
   f.elements.waText.value = waToText(a && a.whatsapp);
   pendingPhoto = null;
   $("#archer-photo-note").textContent = "Standing, waist up, team jersey on. The archer is cut out of the background for their player card. Then zoom and move them below and click Save.";
@@ -1620,6 +1624,7 @@ async function loadTournaments() {
   if (!roster.length) await loadRoster();
   loadFamilyTournaments().catch(() => {});
   loadFamResults().catch(() => {});
+  renderEosReview().catch(() => {});
   const snap = await getDocs(query(collection(db, "tournaments"), orderBy("startDate", "desc")));
   tournaments = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   $("#tourn-list").innerHTML = tournaments.length ? tournaments.map((t) => `
@@ -1932,6 +1937,101 @@ function matchRoster(fnm, lnm) {
   const key = nameKey(fnm, lnm);
   return roster.find((a) => nameKey(a.firstName, a.lastName) === key);
 }
+/* Eyes on Score athlete codes (athleteKey): the same person keeps the same code at every event. The first time an
+   archer matches by name, the code is saved on the roster (eosKeys). After that a row with a saved code finds the
+   archer even when the name is typed differently, as long as the names are close (siblings registered with one
+   email share a code, so the code alone is never enough). Matches to check go to eosmatch/{id}. */
+const eosLetters = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[^a-z]/g, "");
+function eosNameClose(r, f, l) {
+  const rf = eosLetters(r.firstName), rl = eosLetters(r.lastName), ff = eosLetters(f), fl = eosLetters(l);
+  const lastOk = rl === fl || (rl.length > 3 && fl.length > 3 && (rl.startsWith(fl) || fl.startsWith(rl)));
+  const firstOk = rf === ff || (rf.length >= 2 && ff.length >= 2 && (rf.startsWith(ff.slice(0, 3)) || ff.startsWith(rf.slice(0, 3))));
+  return lastOk && firstOk;
+}
+function eosMatcher(t) {
+  const links = [];
+  const fn = (f, l, key, ak) => {
+    const a = matchRoster(f, l);
+    if (a) {
+      if (ak && !(a.eosKeys || []).includes(ak) && !(a.eosNot || []).includes(ak))
+        links.push({ a, ak, kind: roster.some((o) => o !== a && (o.eosKeys || []).includes(ak)) ? "family" : "name", listedAs: `${f} ${l}` });
+      return true;
+    }
+    if (!ak) return false;
+    const nk = nameKey(f, l);
+    const c = roster.filter((r) => (r.eosKeys || []).includes(ak) && !(r.eosNot || []).includes(ak) && !(r.eosNotNames || []).includes(nk) && eosNameClose(r, f, l));
+    if (c.length !== 1) return false;
+    links.push({ a: c[0], ak, kind: "code", listedAs: `${f} ${l}` });
+    return `${c[0].firstName} ${c[0].lastName}`;
+  };
+  return { fn, links, t };
+}
+async function flushEos(m) {
+  if (!m.links.length) return;
+  const seen = new Set();
+  try { (await getDocs(collection(db, "eosmatch"))).docs.forEach((d) => seen.add(d.id)); } catch { /* */ }
+  const b = writeBatch(db);
+  let n = 0;
+  for (const x of m.links) {
+    if (x.kind !== "code" && !(x.a.eosKeys || []).includes(x.ak)) {
+      b.set(doc(db, "roster", x.a.id), { eosKeys: arrayUnion(x.ak) }, { merge: true });
+      x.a.eosKeys = [...(x.a.eosKeys || []), x.ak]; n++;
+    }
+    const id = x.kind === "code" ? `${x.ak}_${x.a.id}_${nameKey(x.listedAs, "")}` : `${x.ak}_${x.a.id}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    b.set(doc(db, "eosmatch", id), { ak: x.ak, rosterId: x.a.id, rosterName: `${x.a.firstName} ${x.a.lastName}`, listedAs: x.listedAs, kind: x.kind,
+      event: (m.t && m.t.name) || "", eventId: (m.t && m.t.id) || "", status: x.kind === "name" ? "ok" : "new", at: serverTimestamp() });
+    n++;
+  }
+  if (n) { await b.commit(); if ($("#eos-review")) renderEosReview().catch(() => {}); }
+}
+// Pull results for a tournament, matching archers by name and Eyes on Score code.
+async function pullResults(t) {
+  const m = eosMatcher(t);
+  const out = await computeResults(t.source, t.extId, m.fn);
+  try { await flushEos(m); } catch { /* matching still worked */ }
+  return out;
+}
+let eosAll = false;
+async function renderEosReview() {
+  const box = $("#eos-review");
+  if (!box) return;
+  let items = [];
+  try { items = (await getDocs(collection(db, "eosmatch"))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch { box.hidden = true; return; }
+  const open = items.filter((x) => x.status === "new"), auto = items.filter((x) => x.status === "ok" && x.kind === "name");
+  box.hidden = !open.length && !auto.length;
+  const WHY = { code: ["Same code", "different spelling"], family: ["Family code", "matched by name"], name: ["Name + class", "code saved"] };
+  const row = (x) => `<li class="eos-row"><span><strong>${esc(x.listedAs)}</strong><span class="muted-s">${esc(x.event)}</span></span>
+    <span><strong>${esc(x.rosterName)}</strong>${x.kind === "family" ? `<span class="muted-s">shares a code with a family member</span>` : ""}</span>
+    <span><span class="spill ${x.kind === "code" ? "spill-paid" : "spill-pending"}">${WHY[x.kind][0]}</span><span class="muted-s">${WHY[x.kind][1]}</span></span>
+    <span class="eos-acts">${x.status === "new" ? `<button type="button" class="btn btn-sm ${x.kind === "code" ? "btn-red" : "btn-outline"}" data-em-ok="${esc(x.id)}">${x.kind === "code" ? "Same archer" : "OK"}</button>` : ""}<button type="button" class="btn btn-sm btn-outline" data-em-no="${esc(x.id)}">${x.kind === "code" ? "No" : "Wrong archer"}</button></span></li>`;
+  box.innerHTML = `<h3 class="evreq-h">Eyes on Score matches to check <span class="muted-s">· ${open.length}</span></h3>
+    <p class="muted-s" style="margin:0 0 6px">Eyes on Score gives each archer a code that stays the same at every event. Exact name matches go straight through; these are the ones worth a look.</p>
+    <ul class="eos-list">${open.map(row).join("") || `<li class="muted-s">Nothing to check.</li>`}</ul>
+    ${auto.length ? `<button type="button" class="link-btn" id="eos-all">${eosAll ? "Hide" : "Show"} ${auto.length} linked automatically</button>${eosAll ? `<ul class="eos-list">${auto.map(row).join("")}</ul>` : ""}` : ""}`;
+}
+document.addEventListener("click", async (e) => {
+  if (e.target.id === "eos-all") { eosAll = !eosAll; return renderEosReview(); }
+  const okId = e.target.dataset && e.target.dataset.emOk, noId = e.target.dataset && e.target.dataset.emNo;
+  if (!okId && !noId) return;
+  try {
+    const s = await getDoc(doc(db, "eosmatch", okId || noId));
+    if (!s.exists()) return;
+    const x = s.data();
+    if (okId) await setDoc(doc(db, "eosmatch", okId), { status: "ok", checkedBy: auth.currentUser.email, checkedAt: serverTimestamp() }, { merge: true });
+    else {
+      const b = writeBatch(db);
+      b.set(doc(db, "eosmatch", noId), { status: "no", checkedBy: auth.currentUser.email, checkedAt: serverTimestamp() }, { merge: true });
+      b.set(doc(db, "roster", x.rosterId), x.kind === "code" ? { eosNotNames: arrayUnion(nameKey(x.listedAs, "")) } : { eosKeys: arrayRemove(x.ak), eosNot: arrayUnion(x.ak) }, { merge: true });
+      await b.commit();
+      const a = roster.find((r) => r.id === x.rosterId);
+      if (a) { if (x.kind === "code") a.eosNotNames = [...(a.eosNotNames || []), nameKey(x.listedAs, "")]; else { a.eosKeys = (a.eosKeys || []).filter((k) => k !== x.ak); a.eosNot = [...(a.eosNot || []), x.ak]; } }
+      flash(`Unlinked. Open ${x.event || "the tournament"} and it will update without ${x.listedAs}.`);
+    }
+    renderEosReview();
+  } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+});
 
 let currentResults = null;
 async function showResults(id, quiet) {
@@ -1956,7 +2056,7 @@ async function showResults(id, quiet) {
       showPublicControls(p);
       return;
     }
-    const { sections } = await computeResults(t.source, t.extId, (f, l) => !!matchRoster(f, l));
+    const { sections } = await pullResults(t);
     applyRoundFix(t, sections);
     renderSections(sections);
     await publishResults(t, sections);
@@ -2078,6 +2178,8 @@ async function publishResults(t, sections) {
     ...(t.organizer && /\bNFAA|Field Archery Association/i.test(t.organizer) ? { org: "nfaa" } : {}),
     sections: withRows.map((s) => ({ name: s.name, innerLabel: s.innerLabel, bracket: !!s.bracket, rows: publicRows(s.rows) })),
     keys: [...new Set(withRows.flatMap((s) => s.rows.map((r) => r.key)))],
+    // Names typed differently at the event, matched by the Eyes on Score code: lets the live Results page keep them.
+    alias: Object.fromEntries(withRows.flatMap((s) => s.rows.filter((r) => r.listedAs).map((r) => [nameKey(r.listedAs, ""), r.name]))),
     updated: new Date().toISOString()
   };
   try { await writePublic(t.id, payload, true); autoTournamentPins().catch(() => {}); } catch (err) { flash("Results loaded, but the public copy didn't save: " + err.message, "err"); }
@@ -3216,7 +3318,7 @@ $("#tourn-refresh").addEventListener("click", async (e) => {
     note.textContent = `Refreshing ${i + 1} of ${tournaments.length}: ${t.name}…`;
     if (t.source === "eosweb" || t.source === "lfaa") { ok++; continue; } // saved copy of an old eyesonscore.com page
     try {
-      const { sections } = await computeResults(t.source, t.extId, (f, l) => !!matchRoster(f, l));
+      const { sections } = await pullResults(t);
       applyRoundFix(t, sections);
       await publishResults(t, sections);
       ok++;
@@ -4141,4 +4243,17 @@ $("#shop-proof-file").addEventListener("change", async (e) => {
     location.href = proofMail(o, imgs.length);
     await loadShopOrders(); renderShop();
   } catch (err) { flash("Couldn't upload: " + err.message, "err"); }
+});
+
+// Unlink an Eyes on Score code from an archer (saved on the wrong archer).
+$("#a-eos").addEventListener("click", async (e) => {
+  const k = e.target.dataset.eosUnlink, id = $("#a-eos").dataset.id;
+  if (!k || !id) return;
+  try {
+    await setDoc(doc(db, "roster", id), { eosKeys: arrayRemove(k), eosNot: arrayUnion(k) }, { merge: true });
+    const a = roster.find((r) => r.id === id);
+    if (a) { a.eosKeys = (a.eosKeys || []).filter((x) => x !== k); a.eosNot = [...(a.eosNot || []), k]; }
+    e.target.closest(".eos-code").remove();
+    flash("Code unlinked. It won't be linked to this archer again.");
+  } catch (err) { flash("Couldn't unlink: " + err.message, "err"); }
 });

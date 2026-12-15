@@ -1,6 +1,6 @@
 // Team SPIDERx: public results, on the homepage (#latest-root) and the Results page (#results-page-root).
 // Reads the public copies coaches publish from the Coaches page, and refreshes live tournaments every 15 seconds.
-import { computeResults, publicRows } from "./results-core.js?v=9";
+import { computeResults, publicRows } from "./results-core.js?v=10";
 
 const LIST_URL = "https://firestore.googleapis.com/v1/projects/teamspiderx-e6648/databases/(default)/documents/results?pageSize=300";
 const LIVE_EVERY = 15000;
@@ -165,11 +165,11 @@ function recentCard(p) {
 /* ---------- live refresh ---------- */
 function startLive(p, redraw) {
   if (p.state !== "live" || !p.keys || !p.keys.length) return;
-  const keys = new Set(p.keys);
+  const keys = new Set(p.keys), alias = p.alias || {};
   setInterval(async () => {
     if (document.hidden) return;
     try {
-      const { sections } = await computeResults(p.source, p.extId, (f, l, key) => keys.has(key));
+      const { sections } = await computeResults(p.source, p.extId, (f, l, key) => keys.has(key) || alias[key] || false);
       const withRows = sections.filter((s) => s.rows.length);
       if (!withRows.length) return;
       p.sections = withRows.map((s) => ({ name: s.name, innerLabel: s.innerLabel, bracket: !!s.bracket, rows: publicRows(s.rows) }));

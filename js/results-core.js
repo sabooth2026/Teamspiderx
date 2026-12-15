@@ -138,6 +138,8 @@ export async function computeBe(extId, isOurs) {
 }
 
 // Eyes on Score: one section for the qualification scoreboard. Each row's key is the archer's normalized name.
+// isOurs(first, last, key, athleteKey) may return a roster name (a string) when it matched by the Eyes on Score
+// athlete code: the row then uses that name, and keeps the name typed at the event as listedAs.
 export async function computeEos(extId, isOurs) {
   const sb = await eosGet(`/tournaments/${extId}/scoreboard`);
   const t = sb.tournament || {};
@@ -147,9 +149,12 @@ export async function computeEos(extId, isOurs) {
     const cat = [g.division && g.division.name, g.bowClass && g.bowClass.name, g.gender].filter(Boolean).join(" · ");
     (g.archers || []).forEach((a, i) => {
       const key = nameKey(a.firstName, a.lastName);
-      if (!isOurs(a.firstName, a.lastName, key)) return;
+      const hit = isOurs(a.firstName, a.lastName, key, a.athleteKey || null);
+      if (!hit) return;
+      const raw = `${a.firstName} ${a.lastName}`, canon = typeof hit === "string" && nameKey(hit, "") !== key ? hit : "";
       const arrows = (a.ends || []).reduce((n, e) => n + (e.arrows || []).length, 0);
-      rows.push({ name: `${a.firstName} ${a.lastName}`, cat, target: a.bale || "", total: a.totalScore || 0, inner: a.xCount || 0, tens: a.tenCount || 0, arrows, rank: arrows ? i + 1 : null, of: g.archers.length, key });
+      rows.push({ name: canon || raw, cat, target: a.bale || "", total: a.totalScore || 0, inner: a.xCount || 0, tens: a.tenCount || 0, arrows, rank: arrows ? i + 1 : null, of: g.archers.length,
+        key: canon ? nameKey(canon, "") : key, ...(canon ? { listedAs: raw } : {}) });
     });
   }
   return {
@@ -333,5 +338,5 @@ export function computeResults(source, extId, isOurs) {
 
 // What the public sees: names, categories, places and scores only (no targets, no roster details).
 export function publicRows(rows) {
-  return rows.map((r) => ({ name: r.name, cat: r.cat, total: r.total, inner: r.inner, tens: r.tens, arrows: r.arrows, rank: r.rank, of: r.of, ...(r.finish ? { finish: r.finish } : {}), ...(r.rs ? { rs: r.rs } : {}), ...(r.nr ? { nr: r.nr } : {}) }));
+  return rows.map((r) => ({ name: r.name, cat: r.cat, total: r.total, inner: r.inner, tens: r.tens, arrows: r.arrows, rank: r.rank, of: r.of, ...(r.finish ? { finish: r.finish } : {}), ...(r.rs ? { rs: r.rs } : {}), ...(r.nr ? { nr: r.nr } : {}), ...(r.listedAs ? { listedAs: r.listedAs } : {}) }));
 }

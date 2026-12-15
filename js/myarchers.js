@@ -16,7 +16,7 @@ import { getFirestore, collection, query, where, getDocs, getDoc, doc, addDoc, s
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
 import { pcardHTML } from "./pcard.js?v=7";
 import { PINS, mergeChart, needText, columnFor, SIXTY_ROUND, sixtyBow } from "./pins-core.js?v=6";
-import { BE_API, eosGet } from "./results-core.js?v=9";
+import { BE_API, eosGet } from "./results-core.js?v=10";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -464,7 +464,7 @@ function historyFor(a) {
       score: q && q.total ? q.total : null, xs: q ? q.inner : null, innerLabel: qualSec ? qualSec.innerLabel || "Xs" : "Xs",
       org: orgOf(p), season: seasonOf(p.startDate), cat: row.cat || "", place, rank,
       podium: !!rank && rank <= 3 && (b ? settled : true), live: p.status === "live",
-      src: p.source || "", of: (b && b.rank && b.of) || (q && q.of) || null
+      src: p.source || "", listedAs: (q && q.listedAs) || (row && row.listedAs) || "", of: (b && b.rank && b.of) || (q && q.of) || null
     });
   }
   for (const l of logs.filter((x) => x.type === "tournament" && x.rosterId === a.id)) {
@@ -525,7 +525,8 @@ const SRC_LABEL = { be: "Live scoring", eos: "Live scoring", eosa: "Eyes on Scor
 const outOf = (h) => h.org === "hlsr3d" || !h.rounds ? null : h.rounds * h.rmax;
 const topPct = (h) => h.rank && h.of ? Math.max(1, Math.ceil((h.rank / h.of) * 100)) : null;
 function nameCell(h) {
-  const src = SRC_LABEL[h.src] ? `<br><span class="pa-src">${SRC_LABEL[h.src]}${h.famFix ? " · rounds by family" : ""}</span>` : "";
+  const src = (SRC_LABEL[h.src] ? `<br><span class="pa-src">${SRC_LABEL[h.src]}${h.famFix ? " · rounds by family" : ""}</span>` : "")
+    + (h.listedAs ? `<br><span class="pa-src">Eyes on Score ID · listed as “${esc(h.listedAs)}”</span>` : "");
   return `${h.manual ? `<strong>${esc(h.name)}</strong>` : `<a href="results.html?t=${encodeURIComponent(h.id)}">${esc(h.name)}</a>`}${h.live ? ` <span class="pa-live">Live</span>` : ""}${src}`;
 }
 function placeCell(h) {
