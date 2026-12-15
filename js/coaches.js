@@ -170,6 +170,46 @@ async function loadSignups() {
   if (!roster.length) await loadRoster();
   await buildKeyMap();
   renderSignups();
+  if (await carryPaidOnFile()) { await loadRoster(true); await loadSignups(); }
+}
+/* Payment already on file: a coach entered the membership and payment on the roster by hand before the family
+   signed up. When every archer on a new sign-up matches a roster archer whose membership is current, the sign-up
+   moves straight to "Paid · on roster": the family's contact details and photo release go onto the roster and the
+   membership, dates and amounts the coach entered stay as they are. */
+const paidOnFile = (r) => !!r && isMember(r) && expiryState(expiryOf(r)) !== "expired";
+const onFileText = (r) => [r.feeWaived ? "Fee waived" : r.memberStatus === "verified" ? "Verified" : "Paid", r.plan, r.paidDate ? fmtDate(parseYmd(r.paidDate)) : ""].filter(Boolean).join(" · ");
+let carrying = false;
+async function carryPaidOnFile() {
+  if (carrying) return false;
+  carrying = true;
+  try {
+    const done = [];
+    const batch = writeBatch(db);
+    for (const s of signups) {
+      if (s.status !== "pending" && s.status !== "verify") continue;
+      const plan = (s.archers || []).map((a) => ({ a, match: rosterMatch(a) }));
+      if (!plan.length || !plan.every((x) => paidOnFile(x.match))) continue;
+      const when = signupDate(s).toLocaleDateString("en-US");
+      const famId = plan.length > 1 ? (plan.map((x) => x.match.familyId).find(Boolean) || "fam-" + s.id) : "";
+      for (const { a, match } of plan) {
+        const fields = { phone: s.phone, email: s.email, photoRelease: !!s.photoOk, signupId: s.id, updatedAt: serverTimestamp(),
+          notes: [match.notes, `Signed up online ${when}: ${s.membership || "membership"}. Payment was already on file.`].filter(Boolean).join(" ") };
+        if (!s.adult) fields.parent = `${s.parentFirst} ${s.parentLast}`;
+        if (famId) fields.familyId = famId;
+        if (a.bow && !match.division) fields.division = bowToDivision(a.bow);
+        batch.set(doc(db, "roster", match.id), fields, { merge: true });
+      }
+      const m0 = plan[0].match;
+      batch.set(doc(db, "signups", s.id), { status: "paid", carried: true, feeWaived: !!m0.feeWaived, paidBy: auth.currentUser.email, paidAt: serverTimestamp(),
+        ...(m0.paidDate ? { paidDate: m0.paidDate } : {}), expiresDate: expiryOf(m0) || "", rosterIds: plan.map((x) => x.match.id) }, { merge: true });
+      done.push(`${s.parentFirst} ${s.parentLast}`);
+    }
+    if (!done.length) return false;
+    await batch.commit();
+    flash(`Payment was already on file for ${done.join(", ")}. ${done.length > 1 ? "They're" : "It's"} now Paid · on roster. Next: send the WhatsApp invite.`);
+    return true;
+  } catch (err) { flash("Couldn't move over a payment on file: " + err.message, "err"); return false; }
+  finally { carrying = false; }
 }
 // Which roster entry a signed-up archer is: the fingerprint "Find my archer" matched, else a unique name match.
 function rosterMatch(a) {
@@ -196,12 +236,12 @@ function renderSignups() {
   const rows = signups.filter((s) => signupFilter === "all" || (signupFilter === "action" ? needsAction(s) : s.status === signupFilter));
   const pill = (s) => s.status === "pending" ? `<span class="spill spill-pending">Pending payment</span>`
     : s.status === "verify" ? `<span class="spill spill-verify">Existing member · verify</span>`
-    : s.status === "paid" ? `<span class="spill spill-paid">${s.feeWaived ? "Fee waived" : s.kind === "existing" ? "Verified" : "Paid"} · on roster</span>` : `<span class="spill spill-sent">Invite sent</span>`;
+    : s.status === "paid" ? `<span class="spill spill-paid">${s.carried ? "Payment on file" : s.feeWaived ? "Fee waived" : s.kind === "existing" ? "Verified" : "Paid"} · on roster</span>` : `<span class="spill spill-sent">Invite sent</span>`;
   $("#signup-body").innerHTML = rows.length ? rows.map((s) => {
     const d = signupDate(s);
     const late = s.status === "pending" && Date.now() - d > FOLLOW_UP_DAYS * 864e5;
     const matches = (s.archers || []).map(rosterMatch);
-    const archers = (s.archers || []).map((a, i) => `<div><strong>${esc(a.first)} ${esc(a.last)}</strong>${a.birthYear ? ` <span class="muted-s">${esc(a.birthYear)} · ${esc(a.bow)}</span>` : ""}${s.photoOk ? "" : ` <span class="nophoto-tag">No photo release</span>`}${s.status === "pending" || s.status === "verify" ? (matches[i] ? ` <div class="match-ok">✓ On the roster</div>` : ` <div class="muted-s">New to the roster</div>`) : ""}</div>`).join("");
+    const archers = (s.archers || []).map((a, i) => `<div><strong>${esc(a.first)} ${esc(a.last)}</strong>${a.birthYear ? ` <span class="muted-s">${esc(a.birthYear)} · ${esc(a.bow)}</span>` : ""}${s.photoOk ? "" : ` <span class="nophoto-tag">No photo release</span>`}${s.status === "pending" || s.status === "verify" ? (matches[i] ? ` <div class="match-ok">✓ On the roster${paidOnFile(matches[i]) ? ` · payment on file (${esc(onFileText(matches[i]))})` : ""}</div>` : ` <div class="muted-s">New to the roster</div>`) : ""}</div>`).join("");
     const flags = [s.photoOk ? "Photo OK" : "No photo release", s.textOk ? "Text OK" : "No texts"].join(" · ");
     const anyMatch = matches.some(Boolean);
     const membership = s.kind === "existing"
@@ -240,11 +280,13 @@ async function markPaid(s) {
   const add = plan.filter((x) => !x.match).map((x) => `${x.a.first} ${x.a.last}`);
   const verb = s.kind === "existing" ? "Have you found" : "Have you seen";
   const what = [upd.length ? `Update on the roster: ${upd.join(", ")}` : "", add.length ? `Add to the roster: ${add.join(", ")}` : ""].filter(Boolean).join("\n");
+  const onFile = plan.map((x) => x.match).find(paidOnFile);
   const dates = await askPaidDate({
+    ...(onFile ? { initial: onFile.paidDate || "", expires: expiryOf(onFile) } : {}),
     title: s.kind === "existing" ? "Verify payment" : "Confirm payment",
-    summary: `${verb} "${s.membership}" paid in OrgMyRange for ${s.parentFirst} ${s.parentLast}?\n\n${what}\nPhoto release: ${s.photoOk ? "yes" : "NO (their pictures won't be posted)"}`,
+    summary: `${verb} "${s.membership}" paid in OrgMyRange for ${s.parentFirst} ${s.parentLast}?\n\n${what}\nPhoto release: ${s.photoOk ? "yes" : "NO (their pictures won't be posted)"}${onFile ? `\n\nPayment on file for ${onFile.firstName}: ${onFileText(onFile)}. It's filled in below.` : ""}`,
     plan: s.plan, ok: s.kind === "existing" ? "Verified" : "Paid · add to roster", okWaived: "Fee waived · add to roster",
-    money: { plan: s.plan || "" }
+    money: onFile ? { plan: onFile.plan || s.plan || "", feeWaived: !!onFile.feeWaived, waiveReason: onFile.waiveReason || "", teamFee: onFile.teamFee ?? "", rangeFee: onFile.rangeFee ?? "", rangePlan: onFile.rangePlan || "" } : { plan: s.plan || "" }
   });
   if (!dates) return;
   const { paidDate, expiresDate } = dates;
