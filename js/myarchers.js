@@ -1912,6 +1912,7 @@ root.addEventListener("submit", async (e) => {
 const FACES = [
   { id: "vegas", name: "Vegas", hint: "3-spot", program: "indoor", out: 300 },
   { id: "fita18", name: "FITA", hint: "indoor 40 cm", program: "indoor", out: 300 },
+  { id: "fita60", name: "FITA", hint: "indoor 60 cm", program: "indoor", out: 300 },
   { id: "nfaa5", name: "NFAA", hint: "5-spot", program: "indoor", out: 300 },
   { id: "ringer", name: "Ringer", hint: "Texas Ringer", program: "indoor", out: 420 },
   { id: "lancaster", name: "Lancaster", hint: "11 ring", program: "indoor", out: 330 },
