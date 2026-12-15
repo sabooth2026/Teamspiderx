@@ -1412,7 +1412,7 @@ function gapBlock(a, hist) {
   const inSeason = (d) => seasonSel === "all" || seasonOf(d) === seasonSel;
   const rows = FACES.filter((f) => f.program === program).map((f) => {
     const pr = kidPractice(a).filter((l) => l.face === f.id && inSeason(l.date)).map((l) => (l.score / l.outOf) * faceRound(f));
-    const tl = hist.filter((h) => h.program === program && FACE_ORGS[f.id].includes(h.org) && h.perRound != null && inSeason(h.date));
+    const tl = hist.filter((h) => h.program === program && (FACE_ORGS[f.id] || []).includes(h.org) && h.perRound != null && inSeason(h.date));
     if (pr.length < 3 || !tl.length) return "";
     const pAvg = one(pr.reduce((t, n) => t + n, 0) / pr.length);
     const rounds = tl.reduce((t, h) => t + (h.rounds || 1), 0);
