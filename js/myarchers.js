@@ -1254,7 +1254,7 @@ root.addEventListener("click", async (e) => {
 let myInvites = [], invForm = false, invMsg = "", rfamOpen = "";
 // Archémon card orders sent with this login's email (cardorders, status shown on archemon.html?order=…).
 let cardOrders = [];
-const CARD_ST = { new: "Ordered · checking payment", paid: "Card being designed", change: "Updating your card", proof: "Proof ready: please review", approved: "Approved · going to print", printing: "Printing", ready: "Ready to pick up", done: "Picked up" };
+const CARD_ST = { new: "Ordered · checking payment", paid: "Card being designed", change: "Updating your card", proof: "Versions ready: please pick one", approved: "Approved · going to print", printing: "Printing", shipped: "Shipped", ready: "Ready to pick up at Texas Archery", done: "Done" };
 function cardOrdersBlock() {
   if (selfView || !cardOrders.length) return "";
   return `<section class="pa-box pa-member"><h2 class="pa-h3">Archémon card orders</h2><ul class="pa-orders" style="margin:8px 0 0;padding-left:18px;display:grid;gap:6px">${cardOrders.map((o) =>
