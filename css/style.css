@@ -1567,3 +1567,12 @@ tr.ev-past td{opacity:.55}
 .shop-son { display: inline-flex; gap: 6px; align-items: center; }
 .shop-ship { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .shop-ship input { width: 190px; }
+/* Eyes on Score athlete codes (Coaches) */
+.eos-list { list-style: none; margin: 0; padding: 0; }
+.eos-row { display: grid; grid-template-columns: 1.3fr 1.3fr 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.eos-row > span { display: grid; gap: 2px; }
+.eos-row .spill { justify-self: start; }
+.eos-acts { display: flex !important; gap: 8px; flex-wrap: wrap; }
+.eos-code { display: flex; gap: 12px; align-items: center; padding: 4px 0; }
+.eos-code code { font: 13px ui-monospace, Menlo, monospace; background: var(--black); border: 1px solid #333; padding: 2px 6px; color: #A5F3FC; }
+@media (max-width: 760px) { .eos-row { grid-template-columns: 1fr 1fr; } }
