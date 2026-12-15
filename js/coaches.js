@@ -2626,9 +2626,9 @@ function renderEvents() {
       <td><span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${e.show !== false}" data-ev-show="${esc(e.id)}" aria-label="Show ${esc(e.name)} on the website"><span></span></button>${e.show !== false ? (old ? "Ended" : "Shown") : "Hidden"}</span></td>
       <td class="row-actions"><button class="link-btn" data-ev-edit="${esc(e.id)}">Edit</button><button class="link-btn" data-ev-copy="${esc(e.id)}">Copy</button><button class="link-btn danger" data-ev-del="${esc(e.id)}">Delete</button></td>
     </tr>`;
-  }).join("") : `<tr><td colspan="6" class="empty">${events.length ? "No upcoming events. Add one, or show past events below." : "No events yet. Click + Add event."}</td></tr>`;
+  }).join("") : `<tr><td colspan="6" class="empty">${events.length ? "No upcoming tournaments. Add one, or show past tournaments below." : "No tournaments yet. Click + Add tournament."}</td></tr>`;
   $("#event-past").hidden = !past.length;
-  $("#event-past").textContent = showPastEvents ? "Hide past events" : `Show past events (${past.length})`;
+  $("#event-past").textContent = showPastEvents ? "Hide past tournaments" : `Show past tournaments (${past.length})`;
 }
 async function saveEvents(msg) {
   await setDoc(doc(db, "site", "events"), { json: JSON.stringify(events), updatedAt: serverTimestamp(), updatedBy: auth.currentUser.email });
@@ -2638,7 +2638,7 @@ async function saveEvents(msg) {
 const ORGS = ["USA Archery", "TFAA", "NFAA", "ASA", "4-H", "HLSR", "Team SPIDERx"];
 function openEvent(e, copy = false) {
   editingEvent = e && !copy ? e : null;
-  $("#event-title").textContent = editingEvent ? "Edit event" : copy ? "Copy event" : "Add event";
+  $("#event-title").textContent = editingEvent ? "Edit tournament" : copy ? "Copy tournament" : "Add tournament";
   $("#ev-name").value = e ? e.name : "";
   $("#ev-start").value = e && !copy ? e.start : "";
   $("#ev-end").value = e && !copy ? (e.end || "") : "";
