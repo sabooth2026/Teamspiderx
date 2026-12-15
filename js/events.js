@@ -37,12 +37,15 @@
     if (!items.length) return empty();
     show();
     list.innerHTML = items.map(function (e) {
-      var safeLink = /^https?:\/\//i.test(e.link || "") ? e.link : "";
+      var ok = function (u) { return /^https?:\/\//i.test(u || "") ? u : ""; };
+      var safeLink = ok(e.link), safeLink2 = ok(e.link2);
+      var btn = function (u, label, dflt) { return '<a class="more" href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(label || dflt) + ' →</a>'; };
       return '<li class="event"><div class="event-date">' + dateHtml(e) + '</div><div class="event-info"><div class="event-name">' + esc(e.name) + "</div>" +
         (e.place ? '<div class="event-place">' + esc(e.place) + "</div>" : "") +
         (e.notes ? '<div class="event-notes">' + esc(e.notes) + "</div>" : "") + "</div>" +
         (e.org ? '<span class="tag">' + esc(e.org) + "</span>" : "") +
-        (safeLink ? '<a class="more" href="' + esc(safeLink) + '" target="_blank" rel="noopener">Register →</a>' : "") + "</li>";
+        (safeLink && safeLink2 ? '<span class="event-regs">' + btn(safeLink, e.linkLabel, "Register") + btn(safeLink2, e.link2Label, "Second registration") + "</span>"
+          : safeLink || safeLink2 ? btn(safeLink || safeLink2, safeLink ? e.linkLabel : e.link2Label, "Register") : "") + "</li>";
     }).join("");
   }).catch(empty);
 })();

@@ -2453,7 +2453,7 @@ function renderEvents() {
     const old = evEnd(e) < today;
     return `<tr class="${old ? "ev-past" : ""}">
       <td style="white-space:nowrap">${esc(evDateText(e))}${old ? ` <span class="muted-s">· past</span>` : ""}</td>
-      <td><strong>${esc(e.name)}</strong>${e.notes ? `<div class="muted-s">${esc(e.notes)}</div>` : ""}${e.link ? `<div class="muted-s"><a href="${esc(e.link)}" target="_blank" rel="noopener">Registration link ↗</a></div>` : ""}</td>
+      <td><strong>${esc(e.name)}</strong>${e.notes ? `<div class="muted-s">${esc(e.notes)}</div>` : ""}${e.link ? `<div class="muted-s"><a href="${esc(e.link)}" target="_blank" rel="noopener">${esc(e.linkLabel || "Registration link")} ↗</a></div>` : ""}${e.link2 ? `<div class="muted-s"><a href="${esc(e.link2)}" target="_blank" rel="noopener">${esc(e.link2Label || "Second registration")} ↗</a></div>` : ""}</td>
       <td>${esc(e.place || "")}</td>
       <td>${e.org ? `<span class="tag">${esc(e.org)}</span>` : ""}</td>
       <td><span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${e.show !== false}" data-ev-show="${esc(e.id)}" aria-label="Show ${esc(e.name)} on the website"><span></span></button>${e.show !== false ? (old ? "Ended" : "Shown") : "Hidden"}</span></td>
@@ -2480,6 +2480,11 @@ function openEvent(e, copy = false) {
   $("#ev-org").value = !e ? "USA Archery" : known ? e.org : "";
   $("#ev-org-other").value = e && !known ? (e.org || "") : "";
   $("#ev-link").value = e ? (e.link || "") : "";
+  $("#ev-link-label").value = e ? (e.linkLabel || "") : "";
+  $("#ev-link2").value = e ? (e.link2 || "") : "";
+  $("#ev-link2-label").value = e ? (e.link2Label || "") : "";
+  $("#ev-reg2").hidden = !(e && e.link2);
+  $("#ev-add2").hidden = !!(e && e.link2);
   $("#ev-notes").value = e ? (e.notes || "") : "";
   $("#ev-show").checked = e ? e.show !== false : true;
   $("#ev-error").textContent = "";
@@ -2490,6 +2495,7 @@ function openEvent(e, copy = false) {
   (copy ? $("#ev-start") : $("#ev-name")).focus();
 }
 $("#event-add").addEventListener("click", () => openEvent(null));
+$("#ev-add2").addEventListener("click", () => { $("#ev-reg2").hidden = false; $("#ev-add2").hidden = true; $("#ev-link2").focus(); });
 $("#ev-cancel").addEventListener("click", () => { approvingReq = null; $("#event-dialog").close(); });
 $("#event-past").addEventListener("click", () => { showPastEvents = !showPastEvents; renderEvents(); });
 $("#event-form").addEventListener("submit", async (ev) => {
@@ -2498,10 +2504,14 @@ $("#event-form").addEventListener("submit", async (ev) => {
   if (end && end < start) { $("#ev-error").textContent = "The end date is before the start date."; $("#ev-end").focus(); return; }
   const link = $("#ev-link").value.trim();
   if (link && !/^https?:\/\//i.test(link)) { $("#ev-error").textContent = "The registration link should start with https://"; $("#ev-link").focus(); return; }
+  const link2 = $("#ev-reg2").hidden ? "" : $("#ev-link2").value.trim();
+  if (link2 && !/^https?:\/\//i.test(link2)) { $("#ev-error").textContent = "The second registration link should start with https://"; $("#ev-link2").focus(); return; }
+  const linkLabel = $("#ev-link-label").value.trim(), link2Label = link2 ? $("#ev-link2-label").value.trim() : "";
   const data = {
     name: $("#ev-name").value.trim(), start, end: end && end !== start ? end : "",
     place: $("#ev-place").value.trim(), org: $("#ev-org").value || $("#ev-org-other").value.trim(),
-    link, notes: $("#ev-notes").value.trim(), show: $("#ev-show").checked
+    link, notes: $("#ev-notes").value.trim(), show: $("#ev-show").checked,
+    linkLabel: link ? linkLabel : "", link2, link2Label
   };
   const before = events;
   if (editingEvent) events = events.map((x) => x.id === editingEvent.id ? { ...x, ...data } : x);
