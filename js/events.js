@@ -23,7 +23,7 @@
   function show() { if (section && hideEmpty) section.hidden = false; }
   function empty() {
     if (hideEmpty) { if (section) section.hidden = true; return; }
-    list.innerHTML = '<li class="events-empty">New events are coming soon. Check back, or follow us for updates.</li>';
+    list.innerHTML = '<li class="events-empty">New tournaments are coming soon. Check back, or follow us for updates.</li>';
   }
   fetch(URL).then(function (r) { return r.ok ? r.json() : null; }).then(function (doc) {
     var raw = doc && doc.fields && doc.fields.json && doc.fields.json.stringValue;

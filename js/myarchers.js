@@ -1735,7 +1735,7 @@ function addTournamentBlock(a) {
       <button type="button" aria-pressed="${addMode === "upcoming"}" data-addmode="upcoming">Upcoming (registration link)</button></div>
     ${sentNote ? `<p class="pa-sent" role="status">${sentNote}</p>` : ""}
     ${addMode === "upcoming" ? `
-      <p class="muted-s">Know about a tournament the team should go to? Send it with the registration link. A coach checks it, then it shows on the Events page for every family.</p>
+      <p class="muted-s">Know about a tournament the team should go to? Send it with the registration link. A coach checks it, then it shows on the Tournaments page for every family.</p>
       <form id="pa-upcoming" class="pa-form" novalidate>
         <label class="field pa-wide"><span>Tournament name</span><input name="name" required maxlength="120"></label>
         <label class="field"><span>Start date</span><input name="start" type="date" required min="${todayYmd()}"></label>
@@ -1871,7 +1871,7 @@ root.addEventListener("submit", async (e) => {
         name, start, end: end && end !== start ? end : "", place: f.place.value.trim(), org: f.org.value, link,
         notes: f.notes.value.trim(), rosterId: a.id, email: String(viewer.email).toLowerCase(), status: "pending", createdAt: serverTimestamp()
       });
-      sentNote = `Thanks! <strong>${esc(name)}</strong> was sent to the coaches. It shows on the Events page once a coach approves it.`;
+      sentNote = `Thanks! <strong>${esc(name)}</strong> was sent to the coaches. It shows on the Tournaments page once a coach approves it.`;
       render();
     } catch (ex) { bad(saveError(ex)); }
     return;
