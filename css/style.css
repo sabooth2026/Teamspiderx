@@ -1581,3 +1581,7 @@ tr.ev-past td{opacity:.55}
 .fh-add { margin: 10px 0; }
 .fh-add select { max-width: 320px; }
 #fourh-picker .tfaa-field input[type="date"], #fourh-picker .tfaa-field input[type="text"] { margin-bottom: 6px; }
+.fh-drop { display: block; border: 2px dashed #444; padding: 22px; text-align: center; cursor: pointer; margin-bottom: 8px; }
+.fh-drop:hover, .fh-drop.over { border-color: var(--red, #C8102E); background: rgba(200,16,46,.06); }
+.fh-meta { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin: 12px 0 4px; }
+.fh-meta label { display: grid; gap: 4px; }
