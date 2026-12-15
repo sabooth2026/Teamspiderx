@@ -700,7 +700,7 @@ function birthdayBlock(a) {
   return `<form class="pa-bday" id="pa-bday" data-rid="${esc(a.id)}" novalidate>
     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#C8102E" stroke-width="2" aria-hidden="true"><rect x="3" y="9" width="18" height="12" rx="1"/><path d="M3 14h18M12 9V5M8 9V7M16 9V7"/></svg>
     <div class="pa-bday-txt"><strong class="pa-bday-h">${has ? `Update ${esc(a.firstName)}'s birthday` : `UPDATE your archer's birthday`}</strong>
-      <p class="muted-s">${has ? "" : `We don't have ${esc(a.firstName)}'s birthday yet. `}It sets the USA Archery age class, the move-up reminder and the team leaderboard group. Only coaches and your family can see it.</p></div>
+      <p class="muted-s">${has ? "" : `We don't have ${esc(a.firstName)}'s birthday yet. `}It sets the USA Archery age class and the move-up reminder. Only coaches and your family can see it.</p></div>
     <label class="field"><span>${esc(a.firstName)}'s birthday</span><input type="date" name="bday" required min="${y - 30}-01-01" max="${y - 3}-12-31" value="${has ? esc(a.birthDate) : ""}"></label>
     <div class="pa-bday-acts"><button class="btn btn-red" type="submit">Save birthday</button>${has ? `<button type="button" class="link-btn" data-bdaycancel>Cancel</button>` : ""}</div>
     <p class="join-error pa-wide" id="pa-bday-err" role="alert" hidden></p></form>`;
@@ -992,11 +992,13 @@ function challengesBlock(a) {
         <div class="pa-hcap-rows" id="pa-hcap-rows">${hcapRow(a.id, `${a.firstName} (you)`, (lbBoard.archers || []).find((x) => x.id === a.id)?.bow || bowOf(a.division))}</div></fieldset>
       <p class="join-error" id="pa-chal-err" role="alert" hidden></p>
       <button class="btn btn-red" type="submit">Send challenge →</button></form>`
-      : `<p class="muted">Challenges use the team list from the leaderboard. Ask a coach to turn on team leaderboards first.</p>`) : ""}
+      : `<p class="muted">Challenges aren't switched on yet. Ask a coach to turn them on.</p>`) : ""}
     ${ccHtml}
     ${active.map((c) => challengeCard(c, a)).join("")}
     ${past.slice(0, 3).map((c) => challengeCard(c, a)).join("")}
     ${!active.length && !past.length && !myInv.length && !chalForm && !ccHtml ? `<p class="muted">Challenge up to 6 teammates to a one-week contest: best average, best score, most arrows or most days shot.</p>` : ""}
+    ${coachView || !lbBoard || !lbBoard.on ? "" : `<div class="pa-lb-opt"><span><strong>Let teammates challenge ${esc(a.firstName)}</strong><br><span class="muted-s">${lbHidden.has(a.id) ? `Off: ${esc(a.firstName)} isn't on other families' challenge lists.` : `Turn off and ${esc(a.firstName)} won't show up when other families pick who to challenge.`}</span></span>
+      <button type="button" class="pa-switch" role="switch" aria-checked="${!lbHidden.has(a.id)}" aria-label="Let teammates challenge ${esc(a.firstName)}" data-lbopt="${esc(a.id)}"><span></span></button></div>`}
   </section>`;
 }
 
@@ -1671,12 +1673,12 @@ function render() {
       <section class="pa-sec" aria-labelledby="pa-glance-h">
         <div class="pa-sec-h"><h2 class="pa-h2" id="pa-glance-h">At a glance</h2></div>
         ${recordsBlock(a, hist)}
-        <div class="pa-two">${goalsBlock(a, hist)}${leaderboardBlock(a)}</div>
+        ${goalsBlock(a, hist)}
         ${challengesBlock(a)}
       </section>
 
       <section class="pa-sec" aria-labelledby="pa-scores-h">
-        <div class="pa-sec-h"><h2 class="pa-h2" id="pa-scores-h">Scores</h2><span class="muted-s">These filters apply to everything in Scores and the leaderboard.</span></div>
+        <div class="pa-sec-h"><h2 class="pa-h2" id="pa-scores-h">Scores</h2><span class="muted-s">These filters apply to everything in Scores.</span></div>
         <div class="pa-filterbar">
           <div class="pa-seg" role="group" aria-label="Indoor or outdoor">${progs.map((p) => `<button type="button" aria-pressed="${p === program}" data-prog="${p}">${p === "indoor" ? "Indoor" : "Outdoor"}<small>${hist.filter((h) => h.program === p).length}</small></button>`).join("")}</div>
           ${seasons.length ? `<div class="pa-chips" role="group" aria-label="Season">${[...seasons, "all"].map((x) => `<button type="button" aria-pressed="${x === seasonSel}" data-season="${x}">${x === "all" ? "All seasons" : `${x} season`}</button>`).join("")}</div>` : ""}

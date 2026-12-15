@@ -3536,9 +3536,9 @@ async function loadLeaderboard() {
   $("#lb-on").checked = lbSettings.on;
   $("#lb-practice").checked = lbSettings.practice;
   $("#lb-practice").disabled = !lbSettings.on;
-  $("#lb-state").textContent = lbSettings.on ? `· On${lbSettings.practice ? " (with practice)" : ""}` : "· Off";
+  $("#lb-state").textContent = lbSettings.on ? "· On" : "· Off";
   const noAge = roster.filter((a) => !lbClass(a)).length;
-  $("#lb-note").textContent = `${hidden} famil${hidden === 1 ? "y has" : "ies have"} hidden their archer.` + (noAge ? ` ${noAge} archer${noAge === 1 ? " has" : "s have"} no birth year (or a U13/U15/U18/U21 age class) on the roster, so they're grouped by bow and men/women only. Add a Birth year in Edit to place them.` : "");
+  $("#lb-note").textContent = `${hidden} famil${hidden === 1 ? "y has" : "ies have"} turned off challenges for their archer.`;
   // Keep the board fresh: republish once per visit while it's on.
   if (lbSettings.on && !lbPublished && roster.length) { lbPublished = true; publishLeaderboard().catch(() => {}); }
 }
@@ -3546,7 +3546,7 @@ document.addEventListener("change", async (ev) => {
   if (ev.target.id !== "lb-on" && ev.target.id !== "lb-practice") return;
   lbSettings[ev.target.id === "lb-on" ? "on" : "practice"] = ev.target.checked;
   if (!lbSettings.on) lbSettings.practice = false;
-  try { await publishLeaderboard(); flash(lbSettings.on ? `Team leaderboards are on${lbSettings.practice ? ", with practice scores" : ""}.` : "Team leaderboards are off."); }
+  try { await publishLeaderboard(); flash(lbSettings.on ? "Archer challenges are on." : "Archer challenges are off."); }
   catch (err) { flash("Couldn't save: " + err.message, "err"); }
   lbPublished = true;
   loadLeaderboard().catch(() => {});
