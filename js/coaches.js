@@ -2874,9 +2874,11 @@ $("#pin-body").addEventListener("click", async (e) => {
   } catch (err) { flash("Couldn't save: " + err.message, "err"); }
 });
 
-/* Archer pins: every archer's indoor and outdoor pin; coaches can set them by hand (pins earned before the website). */
+/* Archer pins: every archer's indoor and outdoor pin. Coaches can only lower one here; raising needs a score. */
 function renderArcherPins() {
-  const opts = (v) => `<option value="-1" ${v < 0 ? "selected" : ""}>None</option>` + PINS.map((p, i) => `<option value="${i}" ${v === i ? "selected" : ""}>${p.name}</option>`).join("");
+  // Pins only go up from a score: an imported tournament result or a score report a coach approved (or "+ Score").
+  // Here a coach can only lower a pin to fix a mistake.
+  const opts = (v) => `<option value="-1" ${v < 0 ? "selected" : ""}>None</option>` + PINS.map((p, i) => `<option value="${i}" ${v === i ? "selected" : ""}${i > v ? " disabled" : ""}>${p.name}</option>`).join("");
   const rows = [...roster].sort((x, y) => Math.max(lvl(y.pinIndoor), lvl(y.pinOutdoor)) - Math.max(lvl(x.pinIndoor), lvl(x.pinOutdoor)) || norm(x.lastName + x.firstName).localeCompare(norm(y.lastName + y.firstName)));
   const ts = teamSettings, onTeam = roster.filter((a) => a.publicShow === true).length;
   const showPanel = `<section class="pin-show">
@@ -2887,7 +2889,7 @@ function renderArcherPins() {
       <label><input type="checkbox" id="pins-team" ${ts.pinsTeam !== false ? "checked" : ""} ${ts.pinsShow ? "" : "disabled"}> Our Team cards</label>
       <a href="team.html" target="_blank" rel="noopener">See it on the website ↗</a>
     </div></section>`;
-  $("#pin-body").innerHTML = showPanel + `<p class="muted-s">Change a pin here to record one by hand, for example pins earned before the website. Badges move up automatically with Black, Silver and Gold pins.</p>
+  $("#pin-body").innerHTML = showPanel + `<p class="muted-s">Every pin needs a score: an imported tournament result, or a score report a coach approved. To add a pin, use <strong>+ Score</strong> on the Roster tab. Here you can only <strong>lower</strong> a pin to fix a mistake. Badges move up automatically with Black, Silver and Gold pins.</p>
   <div class="table-wrap"><table class="ctable"><thead><tr><th>Archer</th><th>Division</th><th>Indoor pin</th><th>Outdoor pin</th><th>Can order jersey</th><th>Last pin</th><th>Website</th></tr></thead><tbody>
   ${rows.map((a) => {
     const i = lvl(a.pinIndoor), o = lvl(a.pinOutdoor), last = (a.pinLog || []).slice(-1)[0];
@@ -2904,9 +2906,10 @@ $("#pin-body").addEventListener("change", async (e) => {
   if (!sel) return;
   const a = roster.find((r) => r.id === sel.dataset.pinSet), program = sel.dataset.prog, v = +sel.value;
   if (!a) return;
+  if (v > lvl(a[program === "indoor" ? "pinIndoor" : "pinOutdoor"])) { flash("Pins need a score. Use + Score on the Roster tab.", "err"); renderArcherPins(); return; }
   try {
     const batch = writeBatch(db);
-    const entries = v >= 0 ? [{ program, pin: v, how: "manual", at: ymd(new Date()), by: auth.currentUser.email }] : [];
+    const entries = [];
     const apply = await savePins(a, program, v, entries, batch);
     await batch.commit();
     const note = apply();
