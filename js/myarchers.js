@@ -1059,7 +1059,7 @@ function pinRound(h, bow) {
   if (base !== "FITA 40cm" || !sixtyBow(bow)) return base;
   const c = String(h.cat || h.division || "");
   const m = /\bU(\d{1,2})\b/i.exec(c);
-  if (h.org === "usa" && m && +m[1] <= 15) return SIXTY_ROUND;
+  if (h.org === "usa" && m && +m[1] <= 15 && /joad/i.test(String(h.name || ""))) return SIXTY_ROUND;   // 60cm only at JOAD Nationals; other USA Archery shoots use 40cm
   if (h.org === "vegas" && bow === "Recurve" && /youth|young adult/i.test(c) && !/championship/i.test(c)) return SIXTY_ROUND;
   return base;
 }
