@@ -92,8 +92,8 @@
       <button class="ctab" role="tab" data-tab="roster">Roster <span id="acc-badge" class="tab-badge" hidden></span></button>
       <button class="ctab" role="tab" data-tab="signups">Sign-ups <span id="signup-badge" class="tab-badge" hidden></span></button>
       <button class="ctab" role="tab" data-tab="pins">Pins <span id="pin-badge" class="tab-badge" hidden></span></button>
-      <button class="ctab" role="tab" data-tab="events">Events <span id="evreq-badge" class="tab-badge" hidden></span></button>
-      <button class="ctab" role="tab" data-tab="tournaments">Tournaments <span id="famt-badge" class="tab-badge" hidden></span></button>
+      <button class="ctab" role="tab" data-tab="events">Tournaments <span id="evreq-badge" class="tab-badge" hidden></span></button>
+      <button class="ctab" role="tab" data-tab="tournaments">Results <span id="famt-badge" class="tab-badge" hidden></span></button>
       <button class="ctab" role="tab" data-tab="photos">Photos <span id="photo-badge" class="tab-badge" hidden></span></button>
       <button class="ctab money-only" role="tab" data-tab="shop" hidden>Archémon orders <span id="shop-badge" class="tab-badge" hidden></span></button>
       <button class="ctab admin-only" role="tab" data-tab="coaches" hidden>Manage coaches</button>
@@ -223,7 +223,7 @@
         </select>
         <input id="tourn-input" type="text" placeholder="Paste a tournament link or ID, or type its name" required aria-label="Tournament link or name">
         <input id="tourn-asa-date" type="date" aria-label="First day of the ASA event" title="First day of the ASA event" hidden>
-        <button id="tourn-submit" class="btn btn-red" type="submit">Add tournament</button>
+        <button id="tourn-submit" class="btn btn-red" type="submit">Add results</button>
       </form>
       <div id="tfaa-picker" class="tfaa-picker" hidden>
         <div class="tfaa-grid">
@@ -231,7 +231,7 @@
           <label class="tfaa-field"><span class="tfaa-label">2 · Location</span><select id="tfaa-loc" disabled><option>Loading…</option></select><span id="tfaa-loc-note" class="muted-s"></span></label>
           <div class="tfaa-field"><span class="tfaa-label" id="tfaa-shoot-label">3 · Tournament</span><div id="tfaa-shoots" class="tfaa-shoots" role="listbox" aria-labelledby="tfaa-shoot-label"></div></div>
         </div>
-        <div class="tfaa-foot"><span id="tfaa-summary" class="muted-s"></span><button id="tfaa-add" class="btn btn-red" type="button" disabled>Add tournament</button></div>
+        <div class="tfaa-foot"><span id="tfaa-summary" class="muted-s"></span><button id="tfaa-add" class="btn btn-red" type="button" disabled>Add results</button></div>
       </div>
       <div id="fourh-picker" class="tfaa-picker" hidden>
         <label class="tfaa-field"><span class="tfaa-label">1 · Tournament name</span><input id="fourh-name" type="text" placeholder="2026 Texas 4-H Indoor Archery Match"></label>
@@ -304,16 +304,16 @@
     <!-- Events (shown on the homepage under "Upcoming events") -->
     <div id="panel-events" class="cpanel" hidden>
       <div class="toolbar">
-        <p class="muted-s" style="margin:0">Events switched on show on the homepage under <strong>Upcoming events</strong>, soonest first. They drop off the homepage on their own after the last day.</p>
+        <p class="muted-s" style="margin:0">Tournaments switched on show on the homepage under <strong>Upcoming events</strong>, soonest first. They drop off the homepage on their own after the last day.</p>
         <span class="toolbar-spacer"></span>
-        <button type="button" id="event-add" class="btn btn-red btn-sm">+ Add event</button>
+        <button type="button" id="event-add" class="btn btn-red btn-sm">+ Add tournament</button>
       </div>
       <div id="evreq-box" class="evreq-box" hidden>
         <h3 class="evreq-h">Sent by parents <span class="muted-s">· approve to show on the website</span></h3>
         <ul id="evreq-list" class="evreq-list"></ul>
       </div>
       <div class="table-wrap"><table class="ctable">
-        <thead><tr><th>Date</th><th>Event</th><th>Location</th><th>Group</th><th>On website</th><th></th></tr></thead>
+        <thead><tr><th>Date</th><th>Tournament</th><th>Location</th><th>Group</th><th>On website</th><th></th></tr></thead>
         <tbody id="event-body"></tbody>
       </table></div>
       <p><button type="button" id="event-past" class="linkbtn" hidden></button></p>
@@ -504,14 +504,14 @@
   <!-- Add / edit an event -->
   <dialog id="event-dialog" class="cdialog">
     <form id="event-form">
-      <h3 id="event-title">Add event</h3>
+      <h3 id="event-title">Add tournament</h3>
       <div class="eos-fill">
         <label class="field"><span>Fill in from Eyes on Score (optional)</span>
           <span class="eos-search"><input id="ev-eos-q" type="search" placeholder="Search a tournament name…" autocomplete="off"><button type="button" id="ev-eos-go" class="btn btn-outline btn-sm">Search</button></span>
         </label>
         <ul id="ev-eos-list" class="eos-list" hidden></ul>
       </div>
-      <label class="field"><span>Event name</span><input id="ev-name" required maxlength="120" placeholder="TFAA Indoor State Championship"></label>
+      <label class="field"><span>Tournament name</span><input id="ev-name" required maxlength="120" placeholder="TFAA Indoor State Championship"></label>
       <div class="field-row">
         <label class="field"><span>Start date</span><input id="ev-start" type="date" required></label>
         <label class="field"><span>End date (optional)</span><input id="ev-end" type="date"></label>
@@ -534,7 +534,7 @@
       <label class="field"><span>Details (optional)</span><input id="ev-notes" maxlength="160" placeholder="Registration closes Feb 20 · Indoor 18m"></label>
       <label class="check-line"><input type="checkbox" id="ev-show" checked> <span>Show on the website</span></label>
       <p id="ev-error" class="paid-hint" style="color:#ff6b6b" role="alert"></p>
-      <div class="dialog-actions"><button type="button" id="ev-cancel" class="btn btn-outline">Cancel</button><button class="btn btn-red" type="submit">Save event</button></div>
+      <div class="dialog-actions"><button type="button" id="ev-cancel" class="btn btn-outline">Cancel</button><button class="btn btn-red" type="submit">Save tournament</button></div>
     </form>
   </dialog>
 
@@ -625,7 +625,7 @@
 </footer>
 <script>window.ELITE_ROSTER=["Andrew Xie", "Caelan Shanklin", "Cole Ware", "Connor Goehring", "Ellie Booth", "Hasan El-Abid", "Jacob Goff", "Jewel Blakey", "Joel Bonner", "Joshua Judice", "Josiah Herrington", "Khadijah El-Abid", "Kinley Harris", "Landry Blakey", "Micah Xie", "Milla Shanklin", "Miriam Randall", "Omar El-Abid", "Riley Berger", "Ryleigh Telischak", "Sofia Daily", "Teal Mazzola", "Trustin Nelson", "Vivian Wong"];window.DEFAULT_PHOTOS={"hero": "images/hero.jpg", "program-elite": "images/elite.jpg", "program-youth": "images/program.jpg", "usa-caelan-shanklin": "images/usa-caelan.webp", "usa-micah-xie": "images/usa-micah.webp", "usa-connor-goehring": "images/usa-connor.webp", "usa-jewel-blakey": "images/usa-jewel.webp", "usa-vivian-wong": "images/usa-vivian.webp", "usa-hasan-el-abid": "images/usa-hasan.webp", "elite-andrew-xie": "images/elite/andrew-xie.webp", "elite-caelan-shanklin": "images/elite/caelan-shanklin.webp", "elite-cole-ware": "images/elite/cole-ware.webp", "elite-connor-goehring": "images/elite/connor-goehring.webp", "elite-ellie-booth": "images/elite/ellie-booth.webp", "elite-hasan-el-abid": "images/elite/hasan-el-abid.webp", "elite-jacob-goff": "images/elite/jacob-goff.webp", "elite-jewel-blakey": "images/elite/jewel-blakey.webp", "elite-joel-bonner": "images/elite/joel-bonner.webp", "elite-joshua-judice": "images/elite/joshua-judice.webp", "elite-josiah-herrington": "images/elite/josiah-herrington.webp", "elite-khadijah-el-abid": "images/elite/khadijah-el-abid.webp", "elite-kinley-harris": "images/elite/kinley-harris.webp", "elite-landry-blakey": "images/elite/landry-blakey.webp", "elite-micah-xie": "images/elite/micah-xie.webp", "elite-milla-shanklin": "images/elite/milla-shanklin.webp", "elite-miriam-randall": "images/elite/miriam-randall.webp", "elite-omar-el-abid": "images/elite/omar-el-abid.webp", "elite-riley-berger": "images/elite/riley-berger.webp", "elite-ryleigh-telischak": "images/elite/ryleigh-telischak.webp", "elite-sofia-daily": "images/elite/sofia-daily.webp", "elite-teal-mazzola": "images/elite/teal-mazzola.webp", "elite-trustin-nelson": "images/elite/trustin-nelson.webp", "elite-vivian-wong": "images/elite/vivian-wong.webp"};</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script type="module" src="js/coaches.js?v=103"></script>
+<script type="module" src="js/coaches.js?v=104"></script>
 <script>try { if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } catch (e) {}</script>
 </body>
 </html>
