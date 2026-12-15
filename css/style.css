@@ -1485,3 +1485,40 @@ tr.ev-past td{opacity:.55}
 .event-regs { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 #event-dialog .ev-lab { flex: 0 0 34%; }
 #ev-add2 { margin: -4px 0 12px; }
+
+/* Archémon card orders (archemon.html) */
+.shop-order { margin-bottom: 40px; }
+.shop-box { background: var(--panel); border: 1px solid var(--line); padding: 28px; display: grid; gap: 16px; }
+.shop-h { margin: 0; font-family: var(--display); font-weight: 800; font-size: 40px; line-height: 1; text-transform: uppercase; }
+.shop-price { color: var(--white); white-space: nowrap; }
+.shop-banner { margin: 0; padding: 10px 14px; background: #1A1405; border: 1px solid #5C4A12; color: #F5B942; font-size: 14px; }
+.shop-form { display: grid; gap: 16px; max-width: 760px; }
+.shop-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.shop-f { display: grid; gap: 6px; font-size: 14px; color: var(--text-soft); }
+.shop-f small { color: var(--text-muted); }
+.shop-f input, .shop-f select, .shop-confirm textarea { min-height: 48px; background: var(--black); border: 1px solid #404040; color: var(--white); padding: 10px 12px; font: 16px Inter, system-ui, sans-serif; box-sizing: border-box; width: 100%; }
+.shop-confirm textarea { min-height: 100px; resize: vertical; }
+.shop-drop { display: block; border: 2px dashed #525252; background: #0F0F0F; padding: 22px; text-align: center; color: var(--text-soft); cursor: pointer; }
+.shop-drop:hover { border-color: var(--red); }
+.shop-prev { max-width: 180px; max-height: 240px; object-fit: contain; border: 1px solid var(--line); }
+.shop-tips { margin: 0; padding-left: 18px; font-size: 14px; color: var(--text-muted); display: grid; gap: 2px; }
+.shop-chk { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--text-soft); }
+.shop-chk input { width: 20px; height: 20px; accent-color: var(--red-bg); flex: none; margin-top: 1px; }
+.shop-grid { display: grid; grid-template-columns: minmax(240px, 340px) 1fr; gap: 32px; align-items: start; }
+.shop-side { display: grid; gap: 14px; }
+.shop-track { list-style: none; margin: 0; padding: 0; }
+.shop-track li { position: relative; padding: 9px 0 9px 18px; margin-left: 9px; border-left: 2px solid #333; font-size: 15px; }
+.shop-track li::before { content: ""; position: absolute; left: -8px; top: 12px; width: 14px; height: 14px; border-radius: 50%; background: #333; }
+.shop-track li.done::before { background: #4ADE80; }
+.shop-track li.now::before { background: #F5B942; box-shadow: 0 0 0 4px rgba(245,185,66,.25); }
+.shop-track li.todo { color: #737373; }
+.shop-track small { display: block; color: var(--text-muted); font-size: 13px; }
+.shop-proof { margin: 0; }
+.shop-proof img { max-width: 320px; width: 100%; border: 1px solid var(--line); display: block; }
+.shop-acts { display: flex; gap: 12px; flex-wrap: wrap; }
+.shop-confirm { display: grid; gap: 12px; background: var(--black); border: 1px solid #404040; padding: 18px; }
+.shop-confirm h3 { margin: 0; font-family: var(--display); font-size: 24px; text-transform: uppercase; }
+.shop-lock { margin: 0; padding: 12px 14px; background: #08140D; border: 1px solid #1E4D2E; color: #4ADE80; font-size: 15px; }
+.shop-note { margin: 0; padding: 12px 14px; background: #1A1405; border: 1px solid #5C4A12; color: #F5B942; }
+@media (max-width: 760px) { .shop-row, .shop-grid { grid-template-columns: 1fr; } .shop-h { font-size: 32px; } .shop-box { padding: 20px; } }
+.shop-box .form-error { margin: 0; color: var(--red-hover); font-size: 14px; }
