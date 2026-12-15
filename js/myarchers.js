@@ -326,6 +326,7 @@ onAuthStateChanged(auth, async (user) => {
       myInvites = [];
       pinOks = [];
       if (!selfView) { try { pinOks = (await getDocs(query(collection(db, "pinclaims"), where("pemail", "==", email), where("status", "==", "parent")))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch { /* none */ } }
+      try { cardOrders = (await getDocs(query(collection(db, "cardorders"), where("email", "==", email)))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch { cardOrders = []; }
       if (byEmail.length) { try { myInvites = (await getDocs(query(collection(db, "accinv"), where("by", "==", email)))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch { /* */ } }
     }
   } catch {
@@ -1251,6 +1252,14 @@ root.addEventListener("click", async (e) => {
 
 /* ---------- Parent gives someone a login: accinv/{email}__{rosterId}; they get in when they sign in with that email ---------- */
 let myInvites = [], invForm = false, invMsg = "", rfamOpen = "";
+// Archémon card orders sent with this login's email (cardorders, status shown on archemon.html?order=…).
+let cardOrders = [];
+const CARD_ST = { new: "Ordered · checking payment", paid: "Card being designed", change: "Updating your card", proof: "Proof ready: please review", approved: "Approved · going to print", printing: "Printing", ready: "Ready to pick up", done: "Picked up" };
+function cardOrdersBlock() {
+  if (selfView || !cardOrders.length) return "";
+  return `<section class="pa-box pa-member"><h2 class="pa-h3">Archémon card orders</h2><ul class="pa-orders" style="margin:8px 0 0;padding-left:18px;display:grid;gap:6px">${cardOrders.map((o) =>
+    `<li><strong>${esc(o.cardName)}</strong> · ${o.status === "proof" ? `<strong class="pa-warn">${CARD_ST.proof}</strong>` : esc(CARD_ST[o.status] || o.status)} · <a href="archemon.html?order=${encodeURIComponent(o.id)}">Open order →</a></li>`).join("")}</ul></section>`;
+}
 const isOwner = (a) => !coachView && !selfView && String(a.loginEmail || "") === myEmail();
 function accessBox(a) {
   if (!isOwner(a)) return "";
@@ -1700,7 +1709,7 @@ function render() {
       </section>
     </div>
   </div>
-  ${membershipBlock()}`;
+  ${membershipBlock()}${cardOrdersBlock()}`;
   fillPacket();
 }
 // Scores can only be saved by a parent signed in with the emailed link (that confirms the email).

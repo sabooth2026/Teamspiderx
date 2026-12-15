@@ -135,16 +135,18 @@ onAuthStateChanged(auth, async (user) => {
   if ((location.hash.replace("#", "") || "roster") !== "roster") { loadAccess().catch(() => {}); loadEventReqs().catch(() => {}); loadFamilyTournaments().catch(() => {}); }
   if (location.hash !== "#signups") loadSignups().catch(() => {}); // fills the "Sign-ups" count on the tab
   if (location.hash !== "#pins") loadPinCount().catch(() => {});
+  if (canMoney && location.hash !== "#shop") loadShopOrders().catch(() => {});
   if (location.hash !== "#photos") loadPhotoSubs(false).catch(() => {});
 });
 
 /* ---------------- Tabs ---------------- */
 function openTab(name) {
   if (name === "coaches" && !isAdmin()) name = "roster";
+  if (name === "shop" && !canMoney) name = "roster";
   $$(".ctab").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === name));
   $$(".cpanel").forEach((p) => (p.hidden = p.id !== "panel-" + name));
   history.replaceState(null, "", "#" + name);
-  ({ roster: loadRoster, signups: loadSignups, events: loadEvents, pins: loadPins, tournaments: loadTournaments, photos: loadPhotos, coaches: loadCoaches }[name] || (() => {}))();
+  ({ roster: loadRoster, signups: loadSignups, events: loadEvents, pins: loadPins, tournaments: loadTournaments, photos: loadPhotos, coaches: loadCoaches, shop: loadShop }[name] || (() => {}))();
 }
 $$(".ctab").forEach((b) => b.addEventListener("click", () => openTab(b.dataset.tab)));
 
@@ -3946,4 +3948,134 @@ document.addEventListener("submit", async (e) => {
   } catch (err) { flash("Couldn't save: " + err.message, "err"); }
   await loadPickups().catch(() => {});
   renderPickups();
+});
+
+/* ---------- Archémon orders (coaches with money access) ----------
+   shop/archemon: { on, link, price, packText, turnaround, days, maxQty }. Families order on archemon.html: the order
+   (cardorders/{id}) and photo (cardphotos/{id}) are saved, then they pay on the Stripe link with the order id as
+   client_reference_id. Here a coach marks it paid, uploads a proof (cardproofs/{id}) and emails the family the review
+   link. The family approves (locked: the database rules stop any change to the card or proof) or asks for one change. */
+let shopCfg = {}, cardOrders = [], shopFilter = "todo", proofFor = null;
+const SHOP_ST = { new: "Not paid yet", paid: "To design", change: "Change asked", proof: "Waiting on family", approved: "🔒 Approved · to print", printing: "🔒 Printing", ready: "🔒 Ready to hand out", done: "Handed out" };
+const SHOP_F = [["todo", "To design", (o) => ["paid", "change"].includes(o.status)], ["new", "Not paid", (o) => o.status === "new"], ["proof", "Waiting on family", (o) => o.status === "proof"],
+  ["print", "To print", (o) => ["approved", "printing"].includes(o.status)], ["ready", "Ready to hand out", (o) => o.status === "ready"], ["done", "Handed out", (o) => o.status === "done"], ["all", "All", () => true]];
+const tsDate = (t) => (t && t.toDate ? t.toDate() : null);
+async function loadShopOrders() {
+  try { cardOrders = (await getDocs(collection(db, "cardorders"))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch { cardOrders = []; }
+  cardOrders.sort((a, b) => ((b.createdAt && b.createdAt.seconds) || 0) - ((a.createdAt && a.createdAt.seconds) || 0));
+  const n = cardOrders.filter(SHOP_F[0][2]).length, badge = $("#shop-badge");
+  if (badge) { badge.textContent = n; badge.hidden = !n; }
+}
+async function loadShop() {
+  if (!canMoney) return;
+  try { const s = await getDoc(doc(db, "shop", "archemon")); shopCfg = s.exists() ? s.data() : {}; } catch { shopCfg = {}; }
+  $("#shop-on").checked = !!shopCfg.on; $("#shop-link").value = shopCfg.link || ""; $("#shop-price").value = shopCfg.price ?? "";
+  $("#shop-pack").value = shopCfg.packText || ""; $("#shop-turn").value = shopCfg.turnaround || ""; $("#shop-days").value = shopCfg.days ?? ""; $("#shop-max").value = shopCfg.maxQty ?? "";
+  $("#shop-state").textContent = `${shopCfg.on ? "On: families can order" : "Off: families can't order"}${/\/test_/.test(shopCfg.link || "") ? " · Stripe test mode" : shopCfg.link ? "" : " · no Stripe link yet"}`;
+  if (!shopCfg.link) $("#shop-settings").open = true;
+  await loadShopOrders();
+  renderShop();
+}
+function renderShop() {
+  const f = SHOP_F.find((x) => x[0] === shopFilter) || SHOP_F[0];
+  $("#shop-filters").innerHTML = SHOP_F.map(([k, label, fn]) => `<button type="button" class="chip" data-shopf="${k}" aria-pressed="${k === shopFilter}">${label} <span class="muted-s">${cardOrders.filter(fn).length}</span></button>`).join("");
+  const paid = cardOrders.filter((o) => o.status !== "new");
+  const total = paid.reduce((n, o) => n + (+o.paidAmount || 0), 0);
+  $("#shop-total").textContent = `${paid.length} paid order${paid.length === 1 ? "" : "s"} · ${paid.reduce((n, o) => n + (o.qty || 1), 0)} packs · ${money(total) || "$0"} taken`;
+  const rows = cardOrders.filter(f[2]);
+  const days = +shopCfg.days || 21;
+  const btn = (attr, label, cls = "btn-outline") => `<button type="button" class="btn ${cls} btn-sm" ${attr}>${label}</button>`;
+  $("#shop-body").innerHTML = rows.length ? rows.map((o) => {
+    const made = tsDate(o.createdAt), appr = tsDate(o.approvedAt);
+    const ready = appr ? new Date(appr.getTime() + days * 864e5) : null;
+    const act = { new: btn(`data-sp-paid="${o.id}"`, "Mark paid", "btn-red") + ` <button type="button" class="link-btn danger" data-sp-del="${o.id}">Delete</button>`,
+      paid: btn(`data-sp-proof="${o.id}"`, "Upload proof &amp; email", "btn-red"), change: btn(`data-sp-proof="${o.id}"`, "Upload new proof &amp; email", "btn-red"),
+      proof: btn(`data-sp-proof="${o.id}"`, "Upload new proof") + ` <button type="button" class="link-btn" data-sp-mail="${o.id}">Email again</button>`,
+      approved: btn(`data-sp-next="${o.id}" data-to="printing"`, "Sent to print"), printing: btn(`data-sp-next="${o.id}" data-to="ready"`, "Printed · ready"),
+      ready: btn(`data-sp-next="${o.id}" data-to="done"`, "Handed out"), done: "" }[o.status] || "";
+    const extra = o.status === "change" ? `<div class="muted-s">“${esc(o.changeNote || "")}”</div>`
+      : appr ? `<div class="muted-s">Approved ${fmtDate(appr)} by ${esc(o.approvedName || "")}${["approved", "printing"].includes(o.status) && ready ? ` · ready about ${fmtDate(ready)}` : ""}</div>` : "";
+    return `<tr>
+      <td><strong>${esc(o.cardName)}</strong><div class="muted-s">${esc(o.archer)} · <a href="mailto:${esc(o.email)}">${esc(o.email)}</a></div>${o.notes ? `<div class="muted-s">“${esc(o.notes)}”</div>` : ""}</td>
+      <td>${o.qty || 1} pack${(o.qty || 1) > 1 ? "s" : ""}${made ? ` · ${fmtDate(made)}` : ""}<div class="muted-s">Order ${esc(o.id)}</div></td>
+      <td>${o.status === "new" ? `<span class="spill spill-pending">Not marked paid</span><div class="muted-s">Look for ${esc(o.id)} in Stripe</div>` : `<span class="spill spill-paid">✓ ${money(o.paidAmount) || "Paid"}</span>`}</td>
+      <td><button type="button" class="link-btn" data-sp-photo="${o.id}">Photo ↓</button><div><a class="muted-s" href="archemon.html?order=${encodeURIComponent(o.id)}" target="_blank" rel="noopener">Family page ↗</a></div></td>
+      <td>${SHOP_ST[o.status] || esc(o.status)}${extra}</td>
+      <td>${act}</td></tr>`;
+  }).join("") : `<tr><td colspan="6" class="empty">No orders here.</td></tr>`;
+}
+const proofMail = (o) => {
+  const link = `https://teamspiderx.com/archemon.html?order=${o.id}`;
+  const body = `Hi! Here's the proof of ${o.cardName}'s Archémon card:\n${link}\n\nPlease check the name, spelling and photo. On that page you can approve it, or ask for one change.\nOnce you approve, the card can't be changed and goes to print. It's ready about ${shopCfg.turnaround || "2–3 weeks"} after you approve.\n\nThank you!\nTeam SPIDERx`;
+  return `mailto:${encodeURIComponent(o.email)}?subject=${encodeURIComponent(`${o.cardName}'s Archémon card is ready to review`)}&body=${encodeURIComponent(body)}`;
+};
+$("#shop-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const link = $("#shop-link").value.trim();
+  if (link && !/^https:\/\/buy\.stripe\.com\//.test(link)) return flash("The Stripe link should start with https://buy.stripe.com/", "err");
+  const num = (s, d) => ($(s).value === "" ? d : +$(s).value);
+  const on = $("#shop-on").checked;
+  if (on && !link) return flash("Add the Stripe payment link before turning orders on.", "err");
+  try {
+    await setDoc(doc(db, "shop", "archemon"), { on, link, price: num("#shop-price", 0), packText: $("#shop-pack").value.trim(), turnaround: $("#shop-turn").value.trim() || "2–3 weeks",
+      days: num("#shop-days", 21), maxQty: Math.min(num("#shop-max", 5), 10), updatedAt: serverTimestamp(), updatedBy: auth.currentUser.email });
+    flash(on ? "Saved. Archémon orders are ON: families can order now." : "Saved. Archémon orders are off for families.");
+    loadShop();
+  } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+});
+$("#panel-shop").addEventListener("click", async (e) => {
+  const chip = e.target.closest("[data-shopf]");
+  if (chip) { shopFilter = chip.dataset.shopf; return renderShop(); }
+  const t = e.target.closest("[data-sp-paid],[data-sp-del],[data-sp-proof],[data-sp-mail],[data-sp-next],[data-sp-photo]");
+  if (!t) return;
+  const id = t.dataset.spPaid || t.dataset.spDel || t.dataset.spProof || t.dataset.spMail || t.dataset.spNext || t.dataset.spPhoto;
+  const o = cardOrders.find((x) => x.id === id);
+  if (!o) return;
+  try {
+    if (t.dataset.spPaid) {
+      if (!confirm(`Mark ${o.cardName}'s order paid? Check Stripe first: the payment shows order ${o.id}.`)) return;
+      await setDoc(doc(db, "cardorders", id), { status: "paid", paidAt: serverTimestamp(), paidBy: auth.currentUser.email, paidAmount: (+shopCfg.price || 0) * (o.qty || 1) }, { merge: true });
+      flash(`${o.cardName}: marked paid. Next: design the card and upload the proof.`);
+    } else if (t.dataset.spDel) {
+      if (!confirm(`Delete ${o.cardName}'s unpaid order and photo?`)) return;
+      const b = writeBatch(db);
+      b.delete(doc(db, "cardorders", id)); b.delete(doc(db, "cardphotos", id));
+      await b.commit();
+      flash("Order deleted.");
+    } else if (t.dataset.spPhoto) {
+      const s = await getDoc(doc(db, "cardphotos", id));
+      if (!s.exists()) return flash("No photo saved with this order.", "err");
+      const a = document.createElement("a");
+      a.href = s.data().img; a.download = `${o.cardName.replace(/[^\w-]+/g, "-")}-photo.jpg`;
+      document.body.appendChild(a); a.click(); a.remove();
+      return;
+    } else if (t.dataset.spMail) {
+      location.href = proofMail(o);
+      return;
+    } else if (t.dataset.spProof) {
+      proofFor = o;
+      $("#shop-proof-file").value = "";
+      $("#shop-proof-file").click();
+      return;
+    } else if (t.dataset.spNext) {
+      const to = t.dataset.to, at = { printing: "printAt", ready: "readyAt", done: "doneAt" }[to];
+      await setDoc(doc(db, "cardorders", id), { status: to, [at]: serverTimestamp() }, { merge: true });
+      flash(`${o.cardName}: ${SHOP_ST[to].replace("🔒 ", "")}.`);
+    }
+    await loadShopOrders(); renderShop();
+  } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+});
+$("#shop-proof-file").addEventListener("change", async (e) => {
+  const file = e.target.files[0], o = proofFor;
+  if (!file || !o) return;
+  try {
+    flash("Uploading the proof…");
+    const { loadImage, toCanvas, canvasToJpeg } = await cardMaker();
+    const img = await loadImage(file);
+    await setDoc(doc(db, "cardproofs", o.id), { img: canvasToJpeg(toCanvas(img, 1400), 850000), n: (o.proofN || 0) + 1, at: serverTimestamp(), by: auth.currentUser.email });
+    await setDoc(doc(db, "cardorders", o.id), { status: "proof", proofAt: serverTimestamp(), proofN: (o.proofN || 0) + 1 }, { merge: true });
+    flash(`Proof saved for ${o.cardName}. Your email is opening: send it to the family.`);
+    location.href = proofMail(o);
+    await loadShopOrders(); renderShop();
+  } catch (err) { flash("Couldn't upload the proof: " + err.message, "err"); }
 });
