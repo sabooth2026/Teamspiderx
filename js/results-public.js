@@ -432,8 +432,21 @@ async function resultsPage(root) {
       })()}`;
   };
   document.title = `${p.name} | Team SPIDERx results`;
-  draw();
-  startLive(p, draw);
+  // ?a=<archer name> (from My Archers): highlight that archer's rows and scroll to the first one.
+  const who = (new URLSearchParams(location.search).get("a") || "").toLowerCase().replace(/[^a-z]/g, "");
+  let scrolled = false;
+  const mark = () => {
+    if (!who) return;
+    const rows = [...root.querySelectorAll("tr")].filter((tr) => {
+      const td = tr.querySelector("td, th[scope=row]");
+      return [...tr.querySelectorAll("td")].some((c) => c.textContent.toLowerCase().replace(/[^a-z]/g, "") === who) || (td && td.textContent.toLowerCase().replace(/[^a-z]/g, "").startsWith(who));
+    });
+    rows.forEach((tr) => tr.classList.add("row-hi"));
+    if (rows[0] && !scrolled) { scrolled = true; rows[0].scrollIntoView({ block: "center" }); }
+  };
+  const drawHi = () => { draw(); mark(); };
+  drawHi();
+  startLive(p, drawHi);
 }
 
 const home = $("#latest-root"), page = $("#results-page-root");

@@ -356,7 +356,7 @@ onAuthStateChanged(auth, async (user) => {
   const [res, pc, cm, lg, priv] = await Promise.all([loadResults(), loadSite("pinchart"), loadSite("cutouts"), loadLogs(), loadPrivateResults(), loadBoard(), loadChallenges(), loadCoachChallenges(), loadPicks()]);
   logs = lg;
   // Adults' scores are public now; old private copies only fill in a tournament that isn't on the public page.
-  { const pubIds = new Set(res.map((p) => p.id)); results = [...res, ...priv.filter((p) => !pubIds.has(p.id))]; }
+  { pubIds = new Set(res.map((p) => p.id)); results = [...res, ...priv.filter((p) => !pubIds.has(p.id))]; }
   try { chart = mergeChart(pc.json ? JSON.parse(pc.json) : null); } catch { chart = mergeChart(null); }
   try { cutMap = cm.data ? JSON.parse(cm.data) : {}; } catch { cutMap = {}; }
   cur = 0; program = ""; seasonSel = "";
@@ -1338,13 +1338,16 @@ function ageUpBlock(a) {
 const PR_DAYS = 30;
 const isRecent = (d) => { const x = parseYmd(d); return x && Date.now() - x.getTime() < PR_DAYS * 864e5; };
 const kidPractice = (a) => logs.filter((l) => l.type === "practice" && l.rosterId === a.id);
+let pubIds = new Set(); // tournaments on the public Results page
 function recordsBlock(a, hist) {
   const cards = [];
   for (const o of ORGS) for (const prog of ["indoor", "outdoor"]) {
     const list = hist.filter((h) => h.org === o.id && h.program === prog && h.bestRound != null);
     if (!list.length) continue;
     const b = list.reduce((m, h) => (h.bestRound > m.bestRound || (h.bestRound === m.bestRound && (+h.xs || 0) > (+m.xs || 0)) ? h : m), list[0]);
-    cards.push({ color: o.color, lab: `${o.name} · ${prog === "indoor" ? "Indoor" : "Outdoor"}`, big: b.bestRound, max: o.id === "hlsr3d" ? "" : b.rmax, where: b.name, date: b.date, xs: b.rounds === 1 && b.xs ? `${b.xs}${o.id === "asa" || o.id === "hlsr3d" ? " 12s" : "X"}` : "" });
+    // A tournament with a public Results page links to it, opened on this archer's row.
+    const link = !b.manual && pubIds.has(b.id) ? `results.html?t=${encodeURIComponent(b.id)}&a=${encodeURIComponent(`${a.firstName} ${a.lastName}`)}` : "";
+    cards.push({ color: o.color, lab: `${o.name} · ${prog === "indoor" ? "Indoor" : "Outdoor"}`, big: b.bestRound, max: o.id === "hlsr3d" ? "" : b.rmax, where: b.name, date: b.date, link, xs: b.rounds === 1 && b.xs ? `${b.xs}${o.id === "asa" || o.id === "hlsr3d" ? " 12s" : "X"}` : "" });
   }
   const pr = kidPractice(a);
   for (const f of FACES) {
@@ -1357,8 +1360,8 @@ function recordsBlock(a, hist) {
   return `<section class="pa-box pa-prs"><h2 class="pa-h2">Personal records</h2>
     <div class="pa-pr-grid">${cards.map((c) => `<div class="pa-pr" style="--oc:${c.color}"><span class="pa-lab">${esc(c.lab)}</span>
       <span><span class="pa-big">${c.big}</span>${c.max ? ` <span class="muted-s">/ ${c.max}${c.xs ? " · " + esc(c.xs) : ""}</span>` : ""}</span>
-      <span class="muted-s">${esc(c.where)} · ${esc(fmtDate(parseYmd(c.date)))}</span>${isRecent(c.date) ? `<span class="pa-newpr">New PR</span>` : ""}</div>`).join("")}</div>
-    <p class="muted-s">Best single round for each organization (tournaments) and best score for each practice target face. “New PR” stays for ${PR_DAYS} days.</p></section>`;
+      <span class="muted-s">${c.link ? `<a href="${c.link}" target="_blank" rel="noopener" class="pa-pr-link">${esc(c.where)} ↗</a>` : esc(c.where)} · ${esc(fmtDate(parseYmd(c.date)))}</span>${isRecent(c.date) ? `<span class="pa-newpr">New PR</span>` : ""}</div>`).join("")}</div>
+    <p class="muted-s">Best single round for each organization (tournaments) and best score for each practice target face. Click a tournament to see its full results. “New PR” stays for ${PR_DAYS} days.</p></section>`;
 }
 
 let goalForm = false;
