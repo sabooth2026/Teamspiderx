@@ -9,7 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
-import { pcardHTML } from "./pcard.js?v=6";
+import { pcardHTML } from "./pcard.js?v=7";
 import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor, INDOOR_DISTANCES, indoorDistLabel, isTenYards, TEN_YARD_MAX, SIXTY_ROUND, SIXTY_MAX, sixtyBow } from "./pins-core.js?v=6";
 import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason, parseAsaLink, asaMenus, parseIanseoLink, computeIanseo } from "./results-core.js?v=9";
 
@@ -1025,6 +1025,7 @@ async function publishTeam() {
     if (!noPhoto && a.photoUrl && a.cutUrl) o.cut = a.cutUrl;
     if (!noPhoto && a.cardFit) o.fit = a.cardFit;
     if (a.usaTeam) o.usa = { y: a.usaYear || "", d: a.usaDivision || "" };
+    if (Array.isArray(a.records) && a.records.length) o.rec = a.records;
     if (teamSettings.detail === "full") o.division = a.division || "";
     // Pins (only when a coach switches "Show archers' pins on the website" on)
     if (teamSettings.pinsShow) {
@@ -1206,7 +1207,7 @@ function showPendingCard(cutSrc) {
   const name = [f.elements.firstName.value.trim(), f.elements.lastName.value.trim()].filter(Boolean).join(" ") || "Archer";
   $("#card-adjust").hidden = false;
   $("#card-adjust-preview").innerHTML = pcardHTML({ tag: "div", name: a ? publicName(a) : name, sub: f.elements.division?.value || (a && (a.division || a.bow)) || "",
-    pi: a ? lvl(a.pinIndoor) : 0, po: a ? lvl(a.pinOutdoor) : 0, badge: a && a.badge, usa: a && a.usaTeam ? { y: a.usaYear || "" } : null, cut: cutSrc });
+    pi: a ? lvl(a.pinIndoor) : 0, po: a ? lvl(a.pinOutdoor) : 0, badge: a && a.badge, usa: a && a.usaTeam ? { y: a.usaYear || "" } : null, rec: a && a.records, cut: cutSrc });
   applyFit();
 }
 $("#archer-photo").addEventListener("change", async (e) => {
@@ -1241,7 +1242,7 @@ async function showCardAdjust(a) {
   box.dataset.cut = cut;
   box.hidden = false;
   $("#card-adjust-preview").innerHTML = pcardHTML({ tag: "div", name: publicName(a), sub: a.division || a.bow || "",
-    pi: lvl(a.pinIndoor), po: lvl(a.pinOutdoor), badge: a.badge, usa: a.usaTeam ? { y: a.usaYear || "" } : null, cut });
+    pi: lvl(a.pinIndoor), po: lvl(a.pinOutdoor), badge: a.badge, usa: a.usaTeam ? { y: a.usaYear || "" } : null, rec: a.records, cut });
   applyFit();
 }
 function applyFit() {
@@ -1284,6 +1285,17 @@ $("#card-adjust").addEventListener("click", (e) => {
   box.addEventListener("pointercancel", end);
 })();
 
+// Records on the player card: one per line, "World, 18m Round · Recurve U18 · 596, 2025" (year optional).
+const recToText = (list) => (Array.isArray(list) ? list : []).map((r) => [r.lv === "world" ? "World" : "National", r.t, r.y].filter(Boolean).join(", ")).join("\n");
+function recFromText(text) {
+  const list = [];
+  for (const line of String(text || "").split(/\n/).map((l) => l.trim()).filter(Boolean)) {
+    const m = /^(world|national|usa)\s*[,:\-–]\s*(.+?)(?:\s*,\s*((?:19|20)\d\d))?$/i.exec(line);
+    if (!m) return { bad: line.slice(0, 60) };
+    list.push({ lv: /world/i.test(m[1]) ? "world" : "national", t: m[2].trim().slice(0, 80), ...(m[3] ? { y: m[3] } : {}) });
+  }
+  return { list: list.slice(0, 12) };
+}
 function openArcher(a) {
   const f = $("#archer-form");
   f.reset();
@@ -1293,6 +1305,7 @@ function openArcher(a) {
   f.elements.usaTeam.checked = !!(a && a.usaTeam);
   f.elements.usaYear.value = (a && a.usaYear) || "";
   f.elements.usaDivision.value = (a && a.usaDivision) || "";
+  f.elements.recText.value = recToText(a && a.records);
   f.elements.waText.value = waToText(a && a.whatsapp);
   pendingPhoto = null;
   $("#archer-photo-note").textContent = "Standing, waist up, team jersey on. The archer is cut out of the background for their player card. Then zoom and move them below and click Save.";
@@ -1317,6 +1330,9 @@ $("#archer-form").addEventListener("submit", async (e) => {
   data.usaTeam = f.elements.usaTeam.checked;
   data.usaYear = f.elements.usaYear.value.trim().slice(0, 4);
   data.usaDivision = f.elements.usaDivision.value.trim().slice(0, 60);
+  const rec = recFromText(f.elements.recText.value);
+  if (rec.bad) return flash(`Records: couldn't read "${rec.bad}". Start each line with World or National, e.g. National, 18m Round · Recurve U18 · 596, 2025`, "err");
+  data.records = rec.list;
   if (!$("#card-adjust").hidden && (pendingPhoto || (cardArcher && cardArcher.id === id))) {
     const def = cardFit.z === 1 && !cardFit.x && !cardFit.y;
     data.cardFit = def ? deleteField() : { z: +cardFit.z.toFixed(2), x: +cardFit.x.toFixed(1), y: +cardFit.y.toFixed(1) };
@@ -2136,7 +2152,7 @@ async function makeSubCard(p) {
   const cm = await cardMaker();
   const r = await cm.cutout(await cm.loadImage(p.img));
   el.innerHTML = pcardHTML({ tag: "div", name: a ? publicName(a) : `${p.first} ${p.last}`, sub: a ? a.division || a.bow || "" : "",
-    pi: a ? lvl(a.pinIndoor) : -1, po: a ? lvl(a.pinOutdoor) : -1, badge: a ? a.badge : "", usa: a && a.usaTeam ? { y: a.usaYear || "" } : null,
+    pi: a ? lvl(a.pinIndoor) : -1, po: a ? lvl(a.pinOutdoor) : -1, badge: a ? a.badge : "", usa: a && a.usaTeam ? { y: a.usaYear || "" } : null, rec: a && a.records,
     cut: r ? r.canvas.toDataURL("image/png") : "", full: r ? "" : p.img, fit: a && a.cardFit });
   p._fit = { z: 1, x: 0, y: 0, ...((a && a.cardFit) || {}) };
   if (r) {

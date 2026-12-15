@@ -57,7 +57,16 @@ export function fitStyle(fit) {
 }
 
 /* a: { name, sub (bow/division), pi, po (pin index or -1), badge, usa (bool or {y}), cut (archer cut-out URL), fit ({z,x,y} coach framing),
-        full (a whole photo used when there's no cut-out), tag: "li" | "div" } */
+        full (a whole photo used when there's no cut-out), tag: "li" | "div",
+        rec ([{lv: "world" | "national", t: "18m Round · Recurve U18 · 596", y: "2025"}] records the archer holds) } */
+// Record lines under the name: world records first.
+function recHTML(rec) {
+  const list = (Array.isArray(rec) ? rec : []).filter((r) => r && r.t).sort((x, y) => (x.lv === "world" ? 0 : 1) - (y.lv === "world" ? 0 : 1));
+  if (!list.length) return "";
+  const w = list.filter((r) => r.lv === "world").length, n = list.length - w;
+  const tags = [w ? `<span class="pcard-rtag pcard-rtag-w">🌎 World record${w > 1 ? ` ×${w}` : ""}</span>` : "", n ? `<span class="pcard-rtag pcard-rtag-n">★ National record${n > 1 ? ` ×${n}` : ""}</span>` : ""].join("");
+  return `<div class="pcard-recs">${tags}<ul>${list.map((r) => `<li><b>${r.lv === "world" ? "World" : "USA"}</b> ${esc(r.t)}${r.y ? ` <i>${esc(r.y)}</i>` : ""}</li>`).join("")}</ul></div>`;
+}
 // Tightens the edge of every cut-out: trims the thin light fringe left from the photo's background.
 let tightAdded = false;
 function addTightFilter() {
@@ -90,6 +99,6 @@ export function pcardHTML(a) {
   return `<${tag} class="pcard" style="--pc:${c};--pe:${e}">
     <div class="pcard-in">
       <div class="pcard-photo pcard-${team}">${smokeSVG(team, a.name)}${photo}${band}${chips ? `<span class="pcard-chips">${chips}</span>` : ""}${a.usa ? `<img class="pcard-star" src="images/team-usa-star.webp" alt="Team USA${usaYear}" title="Team USA${usaYear}">` : ""}</div>
-      <div class="pcard-plate"><h2 class="pcard-name">${esc(a.name)}</h2>${sub ? `<p>${sub}</p>` : ""}${pins ? `<span class="sr-only">Pins: ${pins}</span>` : ""}</div>
+      <div class="pcard-plate"><h2 class="pcard-name">${esc(a.name)}</h2>${sub ? `<p>${sub}</p>` : ""}${recHTML(a.rec)}${pins ? `<span class="sr-only">Pins: ${pins}</span>` : ""}</div>
     </div></${tag}>`;
 }
