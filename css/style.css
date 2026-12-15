@@ -1480,3 +1480,8 @@ tr.ev-past td{opacity:.55}
 .pcard-recs ul { list-style: none; margin: 2px 0 0; padding: 0; font-size: 11px; line-height: 1.35; color: #CFCFCF; }
 .pcard-recs li b { color: #fff; font-weight: 700; margin-right: 2px; }
 .pcard-recs li i { color: #8E8E8E; font-style: normal; }
+
+/* Events with two registrations */
+.event-regs { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+#event-dialog .ev-lab { flex: 0 0 34%; }
+#ev-add2 { margin: -4px 0 12px; }
