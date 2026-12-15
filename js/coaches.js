@@ -3612,6 +3612,7 @@ document.addEventListener("click", async (ev) => {
    36-arrow half, Recurve (122cm) and Compound U18 and up (80cm at 50m). Each result is checked once per archer
    (roster.pinAuto), so a coach can still correct a pin by hand without it coming back. */
 const TP_ROUND = { usa: "FITA 40cm", hlsr: "FITA 40cm", "4h": "FITA 40cm", vegas: "FITA 40cm", nfaa: "NFAA", tfaa: "NFAA", sywab: "NFAA" };
+const TP_COMPOUND_ORGS = new Set(["usa", "nfaa", "tfaa", "sywab"]);
 const TP_ORGS = new Set(["usa", "nfaa", "vegas", "lancaster", "ringer", "tfaa", "sywab", "asa", "4h", "hlsr", "hlsr3d", "other"]);
 const TP_OUT_DIST = { Recurve: { U13: "30m", U15: "40m", U18: "60m", U21: "70m", Senior: "70m", "50+": "60m", "60+": "60m", "70+": "60m" }, Compound: { U18: "50m", U21: "50m", Senior: "50m", "50+": "50m", "60+": "50m", "70+": "50m" } };
 function tpOrg(p) {
@@ -3699,7 +3700,11 @@ async function autoTournamentPins() {
         const bow = tpBow(q.cat) || tpBow(a.division);
         if (!bow) continue;
         let round = "", distance = "";
-        if (prog === "indoor") { round = tpIndoorRound(org, bow, q.cat, a, p.name); if (!round) continue; distance = "20 yd"; }
+        if (prog === "indoor") {
+          // Compound pins need inner-10 scoring: USA Archery, or NFAA/TFAA scoring. Vegas and other big-10 shoots don't count.
+          if (bow === "Compound" && !TP_COMPOUND_ORGS.has(org)) continue;
+          round = tpIndoorRound(org, bow, q.cat, a, p.name); if (!round) continue; distance = "20 yd";
+        }
         else {
           if (org !== "usa" || tpRoundMax(org, prog) !== 360) continue;
           const cls = (/\b(U13|U15|U18|U21)\b/.exec(q.cat || "") || [])[1] || lbClass(a) || (isAdultRec(a) ? "Senior" : "");

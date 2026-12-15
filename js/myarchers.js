@@ -1064,9 +1064,12 @@ function pinRound(h, bow) {
   return base;
 }
 const pinBow = (d) => { const b = bowOf(d); return b === "Fixed Pins" || b === "Bowhunter" ? "Bowhunter" : b || "Compound"; };
+// Compound pins need inner-10 scoring: USA Archery, or NFAA/TFAA scoring. Vegas (and other big-10 shoots) don't count.
+const COMPOUND_PIN_ORGS = new Set(["usa", "nfaa", "tfaa", "sywab"]);
 function pinChoices(a, hist) {
+  const comp = pinBow(a.division) === "Compound";
   return hist.filter((h) => !h.manual && !String(h.id).startsWith("fam-") && h.exact && h.bestRound != null && h.date
-    && (h.program === "outdoor" ? h.rmax === 360 || h.rmax === 720 : !!PIN_ROUND[h.org]));
+    && (h.program === "outdoor" ? h.rmax === 360 || h.rmax === 720 : !!PIN_ROUND[h.org] && (!comp || COMPOUND_PIN_ORGS.has(h.org))));
 }
 let pinShowAll = false;
 function pinPanel(a, hist) {
