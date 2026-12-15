@@ -1576,3 +1576,8 @@ tr.ev-past td{opacity:.55}
 .eos-code { display: flex; gap: 12px; align-items: center; padding: 4px 0; }
 .eos-code code { font: 13px ui-monospace, Menlo, monospace; background: var(--black); border: 1px solid #333; padding: 2px 6px; color: #A5F3FC; }
 @media (max-width: 760px) { .eos-row { grid-template-columns: 1fr 1fr; } }
+/* Texas 4-H results (Coaches → Tournaments) */
+.fh-table input[type="number"], .fh-table select { padding: 4px 6px; font-size: 14px; }
+.fh-add { margin: 10px 0; }
+.fh-add select { max-width: 320px; }
+#fourh-picker .tfaa-field input[type="date"], #fourh-picker .tfaa-field input[type="text"] { margin-bottom: 6px; }
