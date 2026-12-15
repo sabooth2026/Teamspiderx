@@ -1052,14 +1052,14 @@ function coachChalBlock(a) {
 
 /* ---------- Pin from an online tournament score: no score card needed (online results are official) ---------- */
 const PIN_ROUND = { usa: "FITA 40cm", hlsr: "FITA 40cm", "4h": "FITA 40cm", vegas: "FITA 40cm", nfaa: "NFAA", tfaa: "NFAA", sywab: "NFAA" };
-// USA Archery: Recurve and Barebow U15 and younger shoot a 60cm face; Vegas youth and young adult recurve too (not the
+// USA Archery JOAD Indoor Nationals: Recurve and Barebow U15 and younger shoot a 60cm face (other USA shoots are 40cm); Vegas youth and young adult recurve too (not the
 // Young Adult Championship). A 60cm score earns up to Red (Recurve) or Blue (Barebow).
 function pinRound(h, bow) {
   const base = PIN_ROUND[h.org] || "";
   if (base !== "FITA 40cm" || !sixtyBow(bow)) return base;
   const c = String(h.cat || h.division || "");
   const m = /\bU(\d{1,2})\b/i.exec(c);
-  if (h.org === "usa" && m && +m[1] <= 15 && /joad/i.test(String(h.name || ""))) return SIXTY_ROUND;   // 60cm only at JOAD Nationals; other USA Archery shoots use 40cm
+  if (h.org === "usa" && m && +m[1] <= 15 && /\bjoad\b/i.test(h.name || "") && /indoor/i.test(h.name || "")) return SIXTY_ROUND;
   if (h.org === "vegas" && bow === "Recurve" && /youth|young adult/i.test(c) && !/championship/i.test(c)) return SIXTY_ROUND;
   return base;
 }

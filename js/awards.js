@@ -27,7 +27,7 @@ const JERSEY_ROWS = {
 };
 const NOTES = {
   indoorCompound: "* Purple through Red pins: 11U shoots at 10 yards, everyone else at 20 yards. White and up must be shot at 20 yards (or 18m). Use either a 40cm FITA target (30 arrows) or an NFAA target (60 arrows), and read the column for the round you shot.",
-  indoorRecurve: "* Purple through Red pins: 11U shoots at 10 yards, everyone else at 20 yards. White and up must be shot at 20 yards (or 18m). Use either a 40cm FITA target (30 arrows) or an NFAA target (60 arrows), and read the column for the round you shot. A 60cm FITA target (USA Archery U15 and younger, Vegas youth) uses the FITA 40cm column but only counts up to Red for recurve and up to Blue for barebow; higher pins need the 40cm target.",
+  indoorRecurve: "* Purple through Red pins: 11U shoots at 10 yards, everyone else at 20 yards. White and up must be shot at 20 yards (or 18m). Use either a 40cm FITA target (30 arrows) or an NFAA target (60 arrows), and read the column for the round you shot. A 60cm FITA target (U15 and younger at USA Archery JOAD Indoor Nationals, Vegas youth recurve) uses the FITA 40cm column but only counts up to Red for recurve and up to Blue for barebow; higher pins need the 40cm target.",
   outdoor: "Shoot any one of the distances listed for a pin and reach that score. Bowhunters use the Compound scores."
 };
 let tab = "indoorCompound";

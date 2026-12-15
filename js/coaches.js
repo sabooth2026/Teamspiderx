@@ -3611,13 +3611,14 @@ function tpRounds(row, org, program) {
   if (row.arrows > 1) return Math.max(1, Math.round(row.arrows / (program === "outdoor" ? 36 : org === "ringer" || org === "nfaa" || org === "sywab" ? 60 : 30)));
   return Math.max(1, Math.ceil(row.total / tpRoundMax(org, program)));
 }
-// Indoor face for a result. USA Archery: Recurve and Barebow U15 and younger shoot a 60cm face. Vegas: Youth and
+// Indoor face for a result. USA Archery JOAD Indoor Nationals: Recurve and Barebow U15 and younger shoot a 60cm face
+// (other USA Archery shoots, like Indoor Nationals, are 40cm). Vegas: Youth and
 // Young Adult recurve shoot 60cm (Young Adult Championship is 40cm). A 60cm score earns up to Red (Recurve) or Blue (Barebow).
-function tpIndoorRound(org, bow, cat, a) {
+function tpIndoorRound(org, bow, cat, a, name) {
   const base = TP_ROUND[org];
   if (base !== "FITA 40cm" || !sixtyBow(bow)) return base || "";
   const c = String(cat || "");
-  if (org === "usa") {
+  if (org === "usa" && /\bjoad\b/i.test(name || "") && /indoor/i.test(name || "")) {
     const m = /\bU(\d{1,2})\b/i.exec(c);
     const cls = m ? +m[1] : /senior|adult|master|50\+|60\+|70\+/i.test(c) ? 99 : { U13: 13, U15: 15 }[lbClass(a)] || 99;
     if (cls <= 15) return SIXTY_ROUND;
@@ -3656,7 +3657,7 @@ async function autoTournamentPins() {
         const bow = tpBow(q.cat) || tpBow(a.division);
         if (!bow) continue;
         let round = "", distance = "";
-        if (prog === "indoor") { round = tpIndoorRound(org, bow, q.cat, a); if (!round) continue; distance = "20 yd"; }
+        if (prog === "indoor") { round = tpIndoorRound(org, bow, q.cat, a, p.name); if (!round) continue; distance = "20 yd"; }
         else {
           if (org !== "usa" || tpRoundMax(org, prog) !== 360) continue;
           const cls = (/\b(U13|U15|U18|U21)\b/.exec(q.cat || "") || [])[1] || lbClass(a) || (isAdultRec(a) ? "Senior" : "");
