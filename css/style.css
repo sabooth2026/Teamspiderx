@@ -1589,5 +1589,5 @@ tr.ev-past td{opacity:.55}
 .tourn-search input { flex: 1; max-width: 520px; }
 .pa-pr-link { color: inherit; text-decoration: underline; text-decoration-color: rgba(255,255,255,.35); text-underline-offset: 2px; }
 .pa-pr-link:hover { color: #fff; text-decoration-color: var(--red, #C8102E); }
-tr.row-hi td { background: rgba(200,16,46,.18); }
-tr.row-hi td:first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
+tr.row-hi > td, tr.row-hi > th { background: #3a1219 !important; }
+tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
