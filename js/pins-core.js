@@ -91,16 +91,18 @@ export function columnFor(chart, program, bow, round) {
     return i < 0 ? null : { key: "outdoor", col: i };
   }
   // A 60cm face (Recurve and Barebow U15 and younger at USA Archery, Vegas youth and young adult recurve) reads the
-  // FITA 40cm column, but only Purple through Red can be earned on it.
+  // FITA 40cm column, but only Purple through Red (Recurve) or through Blue (Barebow) can be earned on it.
   const face60 = isSixtyRound(round);
   for (const key of ["indoorCompound", "indoorRecurve"]) {
     const i = chart[key].cols.findIndex((c) => c.bow === bow && c.round === (face60 ? "FITA 40cm" : round));
-    if (i >= 0) return face60 ? { key, col: i, face60: true } : { key, col: i };
+    if (i >= 0) return face60 ? { key, col: i, face60: true, max60: sixtyMax(bow) } : { key, col: i };
   }
   return null;
 }
 export const SIXTY_ROUND = "FITA 60cm";
-export const SIXTY_MAX = 4; // Red
+export const SIXTY_MAX = 4; // Red (Recurve)
+export const SIXTY_MAX_BAREBOW = 6; // Blue
+export const sixtyMax = (bow) => bow === "Barebow" ? SIXTY_MAX_BAREBOW : SIXTY_MAX;
 export const isSixtyRound = (round) => /60\s*cm/i.test(String(round || ""));
 export const sixtyBow = (bow) => bow === "Recurve" || bow === "Barebow";
 // Indoor distance. Purple through Red (the first 5 pins) can be earned at 10 yards; White and up need 20 yards (or 18m).
@@ -125,7 +127,7 @@ export function highestPin(chart, sel, score, x, distance) {
       if (hit && score >= +hit[1]) best = i;
     } else if (meets(score, x, parseReq(cell))) best = i;
   });
-  if (sel.face60) best = Math.min(best, SIXTY_MAX);
+  if (sel.face60) best = Math.min(best, sel.max60);
   return isTenYards(sel, distance) ? Math.min(best, TEN_YARD_MAX) : best;
 }
 // What's needed for a given pin in this column, as text.
@@ -136,7 +138,7 @@ export function needText(chart, sel, i, distance) {
     const hit = (cell || []).find(([d]) => d === distance);
     return hit ? `${hit[1]} at ${distance}` : (cell || []).map(([d, s]) => `${s} at ${d}`).join(" or ");
   }
-  if (sel.face60 && i > SIXTY_MAX) return `${fmtReq(cell)} on a 40cm face`;
+  if (sel.face60 && i > sel.max60) return `${fmtReq(cell)} on a 40cm face`;
   return isTenYards(sel, distance) && i > TEN_YARD_MAX ? `${fmtReq(cell)} at 20 yards` : fmtReq(cell);
 }
 // Merge a stored chart over the defaults (keeps the shape if a coach saved an older version).

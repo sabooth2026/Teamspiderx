@@ -15,7 +15,7 @@ import {
 import { getFirestore, collection, query, where, getDocs, getDoc, doc, addDoc, setDoc, deleteDoc, updateDoc, arrayUnion, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
 import { pcardHTML } from "./pcard.js?v=6";
-import { PINS, mergeChart, needText, columnFor, SIXTY_ROUND, sixtyBow } from "./pins-core.js?v=5";
+import { PINS, mergeChart, needText, columnFor, SIXTY_ROUND, sixtyBow } from "./pins-core.js?v=6";
 import { BE_API, eosGet } from "./results-core.js?v=9";
 
 const app = initializeApp(firebaseConfig);
@@ -1053,7 +1053,7 @@ function coachChalBlock(a) {
 /* ---------- Pin from an online tournament score: no score card needed (online results are official) ---------- */
 const PIN_ROUND = { usa: "FITA 40cm", hlsr: "FITA 40cm", "4h": "FITA 40cm", vegas: "FITA 40cm", nfaa: "NFAA", tfaa: "NFAA", sywab: "NFAA" };
 // USA Archery: Recurve and Barebow U15 and younger shoot a 60cm face; Vegas youth and young adult recurve too (not the
-// Young Adult Championship). A 60cm score earns Purple through Red only.
+// Young Adult Championship). A 60cm score earns up to Red (Recurve) or Blue (Barebow).
 function pinRound(h, bow) {
   const base = PIN_ROUND[h.org] || "";
   if (base !== "FITA 40cm" || !sixtyBow(bow)) return base;

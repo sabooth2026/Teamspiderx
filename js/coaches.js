@@ -10,7 +10,7 @@ import {
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
 import { pcardHTML } from "./pcard.js?v=6";
-import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor, INDOOR_DISTANCES, indoorDistLabel, isTenYards, TEN_YARD_MAX, SIXTY_ROUND, SIXTY_MAX, sixtyBow } from "./pins-core.js?v=5";
+import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor, INDOOR_DISTANCES, indoorDistLabel, isTenYards, TEN_YARD_MAX, SIXTY_ROUND, SIXTY_MAX, sixtyBow } from "./pins-core.js?v=6";
 import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason, parseAsaLink, asaMenus, parseIanseoLink, computeIanseo } from "./results-core.js?v=9";
 
 const app = initializeApp(firebaseConfig);
@@ -2681,7 +2681,7 @@ function claimEditForm(c) {
     <div class="pin-edit-row">
       <label class="field"><span>Program</span><select name="program">${opt("indoor", program, "Indoor")}${opt("outdoor", program, "Outdoor")}</select></label>
       <label class="field"><span>Bow</span><select name="bow">${PIN_BOWS.map((b) => opt(b, c.bow)).join("")}</select></label>
-      <label class="field" data-indoor ${program === "indoor" ? "" : "hidden"}><span>Target face</span><select name="round">${opt("FITA 40cm", c.round || "FITA 40cm", "FITA 40cm")}${opt(SIXTY_ROUND, c.round, "FITA 60cm (Purple to Red only)")}${opt("NFAA", c.round, "NFAA (5-spot)")}</select></label>
+      <label class="field" data-indoor ${program === "indoor" ? "" : "hidden"}><span>Target face</span><select name="round">${opt("FITA 40cm", c.round || "FITA 40cm", "FITA 40cm")}${opt(SIXTY_ROUND, c.round, "FITA 60cm (recurve to Red, barebow to Blue)")}${opt("NFAA", c.round, "NFAA (5-spot)")}</select></label>
       <label class="field" data-indoor2 ${program === "indoor" ? "" : "hidden"}><span>Distance</span><select name="idist">${idistOpts(c.program === "indoor" ? c.distance : "")}</select></label>
       <label class="field" data-outdoor ${program === "outdoor" ? "" : "hidden"}><span>Distance</span><select name="distance">${dists.map((d) => opt(d, c.distance)).join("")}</select></label>
     </div>
@@ -2714,7 +2714,7 @@ function editPreview(form) {
   if (!sel) { out.innerHTML = `<span class="pin-warn">No pin chart for that bow and target.</span>`; return { sel, best: -1, cur }; }
   if (best < 0) { out.innerHTML = `<span class="pin-warn">That score doesn't reach the Purple pin on this chart.</span>`; return { sel, best, cur }; }
   const fast = []; for (let i = cur + 1; i < best; i++) fast.push(PINS[i].name);
-  const capped = sel.face60 && best === SIXTY_MAX ? ` <span class="muted-s">(Red is the highest pin on a 60cm face)</span>`
+  const capped = sel.face60 && best === sel.max60 ? ` <span class="muted-s">(${PINS[sel.max60].name} is the highest ${esc(f.bow.value.toLowerCase())} pin on a 60cm face)</span>`
     : isTenYards(sel, program === "outdoor" ? "" : f.idist.value) && best === TEN_YARD_MAX ? ` <span class="muted-s">(Red is the highest pin at 10 yards)</span>` : "";
   out.innerHTML = (best > cur
     ? `<span class="pin-ok">✓ Earns the <strong>${PINS[best].name}</strong> ${program} pin</span>${fast.length ? ` <span class="pin-fast">+ fast-tracked: ${fast.join(", ")}</span>` : ""}`
@@ -3547,7 +3547,7 @@ document.addEventListener("click", async (ev) => {
 
 /* ---------- Tournament scores add pins on their own ----------
    Every published result (and adults' private results) is checked against the pin chart. Indoor: the round
-   for each organization (FITA 40cm or NFAA, or FITA 60cm for younger recurve/barebow, which stops at Red), at 20 yards. Outdoor: USA Archery 72-arrow rounds, scored per
+   for each organization (FITA 40cm or NFAA, or FITA 60cm for younger recurve/barebow, which stops at Red for recurve and Blue for barebow), at 20 yards. Outdoor: USA Archery 72-arrow rounds, scored per
    36-arrow half, Recurve (122cm) and Compound U18 and up (80cm at 50m). Each result is checked once per archer
    (roster.pinAuto), so a coach can still correct a pin by hand without it coming back. */
 const TP_ROUND = { usa: "FITA 40cm", hlsr: "FITA 40cm", "4h": "FITA 40cm", vegas: "FITA 40cm", nfaa: "NFAA", tfaa: "NFAA", sywab: "NFAA" };
@@ -3593,7 +3593,7 @@ function tpRounds(row, org, program) {
   return Math.max(1, Math.ceil(row.total / tpRoundMax(org, program)));
 }
 // Indoor face for a result. USA Archery: Recurve and Barebow U15 and younger shoot a 60cm face. Vegas: Youth and
-// Young Adult recurve shoot 60cm (Young Adult Championship is 40cm). A 60cm score earns Purple through Red only.
+// Young Adult recurve shoot 60cm (Young Adult Championship is 40cm). A 60cm score earns up to Red (Recurve) or Blue (Barebow).
 function tpIndoorRound(org, bow, cat, a) {
   const base = TP_ROUND[org];
   if (base !== "FITA 40cm" || !sixtyBow(bow)) return base || "";
