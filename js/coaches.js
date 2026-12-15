@@ -24,6 +24,29 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const norm = (v) => String(v ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 const slug = (v) => norm(v).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const isAdmin = () => auth.currentUser && auth.currentUser.uid === HEAD_ADMIN_UID;
+/* ---------- Money access ----------
+   Dollar amounts (team fee, range fee, fee-waived reason) live in money/{rosterId}, readable only by the head admin
+   and coaches with "Can see money" switched on (coaches/{email}.money), plus the archer's own family on My Archers.
+   Other coaches see paid / not paid, plans and dates, but no amounts or totals. */
+let canMoney = false;
+const MONEY_KEYS = ["teamFee", "rangeFee", "waiveReason"];
+// Merge the money docs into the roster (money people), or make sure no amounts are on screen (everyone else).
+async function mergeMoney() {
+  if (!canMoney) { for (const a of roster) for (const k of MONEY_KEYS) delete a[k]; return; }
+  try {
+    const snap = await getDocs(collection(db, "money"));
+    const m = new Map(snap.docs.map((d) => [d.id, d.data()]));
+    for (const a of roster) { const x = m.get(a.id); if (x) for (const k of MONEY_KEYS) if (x[k] !== undefined) a[k] = x[k]; }
+  } catch { /* no access */ }
+}
+// Write roster fields; any amounts go to money/{id} instead (money people only), and never onto the roster.
+function putRoster(batch, id, fields, merge = true) {
+  const m = {};
+  for (const k of MONEY_KEYS) if (k in fields) { m[k] = fields[k]; delete fields[k]; }
+  if (canMoney && merge) for (const k of MONEY_KEYS) fields[k] = deleteField();
+  batch.set(doc(db, "roster", id), fields, merge ? { merge: true } : {});
+  if (canMoney && Object.keys(m).length) batch.set(doc(db, "money", id), { ...m, updatedAt: serverTimestamp(), updatedBy: auth.currentUser.email }, { merge: true });
+}
 
 function flash(msg, kind = "ok") {
   const el = $("#flash");
@@ -96,13 +119,15 @@ onAuthStateChanged(auth, async (user) => {
   }
   try {
     // Only coaches can read the coach list; a denied read means not invited.
-    if (!isAdmin()) await getDoc(doc(db, "coaches", user.email.toLowerCase()));
+    canMoney = isAdmin();
+    if (!isAdmin()) { const cs = await getDoc(doc(db, "coaches", user.email.toLowerCase())); canMoney = !!(cs.exists() && cs.data().money === true); }
   } catch {
     $("#denied-email").textContent = user.email;
     return showView("denied-view");
   }
   $("#who").textContent = user.email + (isAdmin() ? " · Head admin" : "");
   $$(".admin-only").forEach((el) => (el.hidden = !isAdmin()));
+  $$(".money-only").forEach((el) => (el.hidden = !canMoney));
   showView("app-view");
   // This browser belongs to a coach: show the waiting count on the "Coaches" menu link on every page.
   try { localStorage.setItem("spx-coach", "1"); } catch { /* */ }
@@ -317,7 +342,7 @@ async function markPaid(s) {
       Object.assign(fields, fam);
       firstDone = true;
       if (a.bow && !match.division) fields.division = bowToDivision(a.bow);
-      batch.set(doc(db, "roster", match.id), fields, { merge: true });
+      putRoster(batch, match.id, fields);
       ids.push(match.id);
       continue;
     }
@@ -336,7 +361,7 @@ async function markPaid(s) {
     while (used.has(id)) id = `${base}-${n++}`;
     used.add(id);
     ids.push(id);
-    batch.set(doc(db, "roster", id), data);
+    putRoster(batch, id, data, false);
   }
   batch.set(doc(db, "signups", s.id), { status: "paid", feeWaived: waived, paidBy: auth.currentUser.email, paidAt: serverTimestamp(), paidDate, expiresDate, rosterIds: ids }, { merge: true });
   await batch.commit();
@@ -549,6 +574,7 @@ async function loadRoster(republish) {
   const snap = await getDocs(collection(db, "roster"));
   roster = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => norm(a.lastName + a.firstName).localeCompare(norm(b.lastName + b.firstName)));
+  await mergeMoney();
   if (!loadRoster.backfilled) { loadRoster.backfilled = true; if (await backfillMembership().catch(() => false)) return loadRoster(republish); }
   await syncLoginEmails().catch(() => {});
   await cutMapGet().catch(() => {});
@@ -692,9 +718,12 @@ function askPaidDate({ title, summary = "", plan = "", initial = "", expires = "
     $("#paid-range").value = m.rangeFee ?? "";
     $("#paid-range-plan").value = m.rangePlan || "";
   }
+  $("#paid-range-wrap").hidden = !canMoney;
+  $("#paid-money-note").textContent = canMoney ? "Amounts are seen only by coaches with money access, never on the website. The family checkbox above copies the dates, plans and fee waived, not the amounts."
+    : "Dollar amounts are entered by coaches with money access.";
   const waiveUi = () => {
     const w = !!m && $("#paid-waived").checked;
-    $("#paid-fee-wrap").hidden = w; $("#paid-reason-wrap").hidden = !w;
+    $("#paid-fee-wrap").hidden = w || !canMoney; $("#paid-reason-wrap").hidden = !w || !canMoney;
     $("#paid-date-label").textContent = w ? "Membership starts" : "Date paid (first payment in OrgMyRange)";
     if (okWaived) $("#paid-ok").textContent = w ? okWaived : ok;
   };
@@ -738,8 +767,9 @@ $("#paid-form").addEventListener("submit", (e) => {
   const out = { paidDate: v, expiresDate: x, applyFamily: !$("#paid-family-wrap").hidden && $("#paid-family").checked };
   if (paidMoney) {
     const num = (id) => { const t = $(id).value.trim(); return t === "" ? null : Math.round(parseFloat(t) * 100) / 100; };
-    out.money = { feeWaived: $("#paid-waived").checked, waiveReason: $("#paid-waive-reason").value.trim(), teamFee: num("#paid-fee"),
-      plan: $("#paid-plan").value, rangeFee: num("#paid-range"), rangePlan: $("#paid-range-plan").value };
+    out.money = canMoney ? { feeWaived: $("#paid-waived").checked, waiveReason: $("#paid-waive-reason").value.trim(), teamFee: num("#paid-fee"),
+      plan: $("#paid-plan").value, rangeFee: num("#paid-range"), rangePlan: $("#paid-range-plan").value }
+      : { feeWaived: $("#paid-waived").checked, plan: $("#paid-plan").value, rangePlan: $("#paid-range-plan").value };
   }
   closePaid(out);
 });
@@ -835,7 +865,7 @@ function siblingSuggestions(a) {
     && !(a.notFamily || []).includes(x.id) && !(x.notFamily || []).includes(a.id)
     && contactSigs(x).some((k) => mine.has(k)));
 }
-const MEMBER_FIELDS = ["memberStatus", "plan", "membership", "paidDate", "expiresDate", "memberCheckedBy", "memberCheckedAt", "feeWaived", "waiveReason", "rangePlan"];
+const MEMBER_FIELDS = ["memberStatus", "plan", "membership", "paidDate", "expiresDate", "memberCheckedBy", "memberCheckedAt", "feeWaived", "rangePlan"];
 // Make every archer in ids (plus anyone already in their families) one family. Archers without a confirmed
 // membership pick up the family's membership and dates.
 async function linkFamily(ids, keepId = "") {
@@ -949,7 +979,7 @@ const activeMember = (a) => isMember(a) && expiryState(expiryOf(a)) !== "expired
 const feeCovered = (a) => a.feeWaived || a.teamFee != null || familyOf(a).some((f) => f.teamFee != null);
 function renderMoney() {
   const box = $("#money-body");
-  if (!box) return;
+  if (!box || !canMoney) return;
   const act = roster.filter(activeMember);
   const t = { mo: 0, yrPaid: 0, yrN: 0, moN: 0 }, r = { mo: 0, yrPaid: 0, yrN: 0, moN: 0 };
   const add = (o, amt, plan) => {
@@ -1201,7 +1231,7 @@ $("#roster-body").addEventListener("click", async (e) => {
       money: { feeWaived: a.feeWaived, waiveReason: a.waiveReason, teamFee: a.teamFee, plan: a.plan, rangeFee: a.rangeFee, rangePlan: a.rangePlan } });
     if (!v) return;
     const mo = v.money;
-    const shared = { paidDate: v.paidDate, expiresDate: v.expiresDate, feeWaived: mo.feeWaived, waiveReason: mo.feeWaived && mo.waiveReason ? mo.waiveReason : deleteField(),
+    const shared = { paidDate: v.paidDate, expiresDate: v.expiresDate, feeWaived: mo.feeWaived,
       plan: mo.plan || deleteField(), rangePlan: mo.rangePlan || deleteField() };
     const targets = v.applyFamily ? [a, ...fam] : [a];
     const status = (x) => mo.feeWaived ? "waived" : x.memberStatus === "waived" || !isMember(x) ? "paid" : x.memberStatus;
@@ -1209,8 +1239,11 @@ $("#roster-body").addEventListener("click", async (e) => {
     for (const x of targets) {
       const f = { ...shared, memberStatus: status(x) };
       if (!isMember(x)) { f.memberCheckedBy = auth.currentUser.email; f.memberCheckedAt = serverTimestamp(); }
-      if (x === a) { f.teamFee = mo.feeWaived || mo.teamFee == null ? deleteField() : mo.teamFee; f.rangeFee = mo.rangeFee == null ? deleteField() : mo.rangeFee; }
-      batch.set(doc(db, "roster", x.id), f, { merge: true });
+      if (canMoney) {
+        f.waiveReason = mo.feeWaived && mo.waiveReason ? mo.waiveReason : deleteField();
+        if (x === a) { f.teamFee = mo.feeWaived || mo.teamFee == null ? deleteField() : mo.teamFee; f.rangeFee = mo.rangeFee == null ? deleteField() : mo.rangeFee; }
+      }
+      putRoster(batch, x.id, f);
     }
     await batch.commit();
     await loadRoster(true);
@@ -2360,7 +2393,8 @@ async function loadCoaches() {
   const list = snap.docs.map((d) => ({ email: d.id, ...d.data() })).sort((a, b) => a.email.localeCompare(b.email));
   $("#coach-list").innerHTML = list.length ? list.map((c) => `
     <li><span><strong>${esc(c.name || c.email)}</strong> <span class="muted-s">${esc(c.email)}</span></span>
-    <button class="link-btn danger" data-cdel="${esc(c.email)}">Remove</button></li>`).join("")
+    <span class="coach-acts" style="display:flex;gap:18px;align-items:center;flex-wrap:wrap"><span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${c.money === true}" data-cmoney="${esc(c.email)}" aria-label="${esc(c.name || c.email)} can see money"><span></span></button>${c.money === true ? "Can see money" : "No money access"}</span>
+    <button class="link-btn danger" data-cdel="${esc(c.email)}">Remove</button></span></li>`).join("")
     : `<li class="empty">No coaches added yet.</li>`;
 }
 $("#coach-form").addEventListener("submit", async (e) => {
@@ -2374,6 +2408,15 @@ $("#coach-form").addEventListener("submit", async (e) => {
   loadCoaches();
 });
 $("#coach-list").addEventListener("click", async (e) => {
+  const mb = e.target.closest("[data-cmoney]");
+  if (mb) {
+    const on = mb.getAttribute("aria-checked") !== "true", email = mb.dataset.cmoney;
+    try {
+      await setDoc(doc(db, "coaches", email), { money: on }, { merge: true });
+      flash(on ? `${email} can now see membership amounts, totals and sales (after they reload the page).` : `${email} can no longer see money.`);
+    } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+    return loadCoaches();
+  }
   const email = e.target.dataset.cdel;
   if (!email || !confirm(`Remove coach access for ${email}?`)) return;
   await deleteDoc(doc(db, "coaches", email));

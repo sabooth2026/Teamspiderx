@@ -332,6 +332,11 @@ onAuthStateChanged(auth, async (user) => {
     kids = [];
   }
   kids.sort((a, b) => String(a.firstName).localeCompare(String(b.firstName)));
+  // Dollar amounts are kept apart (money/{id}): the family and coaches with money access can read them.
+  for (const k of kids) for (const f of ["teamFee", "rangeFee", "waiveReason"]) delete k[f];
+  if (!selfView) await Promise.all(kids.map((k) => getDoc(doc(db, "money", k.id)).then((m) => {
+    if (m.exists()) for (const f of ["teamFee", "rangeFee"]) if (m.data()[f] != null) k[f] = m.data()[f];
+  }).catch(() => {})));
   if (!kids.length && !coachView && !(await isCoach(user))) {
     let req = null;
     try { const s = await getDoc(doc(db, "accessreqs", user.uid)); req = s.exists() ? s.data() : null; } catch { /* */ }
