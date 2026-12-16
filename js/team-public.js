@@ -3,6 +3,7 @@
 // the archers coaches switched on, with their name (as coaches chose to show it), division,
 // age class and badge. Photos come from the Elite cards and coach uploads (site/photos).
 import { pcardHTML, teamFor } from "./pcard.js?v=7";
+import { renderTeamStats } from "./teamstats.js?v=1";
 const BASE = "https://firestore.googleapis.com/v1/projects/teamspiderx-e6648/databases/(default)/documents/site/";
 // Team levels, same as the player cards: Platinum Team (Gold pin), Gold Team (Silver pin), Elite Team (Black jersey), then everyone else.
 const BADGE_LEVEL = { Elite: 7, Gold: 9, Platinum: 10 };
@@ -65,6 +66,7 @@ async function main() {
         <a class="team-photo-link" href="photo.html">📷 Parents: send your archer's photo →</a></div>
       <div class="tstats">${stat(archers.length, "archers")}${nElite ? stat(nElite, "Elite Team & up", "tstat-elite") : ""}</div>
     </div>
+    <section class="team-stats" id="team-stats" aria-label="Season stats" hidden></section>
     <div class="team-tools">
       <div class="chips" role="group" aria-label="Show">${chip("all", "All", archers.length, filter === "all")}${TEAM_ORDER.filter(count).map((t) => chip(t, TEAM_NAME[t], count(t), filter === t)).join("")}</div>
       <div class="team-fields">
@@ -76,6 +78,7 @@ async function main() {
     <ul class="team-grid" id="team-grid"></ul>
     <div class="team-key"><span>Card colours = the archer's team: Elite Team (Black jersey), Gold Team (Silver pin), Platinum Team (Gold pin)${showPins ? ". Indoor and outdoor pins are in the top corner" : ""}.</span><a href="awards.html">How pins and jerseys work →</a></div>`;
 
+  renderTeamStats(document.getElementById("team-stats")).catch(() => {});
   const grid = document.getElementById("team-grid");
   function render() {
     const q = norm(document.getElementById("team-q").value);
