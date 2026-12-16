@@ -24,7 +24,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#0A0A0A">
-<link rel="stylesheet" href="css/style.css?v=112">
+<link rel="stylesheet" href="css/style.css?v=113">
 </head>
 <body>
 
@@ -86,7 +86,7 @@
     </div>
 
     <div class="ctabs" role="tablist">
-      <button class="ctab" role="tab" data-tab="roster">Roster <span id="acc-badge" class="tab-badge" hidden></span></button>
+      <button class="ctab" role="tab" data-tab="roster">Roster <span id="acc-badge" class="tab-badge" hidden></span><span id="accm-badge" class="tab-badge" hidden></span></button>
       <button class="ctab" role="tab" data-tab="signups">Sign-ups <span id="signup-badge" class="tab-badge" hidden></span></button>
       <button class="ctab" role="tab" data-tab="pins">Pins <span id="pin-badge" class="tab-badge" hidden></span></button>
       <button class="ctab" role="tab" data-tab="events">Tournaments <span id="evreq-badge" class="tab-badge" hidden></span></button>
@@ -103,6 +103,10 @@
       <div id="acc-box" class="evreq-box" hidden>
         <h3 class="evreq-h">My Archers login requests <span class="muted-s">· check with the family, tick their archer(s), then approve</span></h3>
         <ul id="acc-list" class="evreq-list"></ul>
+      </div>
+      <div id="accm-box" class="evreq-box" hidden>
+        <h3 class="evreq-h">Card accomplishments from families <span class="muted-s">· up to 3 lines under the archer's name on their player card</span></h3>
+        <ul id="accm-list" class="evreq-list"></ul>
       </div>
       <details id="lb-settings" class="acc-approved">
         <summary><span class="money-title">My Archers challenges</span> <span id="lb-state" class="muted-s"></span></summary>
@@ -454,6 +458,16 @@
         <legend>Records</legend>
         <label class="field field-wide"><span>World and national records <small class="muted-s">one per line: World or National, what, year (e.g. National, 18m Round · Recurve U18 · 596, 2025). Shows on the player card.</small></span><textarea name="recText" rows="3" placeholder="World, 18m Round · Recurve U18 · 596, 2025&#10;National, 18m Double Round · Recurve U18 · 1188, 2025"></textarea></label>
       </fieldset>
+      <fieldset class="usa-fs">
+        <legend>Card accomplishments</legend>
+        <div id="a-accreq" class="acc-req" hidden></div>
+        <p class="muted-s" style="margin:0 0 8px">Up to 3 short lines under the name on the player card (40 characters each). Archers with World or National records show their records instead.</p>
+        <div class="acc-lines">
+          <input name="acc0" maxlength="40" placeholder="e.g. 2026 TFAA State Champion" aria-label="Accomplishment 1">
+          <input name="acc1" maxlength="40" placeholder="e.g. Vegas Shoot · 4th place" aria-label="Accomplishment 2">
+          <input name="acc2" maxlength="40" placeholder="e.g. 3 perfect 300s this season" aria-label="Accomplishment 3">
+        </div>
+      </fieldset>
       <fieldset class="photo-fs">
         <legend>Photo</legend>
         <p class="muted-s" id="archer-photo-now" style="margin:0 0 10px"></p>
@@ -641,7 +655,7 @@
 </footer>
 <script>window.ELITE_ROSTER=["Andrew Xie", "Caelan Shanklin", "Cole Ware", "Connor Goehring", "Ellie Booth", "Hasan El-Abid", "Jacob Goff", "Jewel Blakey", "Joel Bonner", "Joshua Judice", "Josiah Herrington", "Khadijah El-Abid", "Kinley Harris", "Landry Blakey", "Micah Xie", "Milla Shanklin", "Miriam Randall", "Omar El-Abid", "Riley Berger", "Ryleigh Telischak", "Sofia Daily", "Teal Mazzola", "Trustin Nelson", "Vivian Wong"];window.DEFAULT_PHOTOS={"hero": "images/hero.jpg", "program-elite": "images/elite.jpg", "program-youth": "images/program.jpg", "usa-caelan-shanklin": "images/usa-caelan.webp", "usa-micah-xie": "images/usa-micah.webp", "usa-connor-goehring": "images/usa-connor.webp", "usa-jewel-blakey": "images/usa-jewel.webp", "usa-vivian-wong": "images/usa-vivian.webp", "usa-hasan-el-abid": "images/usa-hasan.webp", "elite-andrew-xie": "images/elite/andrew-xie.webp", "elite-caelan-shanklin": "images/elite/caelan-shanklin.webp", "elite-cole-ware": "images/elite/cole-ware.webp", "elite-connor-goehring": "images/elite/connor-goehring.webp", "elite-ellie-booth": "images/elite/ellie-booth.webp", "elite-hasan-el-abid": "images/elite/hasan-el-abid.webp", "elite-jacob-goff": "images/elite/jacob-goff.webp", "elite-jewel-blakey": "images/elite/jewel-blakey.webp", "elite-joel-bonner": "images/elite/joel-bonner.webp", "elite-joshua-judice": "images/elite/joshua-judice.webp", "elite-josiah-herrington": "images/elite/josiah-herrington.webp", "elite-khadijah-el-abid": "images/elite/khadijah-el-abid.webp", "elite-kinley-harris": "images/elite/kinley-harris.webp", "elite-landry-blakey": "images/elite/landry-blakey.webp", "elite-micah-xie": "images/elite/micah-xie.webp", "elite-milla-shanklin": "images/elite/milla-shanklin.webp", "elite-miriam-randall": "images/elite/miriam-randall.webp", "elite-omar-el-abid": "images/elite/omar-el-abid.webp", "elite-riley-berger": "images/elite/riley-berger.webp", "elite-ryleigh-telischak": "images/elite/ryleigh-telischak.webp", "elite-sofia-daily": "images/elite/sofia-daily.webp", "elite-teal-mazzola": "images/elite/teal-mazzola.webp", "elite-trustin-nelson": "images/elite/trustin-nelson.webp", "elite-vivian-wong": "images/elite/vivian-wong.webp"};</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script type="module" src="js/coaches.js?v=112"></script>
+<script type="module" src="js/coaches.js?v=113"></script>
 <script>try { if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } catch (e) {}</script>
 </body>
 </html>
