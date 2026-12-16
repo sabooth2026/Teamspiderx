@@ -16,7 +16,6 @@ function coachCard(c) {
       ${(c.bows || []).length ? `<div class="cc-bows">${c.bows.map((b) => `<span>${esc(b)}</span>`).join("")}</div>` : ""}
       ${c.cert || c.since ? `<ul class="cc-facts">${c.cert ? `<li>🎯 ${esc(c.cert)}</li>` : ""}${c.since ? `<li>📅 Coaching since ${esc(c.since)}</li>` : ""}</ul>` : ""}
       ${c.bio ? `<p class="cc-bio">${esc(c.bio)}</p>` : ""}
-      <a class="cc-ask" href="join.html">Ask about lessons →</a>
     </div></article>`;
 }
 function render() {
