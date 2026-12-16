@@ -14,7 +14,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, collection, query, where, getDocs, getDoc, doc, addDoc, setDoc, deleteDoc, updateDoc, arrayUnion, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
-import { pcardHTML } from "./pcard.js?v=7";
+import { pcardHTML } from "./pcard.js?v=8";
 import { PINS, mergeChart, needText, columnFor, SIXTY_ROUND, sixtyBow } from "./pins-core.js?v=6";
 import { BE_API, eosGet } from "./results-core.js?v=10";
 
@@ -353,7 +353,7 @@ onAuthStateChanged(auth, async (user) => {
       <button class="btn btn-outline" type="button" data-signout>Sign out</button></div>`;
     return;
   }
-  const [res, pc, cm, lg, priv] = await Promise.all([loadResults(), loadSite("pinchart"), loadSite("cutouts"), loadLogs(), loadPrivateResults(), loadBoard(), loadChallenges(), loadCoachChallenges(), loadPicks()]);
+  const [res, pc, cm, lg, priv] = await Promise.all([loadResults(), loadSite("pinchart"), loadSite("cutouts"), loadLogs(), loadPrivateResults(), loadBoard(), loadChallenges(), loadCoachChallenges(), loadPicks(), loadAccReqs()]);
   logs = lg;
   // Adults' scores are public now; old private copies only fill in a tournament that isn't on the public page.
   { pubIds = new Set(res.map((p) => p.id)); results = [...res, ...priv.filter((p) => !pubIds.has(p.id))]; }
@@ -1560,8 +1560,58 @@ function nextNeed(a, prog, i) {
 function cardFor(a) {
   const cut = (a.photoUrl && (a.cutUrl || cutMap[a.photoUrl])) || cutMap[(window.DEFAULT_PHOTOS || {})["elite-" + `${a.firstName} ${a.lastName}`.toLowerCase().replace(/ /g, "-")]] || "";
   return pcardHTML({ tag: "div", name: `${a.firstName} ${a.lastName}`.trim(), sub: a.division || a.bow || "", pi: lvl(a.pinIndoor), po: lvl(a.pinOutdoor),
-    badge: a.badge, usa: a.usaTeam ? { y: a.usaYear || "" } : null, rec: a.records, cut, fit: a.cardFit });
+    badge: a.badge, usa: a.usaTeam ? { y: a.usaYear || "" } : null, rec: a.records, acc: a.accomp, cut, fit: a.cardFit });
 }
+/* ---------- Card accomplishments: up to 3 lines under the name on the Our Team card ----------
+   The family sends them (accreqs/{rosterId}); a coach approves before they show. Records show instead when the archer has any. */
+let accReqs = {}, accEdit = "";
+async function loadAccReqs() {
+  accReqs = {};
+  await Promise.all(kids.map((k) => getDoc(doc(db, "accreqs", k.id)).then((s) => { if (s.exists()) accReqs[k.id] = s.data(); }).catch(() => {})));
+}
+function accBox(a) {
+  if (isAdultRec(a)) return "";
+  const live = Array.isArray(a.accomp) ? a.accomp.filter(Boolean) : [];
+  const r = accReqs[a.id], hasRec = Array.isArray(a.records) && a.records.length;
+  const state = r && r.status === "new" ? `<span class="acc-state acc-state-wait">⏳ Waiting for a coach to check</span>`
+    : r && r.status === "declined" ? `<span class="acc-state acc-state-no">A coach didn't approve the last change</span>` : "";
+  if (accEdit === a.id && !coachView) {
+    const v = r && r.status === "new" && Array.isArray(r.lines) ? r.lines : live;
+    return `<form class="pa-box pa-side-box" id="pa-acc" data-rid="${esc(a.id)}" novalidate><h2 class="pa-lab">Card accomplishments</h2>
+      <p class="muted-s">Up to 3 short lines under ${esc(a.firstName)}'s name on the Our Team card. A coach checks them before they show.</p>
+      <div class="acc-lines">${[0, 1, 2].map((i) => `<input name="acc${i}" maxlength="40" value="${esc(v[i] || "")}" placeholder="${["e.g. 2026 TFAA State Champion", "e.g. Vegas Shoot · 4th place", "e.g. 3 perfect 300s this season"][i]}" aria-label="Accomplishment ${i + 1}">`).join("")}</div>
+      <p class="muted-s">40 characters each.${hasRec ? ` ${esc(a.firstName)}'s records show on the card instead while ${esc(a.firstName)} holds them.` : ""}</p>
+      <div class="pa-bday-acts"><button class="btn btn-red btn-sm" type="submit">Send to coach</button><button type="button" class="link-btn" data-accx>Cancel</button></div>
+      <p class="join-error" id="pa-acc-err" role="alert" hidden></p></form>`;
+  }
+  return `<div class="pa-box pa-side-box"><h2 class="pa-lab">Card accomplishments</h2>
+    ${live.length ? `<ul class="pa-acc-list">${live.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p class="muted-s">${coachView ? "None yet." : `Add up to 3 things ${esc(a.firstName)} is proud of. They show under the name on the Our Team card.`}</p>`}
+    ${hasRec && live.length ? `<p class="muted-s">Records show on the card instead while ${esc(a.firstName)} holds them.</p>` : ""}
+    ${state}
+    ${coachView ? "" : `<div><button type="button" class="link-btn" data-accedit="${esc(a.id)}">${live.length || (r && r.status === "new") ? "Change" : "+ Add accomplishments"}</button></div>`}</div>`;
+}
+document.addEventListener("click", (e) => {
+  const ed = e.target.closest("[data-accedit]");
+  if (ed) { accEdit = ed.dataset.accedit; render(); return; }
+  if (e.target.closest("[data-accx]")) { accEdit = ""; render(); }
+});
+document.addEventListener("submit", async (e) => {
+  if (e.target.id !== "pa-acc") return;
+  e.preventDefault();
+  const f = e.target, rid = f.dataset.rid;
+  const lines = [0, 1, 2].map((i) => f.elements["acc" + i].value.trim().slice(0, 40)).filter(Boolean);
+  const btn = f.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = "Sending…";
+  const data = { lines, email: String(viewer.email || "").toLowerCase(), status: "new", createdAt: serverTimestamp() };
+  try {
+    await setDoc(doc(db, "accreqs", rid), data);
+    accReqs[rid] = { ...data };
+    accEdit = "";
+    render();
+  } catch (ex) {
+    btn.disabled = false; btn.textContent = "Send to coach";
+    const el = document.getElementById("pa-acc-err"); el.hidden = false; el.textContent = saveError(ex);
+  }
+});
 
 function membershipBlock() {
   if (selfView) return "";
@@ -1654,6 +1704,7 @@ function render() {
     <aside class="pa-side" aria-label="About ${esc(a.firstName)}">
       <div class="pa-card">${cardFor(a)}
         <div class="pa-card-acts"><button type="button" class="btn btn-outline btn-sm" ${pre("photo")}>Send a new photo</button></div></div>
+      ${accBox(a)}
       ${divisionsPanel(a)}
       ${whatsappSide(a)}
       ${accessBox(a)}

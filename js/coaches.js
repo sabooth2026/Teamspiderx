@@ -9,7 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
-import { pcardHTML } from "./pcard.js?v=7";
+import { pcardHTML } from "./pcard.js?v=8";
 import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor, INDOOR_DISTANCES, indoorDistLabel, isTenYards, TEN_YARD_MAX, SIXTY_ROUND, SIXTY_MAX, sixtyBow } from "./pins-core.js?v=6";
 import { fourhPdfFromLink, parseFourhPdf, fourhRank, fourhCat } from "./fourh.js?v=2";
 import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason, parseAsaLink, asaMenus, parseIanseoLink, computeIanseo } from "./results-core.js?v=10";
@@ -184,6 +184,7 @@ onAuthStateChanged(auth, async (user) => {
   if (location.hash !== "#pins") loadPinCount().catch(() => {});
   if (canMoney && location.hash !== "#shop") loadShopOrders().catch(() => {});
   if (location.hash !== "#photos") loadPhotoSubs(false).catch(() => {});
+  loadAccReqs().catch(() => {});
   if (isAdmin() && location.hash !== "#coaches") loadCoachReqs().catch(() => {});
 });
 
@@ -1150,6 +1151,7 @@ async function publishTeam() {
     if (!noPhoto && a.cardFit) o.fit = a.cardFit;
     if (a.usaTeam) o.usa = { y: a.usaYear || "", d: a.usaDivision || "" };
     if (Array.isArray(a.records) && a.records.length) o.rec = a.records;
+    else if (Array.isArray(a.accomp) && a.accomp.length) o.acc = a.accomp.slice(0, 3);
     if (teamSettings.detail === "full") o.division = a.division || "";
     // Pins (only when a coach switches "Show archers' pins on the website" on)
     if (teamSettings.pinsShow) {
@@ -1334,7 +1336,7 @@ function showPendingCard(cutSrc) {
   const name = [f.elements.firstName.value.trim(), f.elements.lastName.value.trim()].filter(Boolean).join(" ") || "Archer";
   $("#card-adjust").hidden = false;
   $("#card-adjust-preview").innerHTML = pcardHTML({ tag: "div", name: a ? publicName(a) : name, sub: f.elements.division?.value || (a && (a.division || a.bow)) || "",
-    pi: a ? lvl(a.pinIndoor) : 0, po: a ? lvl(a.pinOutdoor) : 0, badge: a && a.badge, usa: a && a.usaTeam ? { y: a.usaYear || "" } : null, rec: a && a.records, cut: cutSrc });
+    pi: a ? lvl(a.pinIndoor) : 0, po: a ? lvl(a.pinOutdoor) : 0, badge: a && a.badge, usa: a && a.usaTeam ? { y: a.usaYear || "" } : null, rec: a && a.records, acc: a && a.accomp, cut: cutSrc });
   applyFit();
 }
 $("#archer-photo").addEventListener("change", async (e) => {
@@ -1369,7 +1371,7 @@ async function showCardAdjust(a) {
   box.dataset.cut = cut;
   box.hidden = false;
   $("#card-adjust-preview").innerHTML = pcardHTML({ tag: "div", name: publicName(a), sub: a.division || a.bow || "",
-    pi: lvl(a.pinIndoor), po: lvl(a.pinOutdoor), badge: a.badge, usa: a.usaTeam ? { y: a.usaYear || "" } : null, rec: a.records, cut });
+    pi: lvl(a.pinIndoor), po: lvl(a.pinOutdoor), badge: a.badge, usa: a.usaTeam ? { y: a.usaYear || "" } : null, rec: a.records, acc: a.accomp, cut });
   applyFit();
 }
 function applyFit() {
@@ -1433,6 +1435,9 @@ function openArcher(a) {
   f.elements.usaYear.value = (a && a.usaYear) || "";
   f.elements.usaDivision.value = (a && a.usaDivision) || "";
   f.elements.recText.value = recToText(a && a.records);
+  const acc = (a && Array.isArray(a.accomp)) ? a.accomp : [];
+  [0, 1, 2].forEach((i) => { f.elements["acc" + i].value = acc[i] || ""; });
+  accReqBox(a);
   const ek = (a && a.eosKeys) || [];
   $("#a-eos").innerHTML = ek.length ? ek.map((k) => `<div class="eos-code"><code>${esc(k)}</code><button type="button" class="link-btn danger" data-eos-unlink="${esc(k)}">Unlink</button></div>`).join("")
     : `<p class="muted-s" style="margin:0">No code yet. It's saved automatically the first time this archer's name matches on an Eyes on Score event.</p>`;
@@ -1464,6 +1469,7 @@ $("#archer-form").addEventListener("submit", async (e) => {
   const rec = recFromText(f.elements.recText.value);
   if (rec.bad) return flash(`Records: couldn't read "${rec.bad}". Start each line with World or National, e.g. National, 18m Round · Recurve U18 · 596, 2025`, "err");
   data.records = rec.list;
+  data.accomp = [0, 1, 2].map((i) => f.elements["acc" + i].value.trim().slice(0, 40)).filter(Boolean);
   if (!$("#card-adjust").hidden && (pendingPhoto || (cardArcher && cardArcher.id === id))) {
     const def = cardFit.z === 1 && !cardFit.x && !cardFit.y;
     data.cardFit = def ? deleteField() : { z: +cardFit.z.toFixed(2), x: +cardFit.x.toFixed(1), y: +cardFit.y.toFixed(1) };
@@ -1490,6 +1496,10 @@ $("#archer-form").addEventListener("submit", async (e) => {
   await setDoc(doc(db, "roster", id), { ...data, updatedAt: serverTimestamp() }, { merge: true });
   $("#archer-dialog").close();
   flash(`${data.firstName} ${data.lastName} saved.`);
+  if (accReqs.some((r) => r.id === id)) {
+    await setDoc(doc(db, "accreqs", id), { status: "ok", doneBy: auth.currentUser.email, doneAt: serverTimestamp() }, { merge: true }).catch(() => {});
+    loadAccReqs().catch(() => {});
+  }
   loadRoster(true);
 });
 
@@ -3556,6 +3566,7 @@ document.addEventListener("click", async (ev) => {
 // Reads the counts already on the tab badges, so it stays in step with each list.
 const ALERTS = [
   ["acc-badge", "My Archers login request", "My Archers login requests", "roster", "#acc-box"],
+  ["accm-badge", "card accomplishment to check", "card accomplishments to check", "roster", "#accm-box"],
   ["signup-badge", "sign-up", "sign-ups", "signups", ""],
   ["pin-badge", "pin report", "pin reports", "pins", ""],
   ["photo-badge", "photo", "photos", "photos", ""],
@@ -3759,6 +3770,70 @@ document.addEventListener("click", async (ev) => {
   flash(`${kind === "emailcsv" ? "Downloaded" : "Copied"} ${em.length} email${em.length === 1 ? "" : "s"}.`);
 });
 document.addEventListener("change", (ev) => { if (ev.target.id === "cdl-lapsed") cdlCount(); });
+
+/* ---------- Card accomplishments ----------
+   Up to 3 short lines under the name on an archer's player card. Coaches type them in the archer dialog (live right away).
+   Parents send them from My Archers (accreqs/{rosterId}); a coach approves, edits first, or declines. Records hide them. */
+let accReqs = [];
+async function loadAccReqs() {
+  const snap = await getDocs(collection(db, "accreqs"));
+  accReqs = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((r) => r.status === "new");
+  const badge = $("#accm-badge");
+  if (badge) { badge.textContent = accReqs.length; badge.hidden = !accReqs.length; }
+  const box = $("#accm-box");
+  if (!box) return;
+  box.hidden = !accReqs.length;
+  $("#accm-list").innerHTML = accReqs.map((r) => {
+    const a = roster.find((x) => x.id === r.id);
+    const lines = Array.isArray(r.lines) ? r.lines : [];
+    const has = a && Array.isArray(a.records) && a.records.length;
+    return `<li class="evreq-item"><div><strong>${a ? esc(`${a.firstName} ${a.lastName}`) : esc(r.id)}</strong>
+      <div class="muted-s">Sent by ${esc(r.email || "a parent")}${has ? " · this archer has records, so the card shows those instead" : ""}</div>
+      ${lines.length ? `<ul class="acc-req-lines">${lines.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<div class="muted-s">Asked to remove all accomplishments.</div>`}</div>
+      <div class="row-actions"><button class="btn btn-red btn-sm" type="button" data-accm-ok="${esc(r.id)}">Approve</button>
+      <button class="btn btn-outline btn-sm" type="button" data-accm-edit="${esc(r.id)}">Edit first</button>
+      <button class="link-btn danger" type="button" data-accm-no="${esc(r.id)}">Decline</button></div></li>`;
+  }).join("");
+}
+function accReqBox(a) {
+  const el = $("#a-accreq"); if (!el) return;
+  const r = a && accReqs.find((x) => x.id === a.id);
+  el.hidden = !r;
+  el.innerHTML = r ? `<strong>Parent sent new lines</strong><ul>${(r.lines || []).map((t) => `<li>${esc(t)}</li>`).join("") || "<li>Remove all</li>"}</ul>
+    <button type="button" class="btn btn-outline btn-sm" data-accm-fill="${esc(r.id)}">Put these in the boxes</button>
+    <span class="muted-s">Saving the archer approves what's in the boxes.</span>` : "";
+}
+async function accApprove(id, lines) {
+  const accomp = (lines || []).map((t) => String(t).trim().slice(0, 40)).filter(Boolean).slice(0, 3);
+  const batch = writeBatch(db);
+  batch.set(doc(db, "roster", id), { accomp, updatedAt: serverTimestamp() }, { merge: true });
+  batch.set(doc(db, "accreqs", id), { status: "ok", doneBy: auth.currentUser.email, doneAt: serverTimestamp() }, { merge: true });
+  await batch.commit();
+  const a = roster.find((x) => x.id === id); if (a) a.accomp = accomp;
+  await publishTeam();
+}
+document.addEventListener("click", async (ev) => {
+  const ok = ev.target.closest("[data-accm-ok]"), no = ev.target.closest("[data-accm-no]"), ed = ev.target.closest("[data-accm-edit]"), fill = ev.target.closest("[data-accm-fill]");
+  if (!ok && !no && !ed && !fill) return;
+  const id = (ok || no || ed || fill).dataset.accmOk || (ok || no || ed || fill).dataset.accmNo || (ok || no || ed || fill).dataset.accmEdit || (ok || no || ed || fill).dataset.accmFill;
+  const r = accReqs.find((x) => x.id === id);
+  if (!r) return;
+  if (fill) { const f = $("#archer-form"); [0, 1, 2].forEach((i) => { f.elements["acc" + i].value = (r.lines || [])[i] || ""; }); return; }
+  if (ed) {
+    const a = roster.find((x) => x.id === id);
+    if (!a) return flash("That archer isn't on the roster.", "err");
+    openArcher(a);
+    const f = $("#archer-form"); [0, 1, 2].forEach((i) => { f.elements["acc" + i].value = (r.lines || [])[i] || ""; });
+    f.elements.acc0.scrollIntoView({ block: "center" });
+    return;
+  }
+  try {
+    if (ok) { await accApprove(id, r.lines); flash("Approved. It's on the player card."); }
+    else { await setDoc(doc(db, "accreqs", id), { status: "declined", doneBy: auth.currentUser.email, doneAt: serverTimestamp() }, { merge: true }); flash("Declined. The family will see it wasn't approved."); }
+  } catch (err) { return flash("Couldn't save: " + err.message, "err"); }
+  loadAccReqs().catch(() => {});
+  renderRoster();
+});
 
 /* ---------- Coach challenges (cchal) ----------
    Coaches set a challenge for the team or a group. Archers see only their own numbers (cchalent/{cid}_{rid});
