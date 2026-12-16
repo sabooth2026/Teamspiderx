@@ -3976,7 +3976,9 @@ async function autoTournamentPins() {
         if (prog === "indoor") {
           // Compound pins need inner-10 scoring: USA Archery, or NFAA/TFAA scoring. Vegas and other big-10 shoots don't count.
           if (bow === "Compound" && !TP_COMPOUND_ORGS.has(org)) continue;
-          round = tpIndoorRound(org, bow, q.cat, a, p.name); if (!round) continue; distance = "20 yd";
+          round = tpIndoorRound(org, bow, q.cat, a, p.name); if (!round) continue;
+          // NFAA / TFAA / SYWAB Cub (8-11) shoot at 10 yards: those scores only count up to Red (the first 5 pins).
+          distance = ["nfaa", "tfaa", "sywab"].includes(org) && /\bcubs?\b/i.test(q.cat || "") ? "10 yd" : "20 yd";
         }
         else {
           if (org !== "usa" || tpRoundMax(org, prog) !== 360) continue;
