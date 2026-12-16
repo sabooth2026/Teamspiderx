@@ -245,7 +245,7 @@ async function loadSignups() {
   if (!roster.length) await loadRoster();
   await buildKeyMap();
   renderSignups();
-  if (await carryPaidOnFile()) { await loadRoster(true); await loadSignups(); }
+  if (canMoney && await carryPaidOnFile()) { await loadRoster(true); await loadSignups(); }
 }
 /* Payment already on file: a coach entered the membership and payment on the roster by hand before the family
    signed up. When every archer on a new sign-up matches a roster archer whose membership is current, the sign-up
@@ -322,10 +322,12 @@ function renderSignups() {
     const membership = s.kind === "existing"
       ? `Says <strong>${esc(s.plan)}</strong>: look for ${esc(s.membership)}${s.accountName ? `<div class="muted-s">OrgMyRange account: ${esc(s.accountName)}</div>` : ""}`
       : `${s.adult ? `<div><span class="parent-tag" style="margin:0">Adult archer</span></div>` : ""}${esc(s.membership)}${s.kind === "renew" ? `<div class="muted-s">Renewing</div>` : ""}${s.pay === "already" ? `<div><span class="spill spill-paid">Already paying · ${s.payHow === "shop" ? "at the shop" : "by phone"}</span></div>` : s.pay === "unsure" ? `<div><span class="spill spill-verify">Not sure how to pay · call or text</span></div>` : s.pay === "online" ? `<div class="muted-s">Paying online · check OrgMyRange</div>` : ""}`;
+    // Approving a new member (Paid / Verified → roster) is for coaches who can see money.
+    const approveNote = `<span class="muted-s">A coach who can see money approves this.</span>`;
     const next = s.status === "verify"
-      ? `<button type="button" class="btn btn-red btn-sm" data-verify="${esc(s.id)}">Verified</button><button type="button" class="btn btn-outline btn-sm" data-notpaying="${esc(s.id)}">Not paying</button><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`
+      ? `${canMoney ? `<button type="button" class="btn btn-red btn-sm" data-verify="${esc(s.id)}">Verified</button>` : approveNote}<button type="button" class="btn btn-outline btn-sm" data-notpaying="${esc(s.id)}">Not paying</button><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`
       : s.status === "pending"
-      ? `<button type="button" class="btn btn-red btn-sm" data-paid="${esc(s.id)}">${s.pay === "already" ? "Confirm" : "Paid"} → ${anyMatch ? "update" : "add to"} roster</button>${s.pay === "already" ? "" : `<button type="button" class="btn btn-outline btn-sm" data-paysteps="${esc(s.id)}">${s.payStepsAt ? "Resend payment steps" : "Send payment steps"}</button>${s.payStepsAt && s.payStepsAt.toDate ? `<span class="muted-s">Steps sent ${s.payStepsAt.toDate().toLocaleDateString("en-US", { month: "short", day: "numeric" })}${s.payStepsBy ? " by " + esc(s.payStepsBy.split("@")[0]) : ""}</span>` : ""}`}<button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`
+      ? `${canMoney ? `<button type="button" class="btn btn-red btn-sm" data-paid="${esc(s.id)}">${s.pay === "already" ? "Confirm" : "Paid"} → ${anyMatch ? "update" : "add to"} roster</button>` : approveNote}${s.pay === "already" ? "" : `<button type="button" class="btn btn-outline btn-sm" data-paysteps="${esc(s.id)}">${s.payStepsAt ? "Resend payment steps" : "Send payment steps"}</button>${s.payStepsAt && s.payStepsAt.toDate ? `<span class="muted-s">Steps sent ${s.payStepsAt.toDate().toLocaleDateString("en-US", { month: "short", day: "numeric" })}${s.payStepsBy ? " by " + esc(s.payStepsBy.split("@")[0]) : ""}</span>` : ""}`}<button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`
       : s.status === "paid"
         ? `<button type="button" class="btn btn-red btn-sm" data-invite="${esc(s.id)}">Send WhatsApp invite</button><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`
         : `<span class="muted-s">Sent${s.invitedBy ? " by " + esc(s.invitedBy.split("@")[0]) : ""}${s.invitedAt && s.invitedAt.toDate ? " · " + s.invitedAt.toDate().toLocaleDateString("en-US", { month: "short", day: "numeric" }) : ""}</span><button type="button" class="link-btn" data-invite="${esc(s.id)}">Send again</button><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`;
@@ -574,7 +576,7 @@ $("#signup-body").addEventListener("click", async (e) => {
   const s = signups.find((x) => x.id === (id.paid || id.verify || id.invite || id.sdel || id.notpaying || id.paysteps));
   if (!s) return;
   try {
-    if (paid) await markPaid(s);
+    if (paid) { if (!canMoney) return flash("Only coaches who can see money can approve new members.", "err"); await markPaid(s); }
     if (np) sendPaymentSteps(s);
     if (ps) sendPaymentSteps(s);
     if (inv) await sendInvite(s);
