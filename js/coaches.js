@@ -3893,7 +3893,7 @@ function renderCorner() {
         <label class="cc-slider"><span>Left / right</span><input type="range" name="fx" min="0" max="100" step="1" value="${c.fit && c.fit.x != null ? c.fit.x : 50}" data-ccfit></label>
         <label class="cc-slider"><span>Up / down</span><input type="range" name="fy" min="0" max="100" step="1" value="${c.fit && c.fit.y != null ? c.fit.y : 50}" data-ccfit></label>
         <button type="button" class="link-btn" data-ccfitreset>Reset</button>
-        <p class="muted-s">The box shows exactly how the photo fits on the Coaches Corner card.</p>
+        <p class="muted-s" data-ccnote>The background is removed when you choose a photo. The box shows exactly how it fits on the Coaches Corner card.</p>
       </div></div>
     <div class="cc-2">${field("name", "Name", c.name, 'maxlength="60" required')}${field("role", "Role", c.role, 'maxlength="60" placeholder="e.g. Coach · Barebow"')}</div>
     <div class="cc-3"><label class="field"><span>Location</span><select name="loc">${cc.locations.map((l) => `<option value="${esc(l.id)}" ${c.loc === l.id ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select></label>
@@ -3959,11 +3959,23 @@ document.addEventListener("change", async (e) => {
     return;
   }
   if (t.matches && t.matches('#cc-edit [data-cc="photo"]') && t.files && t.files[0]) {
-    if (ccPhoto) URL.revokeObjectURL(ccPhoto.url);
-    ccPhoto = { file: t.files[0], url: URL.createObjectURL(t.files[0]) };
-    const f = t.form;
+    // Remove the background, the same way the archer player cards do. If no person is found, keep the photo as it is.
+    const file = t.files[0], f = t.form, prev = t.closest(".cc-photo-edit").querySelector("[data-ccprev]"), note = f.querySelector("[data-ccnote]");
+    t.value = "";
     f.elements.fz.value = 1; f.elements.fx.value = 50; f.elements.fy.value = 50;
-    t.closest(".cc-photo-edit").querySelector("[data-ccprev]").innerHTML = `<img src="${ccPhoto.url}" alt="" style="${ccFitStyle(null)}">`;
+    prev.innerHTML = `<span>Removing the background…</span>`;
+    const save = f.querySelector('button[type="submit"]'); save.disabled = true;
+    try {
+      const cm = await cardMaker();
+      const img = await cm.loadImage(file);
+      const r = await cm.cutout(img);
+      if (r) { ccPhoto = { file, canvas: r.canvas, url: r.canvas.toDataURL("image/png") }; note.textContent = "Background removed. Use Zoom and the sliders to frame the coach, then Save."; }
+      else { ccPhoto = { file, url: URL.createObjectURL(file) }; note.textContent = "Couldn't find the coach in this photo, so the background stays. A waist-up photo against a plain background works best."; }
+    } catch (err) {
+      ccPhoto = { file, url: URL.createObjectURL(file) }; note.textContent = "Couldn't remove the background (" + err.message + "). The photo will be used as it is.";
+    }
+    prev.innerHTML = `<img src="${ccPhoto.url}" alt="" style="${ccFitStyle(null)}">`;
+    save.disabled = false;
   }
 });
 document.addEventListener("submit", async (e) => {
@@ -3990,8 +4002,10 @@ document.addEventListener("submit", async (e) => {
     if (!c) { let id = ccId(row.name); while (cc.coaches.some((x) => x.id === id)) id += "-2"; c = { id }; cc.coaches.push(c); }
     if (ccPhoto) {
       btn.textContent = "Uploading photo…";
-      const path = `site/corner-${c.id}-${Date.now()}.jpg`;
-      await uploadBytes(sref(storage, path), await resizeImage(ccPhoto.file, 800), { contentType: "image/jpeg" });
+      let path, blob, type;
+      if (ccPhoto.canvas) { const cm = await cardMaker(); blob = await cm.cutoutBlob(ccPhoto.canvas); type = blob.type; path = `site/cut/corner-${c.id}-${Date.now()}.${type === "image/webp" ? "webp" : "png"}`; }
+      else { blob = await resizeImage(ccPhoto.file, 800); type = "image/jpeg"; path = `site/corner-${c.id}-${Date.now()}.jpg`; }
+      await uploadBytes(sref(storage, path), blob, { contentType: type });
       row.photo = await getDownloadURL(sref(storage, path));
     }
     Object.assign(c, row);
