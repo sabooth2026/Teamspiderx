@@ -1603,3 +1603,9 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .creq-row > span { min-width: 0; }
 .creq-acts { display: flex; gap: 10px; }
 .creq-approve { background: #15803D; color: #fff; border: 0; }
+
+/* Download contacts dialog */
+#contacts-dialog { max-width: 560px; }
+.cdl-opt { border: 1px solid var(--line, #e5e7eb); border-radius: 10px; padding: 12px 14px; margin: 10px 0; display: grid; gap: 10px; }
+.cdl-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.cdl-inc { display: flex; gap: 8px; align-items: center; font-size: .9rem; margin: 6px 0 2px; }
