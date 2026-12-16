@@ -3675,7 +3675,7 @@ function waFromText(text) {
 }
 /* ---------- Download contacts ----------
    Every coach: WhatsApp phone numbers as a phone contacts file (.vcf), a .csv, or copied.
-   Head admin only: every family email as a .csv, or copied in one line for BCC. */
+   Every coach: every family email as a .csv, or copied in one line for BCC. */
 const cdlLapsed = (a) => isMember(a) && expiryState(expiryOf(a)) === "expired";
 const cdlRoster = () => roster.filter((a) => a.firstName && ($("#cdl-lapsed").checked || !cdlLapsed(a)));
 const cdlShort = (a) => `${a.firstName}${a.lastName ? " " + a.lastName[0] + "." : ""}`;
@@ -3723,15 +3723,14 @@ function cdlSave(name, text, type) {
 }
 function cdlCount() {
   const list = cdlRoster(), ph = cdlPhones(), noPh = list.filter((a) => !(Array.isArray(a.whatsapp) && a.whatsapp.some((c) => c && c.phone)) && !waNorm(String(a.phone || "").split(/[,;/]|\bor\b/i)[0])).length;
-  $("#cdl-count").textContent = `${list.length} archers · ${ph.length} phone numbers` + (isAdmin() ? ` · ${cdlEmails().length} emails` : "") + (noPh ? `. ${noPh} archer${noPh === 1 ? " has" : "s have"} no phone number on file.` : ".");
+  $("#cdl-count").textContent = `${list.length} archers · ${ph.length} phone numbers · ${cdlEmails().length} emails` + (noPh ? `. ${noPh} archer${noPh === 1 ? " has" : "s have"} no phone number on file.` : ".");
 }
 const stamp = () => ymd(new Date());
 document.addEventListener("click", async (ev) => {
-  if (ev.target.closest("#contacts-dl")) { $("#cdl-email").hidden = !isAdmin(); cdlCount(); $("#contacts-dialog").showModal(); return; }
+  if (ev.target.closest("#contacts-dl")) { cdlCount(); $("#contacts-dialog").showModal(); return; }
   if (ev.target.closest("#cdl-close")) { $("#contacts-dialog").close(); return; }
   const btn = ev.target.closest("[data-cdl]"); if (!btn) return;
   const kind = btn.dataset.cdl;
-  if (kind.startsWith("email") && !isAdmin()) return flash("Only the head admin can download emails.", "err");
   if (kind === "vcf" || kind === "phonecsv" || kind === "copy") {
     const ph = cdlPhones();
     if (!ph.length) return flash("No phone numbers on file.", "err");
