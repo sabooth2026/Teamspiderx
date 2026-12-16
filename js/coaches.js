@@ -195,7 +195,7 @@ function openTab(name) {
   $$(".ctab").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === name));
   $$(".cpanel").forEach((p) => (p.hidden = p.id !== "panel-" + name));
   history.replaceState(null, "", "#" + name);
-  ({ roster: loadRoster, signups: loadSignups, events: loadEvents, pins: loadPins, tournaments: loadTournaments, photos: loadPhotos, coaches: loadCoaches, shop: loadShop }[name] || (() => {}))();
+  ({ roster: loadRoster, signups: loadSignups, events: loadEvents, pins: loadPins, tournaments: loadTournaments, photos: loadPhotos, coaches: loadCoaches, shop: loadShop, corner: loadCorner }[name] || (() => {}))();
 }
 $$(".ctab").forEach((b) => b.addEventListener("click", () => openTab(b.dataset.tab)));
 
@@ -3833,6 +3833,148 @@ document.addEventListener("click", async (ev) => {
   } catch (err) { return flash("Couldn't save: " + err.message, "err"); }
   loadAccReqs().catch(() => {});
   renderRoster();
+});
+
+/* ---------- Coaches Corner (public page corner.html, data in site/corner) ----------
+   Any coach can edit locations and coach profiles. Profiles show only when switched to Showing. */
+const CC_BOWS = ["Compound", "Recurve", "Barebow", "Bowhunter"];
+let cc = null, ccEdit = null, ccPhoto = null;
+const ccId = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "x";
+async function loadCorner() {
+  const box = $("#cc-edit");
+  try {
+    const s = await getDoc(doc(db, "site", "corner"));
+    cc = s.exists() ? JSON.parse(s.data().data || "{}") : null;
+  } catch { cc = null; }
+  if (!cc || !Array.isArray(cc.locations)) cc = { locations: ["Texas Archery", "Griffin Archery", "Bayou Bowmen Archery"].map((n) => ({ id: ccId(n), name: n, city: "", map: "", times: "" })), coaches: [], fresh: true };
+  if (!Array.isArray(cc.coaches)) cc.coaches = [];
+  ccEdit = null; renderCorner();
+  if (!box) return;
+}
+async function saveCorner(msg) {
+  const out = { v: 1, locations: cc.locations, coaches: cc.coaches, updatedBy: auth.currentUser.email, updatedByName: "", updated: new Date().toISOString() };
+  try { const me = await getDoc(doc(db, "coaches", auth.currentUser.email)); if (me.exists() && me.data().name) out.updatedByName = String(me.data().name).slice(0, 60); } catch { /* admin may not have a coaches doc */ }
+  await setDoc(doc(db, "site", "corner"), { data: JSON.stringify(out), updatedAt: serverTimestamp() });
+  cc = { ...out }; ccEdit = null; ccPhoto = null;
+  renderCorner(); flash(msg || "Saved. It's on the Coaches Corner page.");
+}
+function renderCorner() {
+  const box = $("#cc-edit"); if (!box || !cc) return;
+  $("#cc-last").textContent = cc.updated ? `Last change: ${cc.updatedByName || cc.updatedBy || "a coach"} · ${new Date(cc.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}.` : (cc.fresh ? "Nothing is on the page yet. Fill in the locations and save." : "");
+  const locName = (id) => (cc.locations.find((l) => l.id === id) || {}).name || "No location";
+  const field = (name, label, val, attrs = "") => `<label class="field"><span>${label}</span><input name="${name}" value="${esc(val || "")}" ${attrs}></label>`;
+  const locForm = (l) => `<form class="cc-form" data-ccform="loc" novalidate>
+    <strong>${l.id ? `Editing: ${esc(l.name)}` : "New location"}</strong>
+    ${field("name", "Name", l.name, 'maxlength="60" required')}
+    <div class="cc-2">${field("city", "City", l.city, 'maxlength="60" placeholder="e.g. Houston, TX"')}${field("map", "Map link", l.map, 'maxlength="300" placeholder="https://maps.google.com/…"')}</div>
+    ${field("times", "Practice days and times", l.times, 'maxlength="120" placeholder="e.g. Tue & Thu 6–8 pm · Sat 9–11 am"')}
+    <div class="cc-acts"><button class="btn btn-red btn-sm" type="submit">Save</button><button class="btn btn-outline btn-sm" type="button" data-cc="cancel">Cancel</button>
+      ${l.id ? `<button class="link-btn danger" type="button" data-cc="rmloc">Remove location</button>` : ""}</div></form>`;
+  const coachForm = (c) => `<form class="cc-form" data-ccform="coach" novalidate>
+    <strong>${c.id ? `Editing: ${esc(c.name)}` : "New coach profile"}</strong>
+    <div class="cc-photo-row"><span class="cc-thumb">${ccPhoto ? `<img src="${esc(ccPhoto.url)}" alt="">` : c.photo ? `<img src="${esc(c.photo)}" alt="">` : "No photo"}</span>
+      <label class="btn btn-outline btn-sm cc-file">Choose photo<input type="file" accept="image/*" data-cc="photo" hidden></label></div>
+    <div class="cc-2">${field("name", "Name", c.name, 'maxlength="60" required')}${field("role", "Role", c.role, 'maxlength="60" placeholder="e.g. Coach · Barebow"')}</div>
+    <div class="cc-3"><label class="field"><span>Location</span><select name="loc">${cc.locations.map((l) => `<option value="${esc(l.id)}" ${c.loc === l.id ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select></label>
+      ${field("since", "Coaching since", c.since, 'maxlength="4" inputmode="numeric" placeholder="2019"')}${field("order", "Order", c.order, 'maxlength="2" inputmode="numeric" placeholder="1"')}</div>
+    ${field("cert", "Certifications", c.cert, 'maxlength="80" placeholder="e.g. USA Archery Level 2 Coach"')}
+    <fieldset class="cc-bowset"><legend>Bows they coach</legend>${CC_BOWS.map((b) => `<label class="check"><input type="checkbox" name="bow" value="${b}" ${(c.bows || []).includes(b) ? "checked" : ""}> ${b}</label>`).join("")}
+      <label class="check"><input type="checkbox" name="head" ${c.head ? "checked" : ""}> Head coach</label></fieldset>
+    <label class="field"><span>Short bio (up to 400 characters)</span><textarea name="bio" maxlength="400" rows="4">${esc(c.bio || "")}</textarea></label>
+    <label class="check"><input type="checkbox" name="show" ${c.show ? "checked" : ""}> Show on the Coaches Corner page</label>
+    <div class="cc-acts"><button class="btn btn-red btn-sm" type="submit">Save</button><button class="btn btn-outline btn-sm" type="button" data-cc="cancel">Cancel</button>
+      ${c.id ? `<button class="link-btn danger" type="button" data-cc="rmcoach">Remove profile</button>` : ""}</div></form>`;
+  const sorted = [...cc.coaches].sort((a, b) => String(locName(a.loc)).localeCompare(locName(b.loc)) || (b.head ? 1 : 0) - (a.head ? 1 : 0) || (a.order || 99) - (b.order || 99));
+  box.innerHTML = `<div class="cc-cols">
+    <div class="cc-col"><h3 class="h4">Locations</h3>
+      ${cc.locations.map((l) => ccEdit && ccEdit.kind === "loc" && ccEdit.id === l.id ? locForm(l) : `<div class="cc-row"><span><strong>${esc(l.name)}</strong><br><span class="muted-s">${esc([l.city, l.times].filter(Boolean).join(" · ") || "Add the city and practice times")}</span></span>
+        <button class="btn btn-outline btn-sm" type="button" data-cc="editloc" data-id="${esc(l.id)}">Edit</button></div>`).join("")}
+      ${ccEdit && ccEdit.kind === "loc" && !ccEdit.id ? locForm({}) : `<button class="link-btn" type="button" data-cc="addloc">+ Add a location</button>`}
+      ${cc.fresh ? `<button class="btn btn-red btn-sm" type="button" data-cc="savefresh">Save these locations</button>` : ""}
+    </div>
+    <div class="cc-col"><h3 class="h4">Coach profiles</h3>
+      ${sorted.map((c) => ccEdit && ccEdit.kind === "coach" && ccEdit.id === c.id ? coachForm(c) : `<div class="cc-row cc-crow">
+        <span class="cc-thumb sm">${c.photo ? `<img src="${esc(c.photo)}" alt="">` : ""}</span>
+        <span><strong>${esc(c.name)}</strong><br><span class="muted-s">${esc(locName(c.loc))}${c.role ? " · " + esc(c.role) : ""}${c.photo ? "" : " · no photo yet"}</span></span>
+        <label class="cc-show"><input type="checkbox" data-cc="show" data-id="${esc(c.id)}" ${c.show ? "checked" : ""}> ${c.show ? "Showing" : "Hidden"}</label>
+        <button class="btn btn-outline btn-sm" type="button" data-cc="editcoach" data-id="${esc(c.id)}">Edit</button></div>`).join("") || `<p class="muted-s">No coach profiles yet.</p>`}
+      ${ccEdit && ccEdit.kind === "coach" && !ccEdit.id ? coachForm({ loc: (cc.locations[0] || {}).id }) : `<button class="link-btn" type="button" data-cc="addcoach">+ Add a coach profile <span class="muted-s">(they don't need a website login)</span></button>`}
+    </div></div>`;
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("#cc-edit [data-cc]"); if (!b || b.dataset.cc === "show" || b.dataset.cc === "photo") return;
+  const k = b.dataset.cc, id = b.dataset.id;
+  if (k === "cancel") { ccEdit = null; ccPhoto = null; return renderCorner(); }
+  if (k === "editloc") { ccEdit = { kind: "loc", id }; return renderCorner(); }
+  if (k === "addloc") { ccEdit = { kind: "loc", id: "" }; return renderCorner(); }
+  if (k === "editcoach") { ccEdit = { kind: "coach", id }; ccPhoto = null; return renderCorner(); }
+  if (k === "addcoach") {
+    if (!cc.locations.length) return flash("Add a location first.", "err");
+    ccEdit = { kind: "coach", id: "" }; ccPhoto = null; return renderCorner();
+  }
+  try {
+    if (k === "savefresh") { delete cc.fresh; return await saveCorner("Locations saved."); }
+    if (k === "rmloc") {
+      const l = cc.locations.find((x) => x.id === ccEdit.id);
+      const n = cc.coaches.filter((c) => c.loc === ccEdit.id).length;
+      if (n) return flash(`Move or remove the ${n} coach profile${n === 1 ? "" : "s"} at ${l.name} first.`, "err");
+      cc.locations = cc.locations.filter((x) => x.id !== ccEdit.id); delete cc.fresh;
+      return await saveCorner(`${l.name} removed.`);
+    }
+    if (k === "rmcoach") {
+      const c = cc.coaches.find((x) => x.id === ccEdit.id);
+      cc.coaches = cc.coaches.filter((x) => x.id !== ccEdit.id);
+      return await saveCorner(`${c.name}'s profile removed.`);
+    }
+  } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+});
+document.addEventListener("change", async (e) => {
+  const t = e.target;
+  if (t.matches && t.matches('#cc-edit [data-cc="show"]')) {
+    const c = cc.coaches.find((x) => x.id === t.dataset.id); if (!c) return;
+    c.show = t.checked;
+    try { await saveCorner(c.show ? `${c.name} is on the Coaches Corner page.` : `${c.name} is hidden.`); }
+    catch (err) { c.show = !t.checked; renderCorner(); flash("Couldn't save: " + err.message, "err"); }
+    return;
+  }
+  if (t.matches && t.matches('#cc-edit [data-cc="photo"]') && t.files && t.files[0]) {
+    if (ccPhoto) URL.revokeObjectURL(ccPhoto.url);
+    ccPhoto = { file: t.files[0], url: URL.createObjectURL(t.files[0]) };
+    const img = t.closest(".cc-photo-row").querySelector(".cc-thumb");
+    img.innerHTML = `<img src="${ccPhoto.url}" alt="">`;
+  }
+});
+document.addEventListener("submit", async (e) => {
+  const f = e.target.closest("#cc-edit [data-ccform]"); if (!f) return;
+  e.preventDefault();
+  const v = (n) => (f.elements[n] ? f.elements[n].value : "").trim();
+  if (!v("name")) return flash("Please add a name.", "err");
+  const btn = f.querySelector('button[type="submit"]'); btn.disabled = true;
+  try {
+    if (f.dataset.ccform === "loc") {
+      const map = v("map");
+      if (map && !/^https:\/\//i.test(map)) { btn.disabled = false; return flash("The map link should start with https://", "err"); }
+      const row = { name: v("name").slice(0, 60), city: v("city").slice(0, 60), map: map.slice(0, 300), times: v("times").slice(0, 120) };
+      if (ccEdit.id) Object.assign(cc.locations.find((l) => l.id === ccEdit.id), row);
+      else { let id = ccId(row.name); while (cc.locations.some((l) => l.id === id)) id += "-2"; cc.locations.push({ id, ...row }); }
+      delete cc.fresh;
+      return await saveCorner(`${row.name} saved.`);
+    }
+    const row = { name: v("name").slice(0, 60), role: v("role").slice(0, 60), loc: v("loc"), since: v("since").replace(/\D/g, "").slice(0, 4),
+      order: parseInt(v("order"), 10) || "", cert: v("cert").slice(0, 80), bio: v("bio").slice(0, 400),
+      bows: [...f.querySelectorAll('input[name="bow"]:checked')].map((x) => x.value), head: f.elements.head.checked, show: f.elements.show.checked };
+    let c = ccEdit.id ? cc.coaches.find((x) => x.id === ccEdit.id) : null;
+    if (!c) { let id = ccId(row.name); while (cc.coaches.some((x) => x.id === id)) id += "-2"; c = { id }; cc.coaches.push(c); }
+    if (ccPhoto) {
+      btn.textContent = "Uploading photo…";
+      const path = `site/corner-${c.id}-${Date.now()}.jpg`;
+      await uploadBytes(sref(storage, path), await resizeImage(ccPhoto.file, 800), { contentType: "image/jpeg" });
+      row.photo = await getDownloadURL(sref(storage, path));
+    }
+    Object.assign(c, row);
+    delete cc.fresh;
+    await saveCorner(row.show ? `${row.name} saved and showing on the page.` : `${row.name} saved. Switch on Show when it's ready.`);
+  } catch (err) { btn.disabled = false; btn.textContent = "Save"; flash("Couldn't save: " + err.message, "err"); }
 });
 
 /* ---------- Coach challenges (cchal) ----------
