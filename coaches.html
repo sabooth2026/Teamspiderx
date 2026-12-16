@@ -583,7 +583,7 @@
     </form>
   </dialog>
 
-  <!-- Download contacts (WhatsApp phones for every coach; emails for the head admin) -->
+  <!-- Download contacts (WhatsApp phones and emails, every coach) -->
   <dialog id="contacts-dialog" class="cdialog">
     <h3>Download contacts</h3>
     <p class="muted-s" id="cdl-count"></p>
@@ -592,8 +592,8 @@
         <div class="muted-s">Contacts file (.vcf): open it on your phone and tap Add all. Everyone shows up in WhatsApp under <em>Team SPIDERx</em>, ready to add to the group. Uses each archer's WhatsApp numbers, or the parent phone if none are saved.</div></div>
       <div class="cdl-btns"><button type="button" class="btn btn-red btn-sm" data-cdl="vcf">Contacts (.vcf)</button><button type="button" class="btn btn-outline btn-sm" data-cdl="phonecsv">Spreadsheet (.csv)</button><button type="button" class="btn btn-outline btn-sm" data-cdl="copy">Copy numbers</button></div>
     </div>
-    <div class="cdl-opt" id="cdl-email" hidden>
-      <div><strong>Email addresses</strong> <span class="parent-tag" style="margin:0">Head admin only</span>
+    <div class="cdl-opt" id="cdl-email">
+      <div><strong>Email addresses</strong>
         <div class="muted-s">One row per email with the parent and archer names. Copy puts them all in one line, ready for the BCC box.</div></div>
       <div class="cdl-btns"><button type="button" class="btn btn-red btn-sm" data-cdl="emailcsv">Spreadsheet (.csv)</button><button type="button" class="btn btn-outline btn-sm" data-cdl="emailcopy">Copy for BCC</button></div>
     </div>
@@ -641,7 +641,7 @@
 </footer>
 <script>window.ELITE_ROSTER=["Andrew Xie", "Caelan Shanklin", "Cole Ware", "Connor Goehring", "Ellie Booth", "Hasan El-Abid", "Jacob Goff", "Jewel Blakey", "Joel Bonner", "Joshua Judice", "Josiah Herrington", "Khadijah El-Abid", "Kinley Harris", "Landry Blakey", "Micah Xie", "Milla Shanklin", "Miriam Randall", "Omar El-Abid", "Riley Berger", "Ryleigh Telischak", "Sofia Daily", "Teal Mazzola", "Trustin Nelson", "Vivian Wong"];window.DEFAULT_PHOTOS={"hero": "images/hero.jpg", "program-elite": "images/elite.jpg", "program-youth": "images/program.jpg", "usa-caelan-shanklin": "images/usa-caelan.webp", "usa-micah-xie": "images/usa-micah.webp", "usa-connor-goehring": "images/usa-connor.webp", "usa-jewel-blakey": "images/usa-jewel.webp", "usa-vivian-wong": "images/usa-vivian.webp", "usa-hasan-el-abid": "images/usa-hasan.webp", "elite-andrew-xie": "images/elite/andrew-xie.webp", "elite-caelan-shanklin": "images/elite/caelan-shanklin.webp", "elite-cole-ware": "images/elite/cole-ware.webp", "elite-connor-goehring": "images/elite/connor-goehring.webp", "elite-ellie-booth": "images/elite/ellie-booth.webp", "elite-hasan-el-abid": "images/elite/hasan-el-abid.webp", "elite-jacob-goff": "images/elite/jacob-goff.webp", "elite-jewel-blakey": "images/elite/jewel-blakey.webp", "elite-joel-bonner": "images/elite/joel-bonner.webp", "elite-joshua-judice": "images/elite/joshua-judice.webp", "elite-josiah-herrington": "images/elite/josiah-herrington.webp", "elite-khadijah-el-abid": "images/elite/khadijah-el-abid.webp", "elite-kinley-harris": "images/elite/kinley-harris.webp", "elite-landry-blakey": "images/elite/landry-blakey.webp", "elite-micah-xie": "images/elite/micah-xie.webp", "elite-milla-shanklin": "images/elite/milla-shanklin.webp", "elite-miriam-randall": "images/elite/miriam-randall.webp", "elite-omar-el-abid": "images/elite/omar-el-abid.webp", "elite-riley-berger": "images/elite/riley-berger.webp", "elite-ryleigh-telischak": "images/elite/ryleigh-telischak.webp", "elite-sofia-daily": "images/elite/sofia-daily.webp", "elite-teal-mazzola": "images/elite/teal-mazzola.webp", "elite-trustin-nelson": "images/elite/trustin-nelson.webp", "elite-vivian-wong": "images/elite/vivian-wong.webp"};</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script type="module" src="js/coaches.js?v=111"></script>
+<script type="module" src="js/coaches.js?v=112"></script>
 <script>try { if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } catch (e) {}</script>
 </body>
 </html>
