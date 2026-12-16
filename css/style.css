@@ -1753,3 +1753,13 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .cc-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .cc-acts .danger { margin-left: auto; }
 @media (max-width: 900px) { .cc-cols, .cc-2, .cc-3 { grid-template-columns: 1fr; } .cc-crow { grid-template-columns: 44px 1fr; } }
+/* Coaches Corner photo framing */
+.cc-photo { overflow: hidden; }
+.cc-photo-edit { display: grid; grid-template-columns: 220px 1fr; gap: 16px; align-items: start; }
+.cc-prev { aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: radial-gradient(circle at 50% 60%, #3a0d12, #111 60%); display: flex; align-items: center; justify-content: center; color: #888; font-size: 13px; border: 1px solid #333; }
+.cc-prev img { width: 100%; height: 100%; object-fit: cover; }
+.cc-fit { display: grid; gap: 8px; justify-items: start; }
+.cc-slider { display: grid; grid-template-columns: 90px 1fr; gap: 10px; align-items: center; width: 100%; font-size: 13px; color: var(--text-muted); }
+.cc-slider input { width: 100%; accent-color: var(--red-bg); }
+.cc-thumb.sm { overflow: hidden; }
+@media (max-width: 600px) { .cc-photo-edit { grid-template-columns: 1fr; } }
