@@ -22,7 +22,7 @@ function render() {
   const locs = data.locations || [];
   const shown = (data.coaches || []).filter((c) => c.show && c.name).sort((a, b) => (b.head ? 1 : 0) - (a.head ? 1 : 0) || (a.order || 99) - (b.order || 99) || String(a.name).localeCompare(b.name));
   const bows = new Set(shown.flatMap((c) => c.bows || []));
-  counts.innerHTML = [[locs.length, locs.length === 1 ? "location" : "locations"], [shown.length, shown.length === 1 ? "coach" : "coaches"], [bows.size, "bow styles"]]
+  counts.innerHTML = !shown.length ? "" : [[locs.length, locs.length === 1 ? "location" : "locations"], [shown.length, shown.length === 1 ? "coach" : "coaches"], [bows.size, "bow styles"]]
     .map(([n, t]) => `<div class="cc-count"><strong>${n}</strong><span>${t}</span></div>`).join("");
   chips.innerHTML = locs.length > 1 ? [["all", "All locations"], ...locs.map((l) => [l.id, l.name])]
     .map(([id, n]) => `<button type="button" class="chip" data-loc="${esc(id)}" aria-pressed="${pick === id}">${esc(n)}</button>`).join("") : "";
