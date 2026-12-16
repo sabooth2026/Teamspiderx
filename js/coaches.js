@@ -3673,19 +3673,93 @@ function waFromText(text) {
   }
   return { list };
 }
-// Copy every saved WhatsApp number (for adding people to the team group).
-document.addEventListener("click", async (ev) => {
-  if (!ev.target.closest("#copy-whatsapp")) return;
-  const seen = new Set(), lines = [];
-  for (const a of roster) for (const c of Array.isArray(a.whatsapp) ? a.whatsapp : []) {
-    if (!c || !c.phone || seen.has(c.phone)) continue;
-    seen.add(c.phone);
-    lines.push(`${c.phone}\t${a.firstName} ${a.lastName} · ${c.rel || ""}${c.name ? " " + c.name : ""}`);
+/* ---------- Download contacts ----------
+   Every coach: WhatsApp phone numbers as a phone contacts file (.vcf), a .csv, or copied.
+   Head admin only: every family email as a .csv, or copied in one line for BCC. */
+const cdlLapsed = (a) => isMember(a) && expiryState(expiryOf(a)) === "expired";
+const cdlRoster = () => roster.filter((a) => a.firstName && ($("#cdl-lapsed").checked || !cdlLapsed(a)));
+const cdlShort = (a) => `${a.firstName}${a.lastName ? " " + a.lastName[0] + "." : ""}`;
+const cdlJoin = (names) => names.length <= 1 ? names.join("") : names.slice(0, -1).join(", ") + " & " + names[names.length - 1];
+function cdlPhones() {
+  const byPhone = new Map();
+  const add = (phone, name, rel, a) => {
+    if (!phone) return;
+    const e = byPhone.get(phone) || { phone, name: "", rels: new Set(), archers: [] };
+    if (!e.name && name) e.name = name;
+    if (rel) e.rels.add(rel);
+    if (!e.archers.includes(cdlShort(a))) e.archers.push(cdlShort(a));
+    byPhone.set(phone, e);
+  };
+  for (const a of cdlRoster()) {
+    const wa = (Array.isArray(a.whatsapp) ? a.whatsapp : []).filter((c) => c && c.phone);
+    if (wa.length) wa.forEach((c) => add(c.phone, c.rel === "Archer" ? `${a.firstName} ${a.lastName || ""}`.trim() : c.name || "", c.rel || "", a));
+    else String(a.phone || "").split(/[,;/]|\bor\b/i).map(waNorm).filter(Boolean).slice(0, 2).forEach((ph) => add(ph, isAdultRec(a) ? `${a.firstName} ${a.lastName || ""}`.trim() : a.parent || "", isAdultRec(a) ? "Archer" : "Parent", a));
   }
-  const withNums = roster.filter((a) => Array.isArray(a.whatsapp) && a.whatsapp.length).length;
-  try { await navigator.clipboard.writeText(lines.join("\n")); flash(`Copied ${lines.length} WhatsApp number${lines.length === 1 ? "" : "s"} (${withNums} of ${roster.length} archers have numbers).`); }
-  catch { flash("Couldn't copy. Use Export to Excel instead.", "err"); }
+  return [...byPhone.values()].map((e) => {
+    const rels = [...e.rels].filter((r) => r !== "Other");
+    const label = e.name || (rels[0] === "Archer" ? "" : `${cdlJoin(e.archers)}'s ${(rels[0] || "family").toLowerCase()}`) || cdlJoin(e.archers);
+    const display = rels.length === 1 && rels[0] === "Archer" ? `${label} (SPIDERx)` : `${label} – ${cdlJoin(e.archers)} (SPIDERx)`;
+    return { ...e, display, rel: rels.join(" / ") };
+  }).sort((x, y) => x.display.localeCompare(y.display));
+}
+function cdlEmails() {
+  const byEmail = new Map();
+  for (const a of cdlRoster()) for (const em of String(a.email || "").toLowerCase().split(/[\s,;/]+/)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) continue;
+    const e = byEmail.get(em) || { email: em, parent: isAdultRec(a) ? "" : a.parent || "", archers: [] };
+    if (!e.parent && !isAdultRec(a) && a.parent) e.parent = a.parent;
+    e.archers.push(`${a.firstName} ${a.lastName || ""}`.trim());
+    byEmail.set(em, e);
+  }
+  return [...byEmail.values()].sort((x, y) => x.email.localeCompare(y.email));
+}
+const csvCell = (v) => { const t = String(v ?? ""); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+const vcEsc = (v) => String(v || "").replace(/\\/g, "\\\\").replace(/([,;])/g, "\\$1");
+function cdlSave(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement("a"); link.href = url; link.download = name;
+  document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+function cdlCount() {
+  const list = cdlRoster(), ph = cdlPhones(), noPh = list.filter((a) => !(Array.isArray(a.whatsapp) && a.whatsapp.some((c) => c && c.phone)) && !waNorm(String(a.phone || "").split(/[,;/]|\bor\b/i)[0])).length;
+  $("#cdl-count").textContent = `${list.length} archers · ${ph.length} phone numbers` + (isAdmin() ? ` · ${cdlEmails().length} emails` : "") + (noPh ? `. ${noPh} archer${noPh === 1 ? " has" : "s have"} no phone number on file.` : ".");
+}
+const stamp = () => ymd(new Date());
+document.addEventListener("click", async (ev) => {
+  if (ev.target.closest("#contacts-dl")) { $("#cdl-email").hidden = !isAdmin(); cdlCount(); $("#contacts-dialog").showModal(); return; }
+  if (ev.target.closest("#cdl-close")) { $("#contacts-dialog").close(); return; }
+  const btn = ev.target.closest("[data-cdl]"); if (!btn) return;
+  const kind = btn.dataset.cdl;
+  if (kind.startsWith("email") && !isAdmin()) return flash("Only the head admin can download emails.", "err");
+  if (kind === "vcf" || kind === "phonecsv" || kind === "copy") {
+    const ph = cdlPhones();
+    if (!ph.length) return flash("No phone numbers on file.", "err");
+    if (kind === "vcf") {
+      const cards = ph.map((e) => ["BEGIN:VCARD", "VERSION:3.0", `FN:${vcEsc(e.display)}`, `N:${vcEsc(e.display)};;;;`, `TEL;TYPE=CELL:${e.phone}`,
+        "ORG:Team SPIDERx", "CATEGORIES:Team SPIDERx", `NOTE:${vcEsc((e.rel ? e.rel + " · " : "") + e.archers.join(", "))}`, "END:VCARD"].join("\r\n"));
+      cdlSave(`Team SPIDERx WhatsApp contacts ${stamp()}.vcf`, cards.join("\r\n") + "\r\n", "text/vcard");
+    } else if (kind === "phonecsv") {
+      const rows = [["Name", "Phone", "WhatsApp link", "Who", "Archers"], ...ph.map((e) => [e.display, e.phone, "https://wa.me/" + e.phone.replace(/\D/g, ""), e.rel, e.archers.join(", ")])];
+      cdlSave(`Team SPIDERx WhatsApp numbers ${stamp()}.csv`, "﻿" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n"), "text/csv");
+    } else {
+      try { await navigator.clipboard.writeText(ph.map((e) => `${e.phone}\t${e.display}`).join("\n")); }
+      catch { return flash("Couldn't copy. Use the spreadsheet instead.", "err"); }
+    }
+    return flash(`${kind === "copy" ? "Copied" : "Downloaded"} ${ph.length} phone number${ph.length === 1 ? "" : "s"}.`);
+  }
+  const em = cdlEmails();
+  if (!em.length) return flash("No emails on file.", "err");
+  if (kind === "emailcsv") {
+    const rows = [["Email", "Parent", "Archers"], ...em.map((e) => [e.email, e.parent, e.archers.join(", ")])];
+    cdlSave(`Team SPIDERx emails ${stamp()}.csv`, "﻿" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n"), "text/csv");
+  } else {
+    try { await navigator.clipboard.writeText(em.map((e) => e.email).join(", ")); }
+    catch { return flash("Couldn't copy. Use the spreadsheet instead.", "err"); }
+  }
+  flash(`${kind === "emailcsv" ? "Downloaded" : "Copied"} ${em.length} email${em.length === 1 ? "" : "s"}.`);
 });
+document.addEventListener("change", (ev) => { if (ev.target.id === "cdl-lapsed") cdlCount(); });
 
 /* ---------- Coach challenges (cchal) ----------
    Coaches set a challenge for the team or a group. Archers see only their own numbers (cchalent/{cid}_{rid});
