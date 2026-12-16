@@ -327,7 +327,9 @@ onAuthStateChanged(auth, async (user) => {
       pinOks = [];
       if (!selfView) { try { pinOks = (await getDocs(query(collection(db, "pinclaims"), where("pemail", "==", email), where("status", "==", "parent")))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch { /* none */ } }
       try { cardOrders = (await getDocs(query(collection(db, "cardorders"), where("email", "==", email)))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch { cardOrders = []; }
-      if (byEmail.length) { try { myInvites = (await getDocs(query(collection(db, "accinv"), where("by", "==", email)))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch { /* */ } }
+      // A second parent login a coach approved (access/{uid}, relation "parent") can give access too.
+      parentAccIds = acc && acc.relation === "parent" && Array.isArray(acc.rosterIds) ? acc.rosterIds : [];
+      if (byEmail.length || parentAccIds.length) { try { myInvites = (await getDocs(query(collection(db, "accinv"), where("by", "==", email)))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch { /* */ } }
     }
   } catch {
     kids = [];
@@ -1266,7 +1268,8 @@ function cardOrdersBlock() {
   return `<section class="pa-box pa-member"><h2 class="pa-h3">Archémon card orders</h2><ul class="pa-orders" style="margin:8px 0 0;padding-left:18px;display:grid;gap:6px">${cardOrders.map((o) =>
     `<li><strong>${esc(o.cardName)}</strong> · ${o.status === "proof" ? `<strong class="pa-warn">${CARD_ST.proof}</strong>` : esc(CARD_ST[o.status] || o.status)} · <a href="archemon.html?order=${encodeURIComponent(o.id)}">Open order →</a></li>`).join("")}</ul></section>`;
 }
-const isOwner = (a) => !coachView && !selfView && String(a.loginEmail || "") === myEmail();
+let parentAccIds = [];
+const isOwner = (a) => !coachView && !selfView && (String(a.loginEmail || "") === myEmail() || parentAccIds.includes(a.id));
 function accessBox(a) {
   if (!isOwner(a)) return "";
   const mine = myInvites.filter((i) => i.rid === a.id);
@@ -2505,7 +2508,7 @@ root.addEventListener("submit", async (e) => {
     myInvites = [...myInvites.filter((i) => i.id !== id), { id, ...data }];
     invForm = false; invMsg = `Done. ${email} can now sign in at teamspiderx.com/myarchers and see ${a.firstName}.`;
     render();
-  } catch (ex) { btn.disabled = false; err(ex && ex.code === "permission-denied" ? "We couldn't add that. Only the main parent login can give access, and your email needs to be verified (Google sign-in works)." : saveError(ex)); }
+  } catch (ex) { btn.disabled = false; err(ex && ex.code === "permission-denied" ? "We couldn't add that. Only a parent login can give access. Try signing out and back in, or ask a coach." : saveError(ex)); }
 });
 
 // Running total while typing round scores.
