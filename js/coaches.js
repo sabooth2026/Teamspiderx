@@ -73,7 +73,6 @@ $("#login-form").addEventListener("submit", async (e) => {
       if (!name) { $("#login-name").focus(); return flash("Add your name so the head admin knows who's asking.", "err"); }
       pendingName = name;
       const cred = await createUserWithEmailAndPassword(auth, email, pw);
-      try { await sendEmailVerification(cred.user); } catch { /* resend from the next screen */ }
       await requestCoach(cred.user, name);
       setMode("signin");
     } else {
@@ -91,7 +90,7 @@ function setMode(mode) {
   $("#login-submit").textContent = mode === "signup" ? "Request coach access" : "Sign in";
   $("#login-name-wrap").hidden = mode !== "signup";
   $("#login-name").required = mode === "signup";
-  $("#login-note").textContent = mode === "signup" ? "The head admin approves every new coach. We'll also send a link to confirm your email." : "New coaches: create an account to ask for access. The head admin approves every coach.";
+  $("#login-note").textContent = mode === "signup" ? "The head admin approves every new coach. You're in as soon as you're approved." : "New coaches: create an account to ask for access. The head admin approves every coach.";
   $("#toggle-mode").textContent = mode === "signup" ? "Already have an account? Sign in" : "First time? Create your coach account";
   $("#login-password").autocomplete = mode === "signup" ? "new-password" : "current-password";
 }
@@ -130,8 +129,8 @@ async function showPending(user) {
   } else if (req) {
     box.innerHTML = `<div class="creq-icon creq-ok" aria-hidden="true">✓</div><h1 class="auth-title">Sent for approval</h1>
       <p>Thanks${first ? `, ${first}` : ""}. Your request to be a Team SPIDERx coach went to the head admin. You'll get into the coach dashboard as soon as it's approved.</p>
-      <ol class="creq-steps">${step("done", "Account created")}${user.emailVerified ? step("done", "Email confirmed") : step("now", "Confirm your email", `We sent a link to ${esc(user.email)}. Click it, then come back here.`)}${step(user.emailVerified ? "now" : "", "<strong>Waiting for approval</strong>", "Nothing else to do. Check back any time.")}</ol>
-      <div class="auth-links">${user.emailVerified ? "" : `<button type="button" class="link-btn" data-creq-resend>Resend email</button>`}<button type="button" class="link-btn" data-creq-check>Check again</button><button type="button" class="link-btn" data-creq-out>Sign out</button></div>`;
+      <ol class="creq-steps">${step("done", "Account created")}${step("now", "<strong>Waiting for approval</strong>", "Nothing else to do. Check back any time.")}</ol>
+      <div class="auth-links"><button type="button" class="link-btn" data-creq-check>Check again</button><button type="button" class="link-btn" data-creq-out>Sign out</button></div>`;
   } else {
     box.innerHTML = `<h1 class="auth-title">Ask for coach access</h1>
       <p><strong>${esc(user.email)}</strong> isn't a coach yet. Send a request and the head admin will approve or reject it.</p>
@@ -167,17 +166,11 @@ onAuthStateChanged(auth, async (user) => {
   if (!user) return showView("login-view");
   canMoney = isAdmin();
   if (!isAdmin()) {
-    // A coach is someone on the coach list (only coaches can read it). Anyone else: their access request.
+    // A coach is someone on the coach list (only coaches can read it): approved from a request (this exact account),
+    // or added by email (that email confirmed). Anyone else sees their access request.
     let coach = false;
-    if (user.emailVerified) {
-      try { const cs = await getDoc(doc(db, "coaches", user.email.toLowerCase())); coach = cs.exists(); canMoney = !!(coach && cs.data().money === true); } catch { coach = false; }
-    }
-    if (!coach) {
-      let req = false;
-      try { req = (await getDoc(doc(db, "coachreqs", user.email.toLowerCase()))).exists(); } catch { /* */ }
-      if (!user.emailVerified && !req) { $("#verify-email").textContent = user.email; return showView("verify-view"); }
-      return showPending(user);
-    }
+    try { const cs = await getDoc(doc(db, "coaches", user.email.toLowerCase())); coach = cs.exists(); canMoney = !!(coach && cs.data().money === true); } catch { coach = false; }
+    if (!coach) return showPending(user);
   }
   $("#who").textContent = user.email + (isAdmin() ? " · Head admin" : "");
   $$(".admin-only").forEach((el) => (el.hidden = !isAdmin()));
@@ -2577,7 +2570,7 @@ async function loadCoachReqs() {
   box.hidden = !open.length && !rej.length;
   const when = (x) => x.createdAt && x.createdAt.toDate ? x.createdAt.toDate().toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
   const row = (x, rejected) => `<li class="creq-row"><span><strong>${esc(x.name || x.email)}</strong><br><span class="muted-s">${esc(x.email)}</span></span>
-    <span class="muted-s">${rejected ? "Rejected" : `Asked ${esc(when(x))}`}<br>${x.verified ? `<span class="spill spill-paid">✓ Email confirmed</span>` : `<span class="spill spill-pending">Email not confirmed yet</span>`}</span>
+    <span class="muted-s">${rejected ? "Rejected" : `Asked ${esc(when(x))}`}</span>
     <span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="false" data-creq-money="${esc(x.id)}" aria-label="${esc(x.name || x.email)} can see money"><span></span></button>Can see money</span>
     <span class="creq-acts"><button type="button" class="btn btn-sm creq-approve" data-creq-ok="${esc(x.id)}">Approve</button>${rejected ? "" : `<button type="button" class="btn btn-outline btn-sm" data-creq-no="${esc(x.id)}">Reject</button>`}</span></li>`;
   box.innerHTML = `<h3 class="evreq-h">Coach requests · ${open.length}</h3>
@@ -2598,10 +2591,10 @@ $("#creq-box").addEventListener("click", async (e) => {
     if (okId) {
       const money = $(`[data-creq-money="${CSS.escape(okId)}"]`)?.getAttribute("aria-checked") === "true";
       const b = writeBatch(db);
-      b.set(doc(db, "coaches", okId), { name: x.name || "", addedAt: serverTimestamp(), approvedFromRequest: true, ...(money ? { money: true } : {}) });
+      b.set(doc(db, "coaches", okId), { name: x.name || "", uid: x.uid || "", addedAt: serverTimestamp(), approvedFromRequest: true, ...(money ? { money: true } : {}) });
       b.delete(doc(db, "coachreqs", okId));
       await b.commit();
-      flash(`${x.name || okId} is now a coach${money ? " and can see money" : ""}. They get in the next time they open the Coaches page${x.verified ? "" : " (after confirming their email)"}.`);
+      flash(`${x.name || okId} is now a coach${money ? " and can see money" : ""}. They get in the next time they open the Coaches page.`);
     } else {
       if (!confirm(`Reject ${x.name || noId}'s request to be a coach? They won't be able to open the Coaches area.`)) return;
       await setDoc(doc(db, "coachreqs", noId), { status: "rejected", rejectedAt: serverTimestamp() }, { merge: true });
