@@ -4,11 +4,12 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const safeUrl = (u) => /^https:\/\//i.test(String(u || "")) ? String(u) : "";
 const root = document.getElementById("cc-root"), chips = document.getElementById("cc-chips"), counts = document.getElementById("cc-counts");
 let data = null, pick = "all";
+const fitStyle = (fit) => { const f = fit || {}, n = (v, d, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(+v) ? +v : d)), z = n(f.z, 1, 1, 3), x = n(f.x, 50, 0, 100), y = n(f.y, 50, 0, 100); return `object-position:${x}% ${y}%;transform:scale(${z});transform-origin:${x}% ${y}%`; };
 
 function coachCard(c) {
   const photo = safeUrl(c.photo);
   return `<article class="cc-card">
-    <div class="cc-photo">${photo ? `<img src="${esc(photo)}" alt="${esc(c.name)}" loading="lazy">` : `<span class="cc-initials" aria-hidden="true">${esc(String(c.name || "?").split(/\s+/).map((w) => w[0] || "").join("").slice(0, 2).toUpperCase())}</span>`}
+    <div class="cc-photo">${photo ? `<img src="${esc(photo)}" alt="${esc(c.name)}" loading="lazy" style="${fitStyle(c.fit)}">` : `<span class="cc-initials" aria-hidden="true">${esc(String(c.name || "?").split(/\s+/).map((w) => w[0] || "").join("").slice(0, 2).toUpperCase())}</span>`}
       ${c.head ? `<span class="cc-head">Head coach</span>` : ""}</div>
     <div class="cc-body">
       <div><h3>${esc(c.name)}</h3>${c.role ? `<p class="cc-role">${esc(c.role)}</p>` : ""}</div>

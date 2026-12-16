@@ -3839,6 +3839,19 @@ document.addEventListener("click", async (ev) => {
    Any coach can edit locations and coach profiles. Profiles show only when switched to Showing. */
 const CC_BOWS = ["Compound", "Recurve", "Barebow", "Bowhunter"];
 let cc = null, ccEdit = null, ccPhoto = null;
+// Photo framing on the public card: zoom (1–3) and focus point (0–100 % across and down).
+const ccFitStyle = (fit) => { const f = fit || {}, z = +f.z || 1, x = f.x != null ? +f.x : 50, y = f.y != null ? +f.y : 50; return `object-position:${x}% ${y}%;transform:scale(${z});transform-origin:${x}% ${y}%`; };
+const ccFitOf = (f) => ({ z: Math.min(3, Math.max(1, +f.elements.fz.value || 1)), x: Math.min(100, Math.max(0, +f.elements.fx.value)), y: Math.min(100, Math.max(0, +f.elements.fy.value)) });
+document.addEventListener("input", (e) => {
+  if (!e.target.matches || !e.target.matches("#cc-edit [data-ccfit]")) return;
+  const f = e.target.form, img = f.querySelector("[data-ccprev] img");
+  if (img) img.style.cssText = ccFitStyle(ccFitOf(f));
+});
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("#cc-edit [data-ccfitreset]"); if (!b) return;
+  const f = b.form; f.elements.fz.value = 1; f.elements.fx.value = 50; f.elements.fy.value = 50;
+  const img = f.querySelector("[data-ccprev] img"); if (img) img.style.cssText = ccFitStyle(null);
+});
 const ccId = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "x";
 async function loadCorner() {
   const box = $("#cc-edit");
@@ -3872,8 +3885,16 @@ function renderCorner() {
       ${l.id ? `<button class="link-btn danger" type="button" data-cc="rmloc">Remove location</button>` : ""}</div></form>`;
   const coachForm = (c) => `<form class="cc-form" data-ccform="coach" novalidate>
     <strong>${c.id ? `Editing: ${esc(c.name)}` : "New coach profile"}</strong>
-    <div class="cc-photo-row"><span class="cc-thumb">${ccPhoto ? `<img src="${esc(ccPhoto.url)}" alt="">` : c.photo ? `<img src="${esc(c.photo)}" alt="">` : "No photo"}</span>
-      <label class="btn btn-outline btn-sm cc-file">Choose photo<input type="file" accept="image/*" data-cc="photo" hidden></label></div>
+    <div class="cc-photo-edit">
+      <div class="cc-prev" data-ccprev>${ccPhoto || c.photo ? `<img src="${esc(ccPhoto ? ccPhoto.url : c.photo)}" alt="" style="${ccFitStyle(c.fit)}">` : `<span>No photo yet</span>`}</div>
+      <div class="cc-fit">
+        <label class="btn btn-outline btn-sm cc-file">${c.photo ? "Change photo" : "Choose photo"}<input type="file" accept="image/*" data-cc="photo" hidden></label>
+        <label class="cc-slider"><span>Zoom</span><input type="range" name="fz" min="1" max="3" step="0.05" value="${(c.fit && c.fit.z) || 1}" data-ccfit></label>
+        <label class="cc-slider"><span>Left / right</span><input type="range" name="fx" min="0" max="100" step="1" value="${c.fit && c.fit.x != null ? c.fit.x : 50}" data-ccfit></label>
+        <label class="cc-slider"><span>Up / down</span><input type="range" name="fy" min="0" max="100" step="1" value="${c.fit && c.fit.y != null ? c.fit.y : 50}" data-ccfit></label>
+        <button type="button" class="link-btn" data-ccfitreset>Reset</button>
+        <p class="muted-s">The box shows exactly how the photo fits on the Coaches Corner card.</p>
+      </div></div>
     <div class="cc-2">${field("name", "Name", c.name, 'maxlength="60" required')}${field("role", "Role", c.role, 'maxlength="60" placeholder="e.g. Coach · Barebow"')}</div>
     <div class="cc-3"><label class="field"><span>Location</span><select name="loc">${cc.locations.map((l) => `<option value="${esc(l.id)}" ${c.loc === l.id ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select></label>
       ${field("since", "Coaching since", c.since, 'maxlength="4" inputmode="numeric" placeholder="2019"')}${field("order", "Order", c.order, 'maxlength="2" inputmode="numeric" placeholder="1"')}</div>
@@ -3894,7 +3915,7 @@ function renderCorner() {
     </div>
     <div class="cc-col"><h3 class="h4">Coach profiles</h3>
       ${sorted.map((c) => ccEdit && ccEdit.kind === "coach" && ccEdit.id === c.id ? coachForm(c) : `<div class="cc-row cc-crow">
-        <span class="cc-thumb sm">${c.photo ? `<img src="${esc(c.photo)}" alt="">` : ""}</span>
+        <span class="cc-thumb sm">${c.photo ? `<img src="${esc(c.photo)}" alt="" style="${ccFitStyle(c.fit)}">` : ""}</span>
         <span><strong>${esc(c.name)}</strong><br><span class="muted-s">${esc(locName(c.loc))}${c.role ? " · " + esc(c.role) : ""}${c.photo ? "" : " · no photo yet"}</span></span>
         <label class="cc-show"><input type="checkbox" data-cc="show" data-id="${esc(c.id)}" ${c.show ? "checked" : ""}> ${c.show ? "Showing" : "Hidden"}</label>
         <button class="btn btn-outline btn-sm" type="button" data-cc="editcoach" data-id="${esc(c.id)}">Edit</button></div>`).join("") || `<p class="muted-s">No coach profiles yet.</p>`}
@@ -3940,8 +3961,9 @@ document.addEventListener("change", async (e) => {
   if (t.matches && t.matches('#cc-edit [data-cc="photo"]') && t.files && t.files[0]) {
     if (ccPhoto) URL.revokeObjectURL(ccPhoto.url);
     ccPhoto = { file: t.files[0], url: URL.createObjectURL(t.files[0]) };
-    const img = t.closest(".cc-photo-row").querySelector(".cc-thumb");
-    img.innerHTML = `<img src="${ccPhoto.url}" alt="">`;
+    const f = t.form;
+    f.elements.fz.value = 1; f.elements.fx.value = 50; f.elements.fy.value = 50;
+    t.closest(".cc-photo-edit").querySelector("[data-ccprev]").innerHTML = `<img src="${ccPhoto.url}" alt="" style="${ccFitStyle(null)}">`;
   }
 });
 document.addEventListener("submit", async (e) => {
@@ -3962,7 +3984,8 @@ document.addEventListener("submit", async (e) => {
     }
     const row = { name: v("name").slice(0, 60), role: v("role").slice(0, 60), loc: v("loc"), since: v("since").replace(/\D/g, "").slice(0, 4),
       order: parseInt(v("order"), 10) || "", cert: v("cert").slice(0, 80), bio: v("bio").slice(0, 400),
-      bows: [...f.querySelectorAll('input[name="bow"]:checked')].map((x) => x.value), head: f.elements.head.checked, show: f.elements.show.checked };
+      bows: [...f.querySelectorAll('input[name="bow"]:checked')].map((x) => x.value), head: f.elements.head.checked, show: f.elements.show.checked,
+      fit: ccFitOf(f) };
     let c = ccEdit.id ? cc.coaches.find((x) => x.id === ccEdit.id) : null;
     if (!c) { let id = ccId(row.name); while (cc.coaches.some((x) => x.id === id)) id += "-2"; c = { id }; cc.coaches.push(c); }
     if (ccPhoto) {
