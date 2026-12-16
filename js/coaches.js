@@ -69,10 +69,12 @@ $("#login-form").addEventListener("submit", async (e) => {
   const pw = $("#login-password").value;
   try {
     if ($("#login-form").dataset.mode === "signup") {
+      const name = $("#login-name").value.trim();
+      if (!name) { $("#login-name").focus(); return flash("Add your name so the head admin knows who's asking.", "err"); }
+      pendingName = name;
       const cred = await createUserWithEmailAndPassword(auth, email, pw);
-      await sendEmailVerification(cred.user);
-      flash("Account created. Check your email for a verification link, then sign in.");
-      await signOut(auth);
+      try { await sendEmailVerification(cred.user); } catch { /* resend from the next screen */ }
+      await requestCoach(cred.user, name);
       setMode("signin");
     } else {
       await signInWithEmailAndPassword(auth, email, pw);
@@ -86,7 +88,10 @@ function setMode(mode) {
   const f = $("#login-form");
   f.dataset.mode = mode;
   $("#login-title").textContent = mode === "signup" ? "Create your coach account" : "Coach sign in";
-  $("#login-submit").textContent = mode === "signup" ? "Create account" : "Sign in";
+  $("#login-submit").textContent = mode === "signup" ? "Request coach access" : "Sign in";
+  $("#login-name-wrap").hidden = mode !== "signup";
+  $("#login-name").required = mode === "signup";
+  $("#login-note").textContent = mode === "signup" ? "The head admin approves every new coach. We'll also send a link to confirm your email." : "New coaches: create an account to ask for access. The head admin approves every coach.";
   $("#toggle-mode").textContent = mode === "signup" ? "Already have an account? Sign in" : "First time? Create your coach account";
   $("#login-password").autocomplete = mode === "signup" ? "new-password" : "current-password";
 }
@@ -101,7 +106,53 @@ $("#signout").addEventListener("click", () => { try { localStorage.removeItem("s
 $("#resend").addEventListener("click", async () => {
   try { await sendEmailVerification(auth.currentUser); flash("Verification email sent."); } catch (err) { flash(err.message, "err"); }
 });
-$("#denied-signout").addEventListener("click", () => signOut(auth));
+/* Coach access requests (coachreqs/{email}): a new coach asks; the head admin approves or rejects in Manage coaches. */
+let pendingName = "";
+async function requestCoach(user, name) {
+  const email = user.email.toLowerCase();
+  await setDoc(doc(db, "coachreqs", email), { name: String(name).slice(0, 80), email, uid: user.uid, status: "new", verified: !!user.emailVerified, createdAt: serverTimestamp() });
+  return showPending(user);
+}
+async function showPending(user) {
+  const email = user.email.toLowerCase();
+  let req = null;
+  try { const s = await getDoc(doc(db, "coachreqs", email)); req = s.exists() ? s.data() : null; } catch { /* */ }
+  if (req && req.status === "new" && !!req.verified !== !!user.emailVerified) {
+    try { await setDoc(doc(db, "coachreqs", email), { verified: !!user.emailVerified }, { merge: true }); } catch { /* */ }
+  }
+  const box = $("#denied-body"), first = esc(String((req && req.name) || pendingName || "").split(/\s+/)[0]);
+  const step = (state, label, sub) => `<li><span class="creq-d ${state}">${state === "done" ? "✓" : state === "now" ? "•" : ""}</span><span>${label}${sub ? `<br><span class="muted-s">${sub}</span>` : ""}</span></li>`;
+  if (req && req.status === "rejected") {
+    box.innerHTML = `<div class="creq-icon creq-no" aria-hidden="true">✕</div><h1 class="auth-title">Not approved</h1>
+      <p>Your request to be a coach wasn't approved, so this account can't open the coach dashboard.</p>
+      <p class="muted-s">Think that's a mistake? Contact Team SPIDERx at <a href="mailto:IamTeamSPIDERx@gmail.com">IamTeamSPIDERx@gmail.com</a>.</p>
+      <button type="button" class="btn btn-outline" data-creq-out>Sign out</button>`;
+  } else if (req) {
+    box.innerHTML = `<div class="creq-icon creq-ok" aria-hidden="true">✓</div><h1 class="auth-title">Sent for approval</h1>
+      <p>Thanks${first ? `, ${first}` : ""}. Your request to be a Team SPIDERx coach went to the head admin. You'll get into the coach dashboard as soon as it's approved.</p>
+      <ol class="creq-steps">${step("done", "Account created")}${user.emailVerified ? step("done", "Email confirmed") : step("now", "Confirm your email", `We sent a link to ${esc(user.email)}. Click it, then come back here.`)}${step(user.emailVerified ? "now" : "", "<strong>Waiting for approval</strong>", "Nothing else to do. Check back any time.")}</ol>
+      <div class="auth-links">${user.emailVerified ? "" : `<button type="button" class="link-btn" data-creq-resend>Resend email</button>`}<button type="button" class="link-btn" data-creq-check>Check again</button><button type="button" class="link-btn" data-creq-out>Sign out</button></div>`;
+  } else {
+    box.innerHTML = `<h1 class="auth-title">Ask for coach access</h1>
+      <p><strong>${esc(user.email)}</strong> isn't a coach yet. Send a request and the head admin will approve or reject it.</p>
+      <label class="field"><span>Your name</span><input id="creq-name" type="text" autocomplete="name" maxlength="80" value="${esc(pendingName)}"></label>
+      <button type="button" class="btn btn-red" data-creq-send>Request coach access</button>
+      <div class="auth-links"><button type="button" class="link-btn" data-creq-out>Sign out</button></div>`;
+  }
+  showView("denied-view");
+}
+$("#denied-body").addEventListener("click", async (e) => {
+  const u = auth.currentUser;
+  if (e.target.closest("[data-creq-out]")) return signOut(auth);
+  if (!u) return;
+  if (e.target.closest("[data-creq-resend]")) { try { await sendEmailVerification(u); flash("Confirmation email sent."); } catch (err) { flash(friendlyAuthError(err), "err"); } return; }
+  if (e.target.closest("[data-creq-check]")) { await u.reload().catch(() => {}); await u.getIdToken(true).catch(() => {}); return location.reload(); }
+  if (e.target.closest("[data-creq-send]")) {
+    const name = $("#creq-name").value.trim();
+    if (!name) { $("#creq-name").focus(); return flash("Add your name so the head admin knows who's asking.", "err"); }
+    try { pendingName = name; await requestCoach(u, name); } catch (err) { flash("Couldn't send the request: " + err.message, "err"); }
+  }
+});
 
 function friendlyAuthError(err) {
   const c = err.code || "";
@@ -114,17 +165,19 @@ function friendlyAuthError(err) {
 
 onAuthStateChanged(auth, async (user) => {
   if (!user) return showView("login-view");
-  if (!isAdmin() && !user.emailVerified) {
-    $("#verify-email").textContent = user.email;
-    return showView("verify-view");
-  }
-  try {
-    // Only coaches can read the coach list; a denied read means not invited.
-    canMoney = isAdmin();
-    if (!isAdmin()) { const cs = await getDoc(doc(db, "coaches", user.email.toLowerCase())); canMoney = !!(cs.exists() && cs.data().money === true); }
-  } catch {
-    $("#denied-email").textContent = user.email;
-    return showView("denied-view");
+  canMoney = isAdmin();
+  if (!isAdmin()) {
+    // A coach is someone on the coach list (only coaches can read it). Anyone else: their access request.
+    let coach = false;
+    if (user.emailVerified) {
+      try { const cs = await getDoc(doc(db, "coaches", user.email.toLowerCase())); coach = cs.exists(); canMoney = !!(coach && cs.data().money === true); } catch { coach = false; }
+    }
+    if (!coach) {
+      let req = false;
+      try { req = (await getDoc(doc(db, "coachreqs", user.email.toLowerCase()))).exists(); } catch { /* */ }
+      if (!user.emailVerified && !req) { $("#verify-email").textContent = user.email; return showView("verify-view"); }
+      return showPending(user);
+    }
   }
   $("#who").textContent = user.email + (isAdmin() ? " · Head admin" : "");
   $$(".admin-only").forEach((el) => (el.hidden = !isAdmin()));
@@ -138,6 +191,7 @@ onAuthStateChanged(auth, async (user) => {
   if (location.hash !== "#pins") loadPinCount().catch(() => {});
   if (canMoney && location.hash !== "#shop") loadShopOrders().catch(() => {});
   if (location.hash !== "#photos") loadPhotoSubs(false).catch(() => {});
+  if (isAdmin() && location.hash !== "#coaches") loadCoachReqs().catch(() => {});
 });
 
 /* ---------------- Tabs ---------------- */
@@ -2511,8 +2565,54 @@ function resizeImage(file, max) {
 }
 
 /* ---------------- Coaches (head admin) ---------------- */
+let creqShowRejected = false;
+async function loadCoachReqs() {
+  if (!isAdmin()) return;
+  const all = (await getDocs(collection(db, "coachreqs"))).docs.map((d) => ({ id: d.id, ...d.data() }));
+  const open = all.filter((x) => x.status === "new").sort((a, b) => ((b.createdAt && b.createdAt.seconds) || 0) - ((a.createdAt && a.createdAt.seconds) || 0));
+  const rej = all.filter((x) => x.status === "rejected");
+  const badge = $("#creq-badge");
+  badge.hidden = !open.length; badge.textContent = open.length || "";
+  const box = $("#creq-box");
+  box.hidden = !open.length && !rej.length;
+  const when = (x) => x.createdAt && x.createdAt.toDate ? x.createdAt.toDate().toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+  const row = (x, rejected) => `<li class="creq-row"><span><strong>${esc(x.name || x.email)}</strong><br><span class="muted-s">${esc(x.email)}</span></span>
+    <span class="muted-s">${rejected ? "Rejected" : `Asked ${esc(when(x))}`}<br>${x.verified ? `<span class="spill spill-paid">✓ Email confirmed</span>` : `<span class="spill spill-pending">Email not confirmed yet</span>`}</span>
+    <span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="false" data-creq-money="${esc(x.id)}" aria-label="${esc(x.name || x.email)} can see money"><span></span></button>Can see money</span>
+    <span class="creq-acts"><button type="button" class="btn btn-sm creq-approve" data-creq-ok="${esc(x.id)}">Approve</button>${rejected ? "" : `<button type="button" class="btn btn-outline btn-sm" data-creq-no="${esc(x.id)}">Reject</button>`}</span></li>`;
+  box.innerHTML = `<h3 class="evreq-h">Coach requests · ${open.length}</h3>
+    <p class="muted-s" style="margin:0 0 6px">Only you see these. Approve to give access now; reject to keep them out.</p>
+    <ul class="evreq-list">${open.map((x) => row(x, false)).join("") || `<li class="muted-s">No new requests.</li>`}</ul>
+    ${rej.length ? `<button type="button" class="link-btn" data-creq-rej>${creqShowRejected ? "Hide" : "Show"} rejected (${rej.length})</button>${creqShowRejected ? `<ul class="evreq-list">${rej.map((x) => row(x, true)).join("")}</ul>` : ""}` : ""}`;
+}
+$("#creq-box").addEventListener("click", async (e) => {
+  const sw = e.target.closest("[data-creq-money]");
+  if (sw) { sw.setAttribute("aria-checked", sw.getAttribute("aria-checked") === "true" ? "false" : "true"); return; }
+  if (e.target.closest("[data-creq-rej]")) { creqShowRejected = !creqShowRejected; return loadCoachReqs(); }
+  const okId = e.target.dataset.creqOk, noId = e.target.dataset.creqNo;
+  if (!okId && !noId) return;
+  try {
+    const s = await getDoc(doc(db, "coachreqs", okId || noId));
+    if (!s.exists()) return loadCoachReqs();
+    const x = s.data();
+    if (okId) {
+      const money = $(`[data-creq-money="${CSS.escape(okId)}"]`)?.getAttribute("aria-checked") === "true";
+      const b = writeBatch(db);
+      b.set(doc(db, "coaches", okId), { name: x.name || "", addedAt: serverTimestamp(), approvedFromRequest: true, ...(money ? { money: true } : {}) });
+      b.delete(doc(db, "coachreqs", okId));
+      await b.commit();
+      flash(`${x.name || okId} is now a coach${money ? " and can see money" : ""}. They get in the next time they open the Coaches page${x.verified ? "" : " (after confirming their email)"}.`);
+    } else {
+      if (!confirm(`Reject ${x.name || noId}'s request to be a coach? They won't be able to open the Coaches area.`)) return;
+      await setDoc(doc(db, "coachreqs", noId), { status: "rejected", rejectedAt: serverTimestamp() }, { merge: true });
+      flash(`${x.name || noId}'s request was rejected.`);
+    }
+  } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+  loadCoachReqs(); loadCoaches();
+});
 async function loadCoaches() {
   if (!isAdmin()) return;
+  loadCoachReqs().catch(() => {});
   const snap = await getDocs(collection(db, "coaches"));
   const list = snap.docs.map((d) => ({ email: d.id, ...d.data() })).sort((a, b) => a.email.localeCompare(b.email));
   $("#coach-list").innerHTML = list.length ? list.map((c) => `
@@ -3465,7 +3565,8 @@ const ALERTS = [
   ["pin-badge", "pin report", "pin reports", "pins", ""],
   ["photo-badge", "photo", "photos", "photos", ""],
   ["famt-badge", "tournament from families", "tournaments from families", "tournaments", "#famt-box"],
-  ["evreq-badge", "event from parents", "events from parents", "events", "#evreq-box"]
+  ["evreq-badge", "event from parents", "events from parents", "events", "#evreq-box"],
+  ["creq-badge", "coach request", "coach requests", "coaches", "#creq-box"]
 ];
 function updateCoachAlert() {
   const items = ALERTS.map(([id, one, many, tab, box]) => {
