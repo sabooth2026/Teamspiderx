@@ -64,7 +64,6 @@ async function main() {
       <div><p class="eyebrow">Our team</p><h1 class="h2">Meet Team SPIDERx</h1>
         <p class="muted">Every archer shooting with Team SPIDERx this season${showPins ? ", with their pins" : ""}. Platinum, Gold and Elite Team archers come first.</p>
         <a class="team-photo-link" href="photo.html">📷 Parents: send your archer's photo →</a></div>
-      <div class="tstats">${stat(archers.length, "archers")}${nElite ? stat(nElite, "Elite Team & up", "tstat-elite") : ""}</div>
     </div>
     <section class="team-stats" id="team-stats" aria-label="Season stats" hidden></section>
     <div class="team-tools">
