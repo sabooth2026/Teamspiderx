@@ -1677,6 +1677,8 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .pcard-acc li { display: flex; gap: 6px; align-items: baseline; justify-content: center; }
 .pcard-acc li::before { content: "◆"; color: var(--pe); font-size: 9px; flex: none; }
 .team-grid .pcard-plate { min-height: 140px; }
+.team-grid { grid-auto-rows: 1fr; }
+.team-grid > .pcard { height: 100%; }
 .acc-lines { display: grid; gap: 8px; max-width: 460px; }
 .acc-lines input { width: 100%; }
 .acc-req { border: 1px solid #6B4F0F; background: #1F1705; border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; }
