@@ -1496,7 +1496,7 @@ $("#archer-form").addEventListener("submit", async (e) => {
   await setDoc(doc(db, "roster", id), { ...data, updatedAt: serverTimestamp() }, { merge: true });
   $("#archer-dialog").close();
   flash(`${data.firstName} ${data.lastName} saved.`);
-  if (accReqs.some((r) => r.id === id)) {
+  if (accmReqs.some((r) => r.id === id)) {
     await setDoc(doc(db, "accreqs", id), { status: "ok", doneBy: auth.currentUser.email, doneAt: serverTimestamp() }, { merge: true }).catch(() => {});
     loadAccReqs().catch(() => {});
   }
@@ -3774,16 +3774,16 @@ document.addEventListener("change", (ev) => { if (ev.target.id === "cdl-lapsed")
 /* ---------- Card accomplishments ----------
    Up to 3 short lines under the name on an archer's player card. Coaches type them in the archer dialog (live right away).
    Parents send them from My Archers (accreqs/{rosterId}); a coach approves, edits first, or declines. Records hide them. */
-let accReqs = [];
+let accmReqs = [];
 async function loadAccReqs() {
   const snap = await getDocs(collection(db, "accreqs"));
-  accReqs = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((r) => r.status === "new");
+  accmReqs = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((r) => r.status === "new");
   const badge = $("#accm-badge");
-  if (badge) { badge.textContent = accReqs.length; badge.hidden = !accReqs.length; }
+  if (badge) { badge.textContent = accmReqs.length; badge.hidden = !accmReqs.length; }
   const box = $("#accm-box");
   if (!box) return;
-  box.hidden = !accReqs.length;
-  $("#accm-list").innerHTML = accReqs.map((r) => {
+  box.hidden = !accmReqs.length;
+  $("#accm-list").innerHTML = accmReqs.map((r) => {
     const a = roster.find((x) => x.id === r.id);
     const lines = Array.isArray(r.lines) ? r.lines : [];
     const has = a && Array.isArray(a.records) && a.records.length;
@@ -3797,7 +3797,7 @@ async function loadAccReqs() {
 }
 function accReqBox(a) {
   const el = $("#a-accreq"); if (!el) return;
-  const r = a && accReqs.find((x) => x.id === a.id);
+  const r = a && accmReqs.find((x) => x.id === a.id);
   el.hidden = !r;
   el.innerHTML = r ? `<strong>Parent sent new lines</strong><ul>${(r.lines || []).map((t) => `<li>${esc(t)}</li>`).join("") || "<li>Remove all</li>"}</ul>
     <button type="button" class="btn btn-outline btn-sm" data-accm-fill="${esc(r.id)}">Put these in the boxes</button>
@@ -3816,7 +3816,7 @@ document.addEventListener("click", async (ev) => {
   const ok = ev.target.closest("[data-accm-ok]"), no = ev.target.closest("[data-accm-no]"), ed = ev.target.closest("[data-accm-edit]"), fill = ev.target.closest("[data-accm-fill]");
   if (!ok && !no && !ed && !fill) return;
   const id = (ok || no || ed || fill).dataset.accmOk || (ok || no || ed || fill).dataset.accmNo || (ok || no || ed || fill).dataset.accmEdit || (ok || no || ed || fill).dataset.accmFill;
-  const r = accReqs.find((x) => x.id === id);
+  const r = accmReqs.find((x) => x.id === id);
   if (!r) return;
   if (fill) { const f = $("#archer-form"); [0, 1, 2].forEach((i) => { f.elements["acc" + i].value = (r.lines || [])[i] || ""; }); return; }
   if (ed) {
