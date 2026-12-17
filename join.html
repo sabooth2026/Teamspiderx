@@ -23,7 +23,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#0A0A0A">
-<link rel="stylesheet" href="css/style.css?v=116">
+<link rel="stylesheet" href="css/style.css?v=117">
 </head>
 <body>
 
@@ -66,10 +66,18 @@
           <button type="button" class="btn btn-red btn-lg" id="find-skip">Sign up (first time) →</button>
         </section>
         <section class="join-path-find">
-          <form id="find-form" class="join-panel join-find-panel join-path" novalidate>
+          <div class="join-panel join-path join-signin-path">
+            <p class="join-path-tag">Already on the team</p>
+            <h2>Renew or confirm</h2>
+            <p>Sign in with the email you gave the team. Your archers and details are filled in for you: check them, confirm, and you land in My Archers.</p>
+            <ul class="join-path-list"><li>About 1 minute</li><li>Google or email sign-in</li><li>Same login as My Archers</li></ul>
+            <a class="btn btn-red btn-lg" href="myarchers.html?renew=1">Sign in to renew →</a>
+            <button type="button" class="link-btn join-find-toggle" id="find-toggle" aria-expanded="false" aria-controls="find-form">Can't sign in? Find your archer instead</button>
+          </div>
+          <form id="find-form" class="join-panel join-find-panel join-path" novalidate hidden>
             <p class="join-path-tag join-path-tag-muted">Already on the team</p>
             <h2>Find my archer</h2>
-            <p class="muted-s">Your archer already shoots with us. Find them to renew, or to link your membership.</p>
+            <p class="muted-s">No login yet, or the email changed? Find your archer to renew, or to link your membership.</p>
             <div class="join-grid">
               <label class="jfield"><span>Archer's first name</span><input name="first" autocomplete="off" maxlength="60" required></label>
               <label class="jfield"><span>Archer's last name</span><input name="last" autocomplete="off" maxlength="60" required></label>
@@ -82,8 +90,6 @@
           <div id="find-result" aria-live="polite"></div>
         </section>
       </div>
-      <div class="join-ma-bar"><span><strong>Just want to see scores and pins?</strong> <span class="muted-s">Families who are already signed up use My Archers.</span></span>
-        <a class="btn btn-outline" href="myarchers.html">Go to My Archers →</a></div>
     </div>
 
     <div id="join-step1" hidden>
@@ -213,7 +219,7 @@
     </div>
   </div>
 </footer>
-<script type="module" src="js/join.js?v=5"></script>
+<script type="module" src="js/join.js?v=6"></script>
 <script>try { if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } catch (e) {}</script>
 </body>
 </html>
