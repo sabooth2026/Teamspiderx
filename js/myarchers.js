@@ -488,6 +488,12 @@ function historyFor(a) {
       src: "manual", of: l.of || null
     });
   }
+  // Middle-hit counts the family typed in (5s on a 5-spot, 10s at Vegas): no coach approval needed.
+  for (const h of out) {
+    h.midKey = h.manual ? `log-${h.id}` : h.tid;
+    const m = logs.filter((l) => l.type === "middle" && l.rosterId === a.id && l.tid === h.midKey).sort((x, y) => String(y.id).localeCompare(String(x.id)))[0];
+    if (m && Number.isInteger(+m.n)) h.midFam = { n: +m.n, id: m.id };
+  }
   return out.sort((x, y) => (y.date || "").localeCompare(x.date || ""));
 }
 
@@ -1572,8 +1578,13 @@ const ARROWS_PER_ROUND = (org, prog) => prog === "outdoor" ? 36 : org === "asa" 
 // "Hit the middle": the top ring for each kind of face. Real counts where the results list them (USA Archery 10s,
 // Ringer 7s, 3D 12s); 5-spot 5s (TFAA, NFAA, SYWAB) and Vegas 10s are estimated from the score as the fewest the
 // archer could have hit (score − 4 × arrows, or score − 9 × arrows), never fewer than the X's listed.
+// Which face needs a family count: 5-spot 5s (TFAA, NFAA, SYWAB indoor) or Vegas 10s.
+const midFace = (h) => h.score && h.program !== "outdoor" && ["tfaa", "nfaa", "sywab"].includes(h.org) && !(+h.tens > 0) ? { ring: 5, label: "5s" }
+  : h.score && h.org === "vegas" && !(+h.tens > 0) ? { ring: 10, label: "10s" } : null;
+const midArrows = (h) => (h.rounds || 1) * (h.org === "vegas" ? 30 : 60);
 function middleOf(h) {
   const x = +h.xs || 0, t = +h.tens || 0, n = h.rounds || 1;
+  if (h.midFam && midFace(h)) return { n: h.midFam.n, kind: h.org === "vegas" ? "10s · Vegas" : `5s · ${h.org.toUpperCase()}`, est: false };
   if ((h.org === "asa" || h.org === "hlsr3d") && x > 0) return { n: x, kind: "12s · 3D", est: false };
   if (t > 0) return h.org === "ringer" ? { n: t, kind: "7s · Ringer", est: false } : { n: t, kind: `10s · ${(ORGS.find((o) => o.id === h.org) || {}).name || "10-ring"}`, est: false };
   if (h.score && h.program !== "outdoor" && ["tfaa", "nfaa", "sywab"].includes(h.org)) return { n: Math.max(x, h.score - 4 * 60 * n), kind: `5s · ${h.org.toUpperCase()}`, est: true };
@@ -1586,7 +1597,7 @@ function ysSum(list) {
   for (const h of list) {
     if (h.score) { o.pts += h.score; o.arrows += (h.rounds || 1) * ARROWS_PER_ROUND(h.org, h.program); }
     const m = middleOf(h);
-    if (m) { o.mid += m.n; o.hasMid = true; const e = o.midBy[m.kind] || (o.midBy[m.kind] = { n: 0, est: m.est }); e.n += m.n; }
+    if (m) { o.mid += m.n; o.hasMid = true; const k = m.kind + (m.est ? "|est" : ""); const e = o.midBy[k] || (o.midBy[k] = { n: 0, est: m.est, kind: m.kind }); e.n += m.n; }
     if (h.rank && h.rank <= 5) o.top5++;
     if (h.podium) o.pod++;
   }
@@ -1618,8 +1629,8 @@ function yearStatsBlock(a, hist) {
     const anyEst = parts.some(([, e]) => e.est);
     return `<div class="ts-tile pa-ys-mid"><span class="ts-label">Hit the middle</span><span class="ts-big">${fmt(c.mid)}</span>
       <span class="ts-vs">${hasPrev ? `${delta(c.mid, p.mid)}${fmt(p.mid)} ${vsLab}` : ""}</span>
-      ${parts.length ? `<div class="pa-ys-chips">${parts.map(([k, e]) => `<span class="${e.est ? "est" : ""}"><b>${fmt(e.n)}</b> ${esc(k)}${e.est ? " <em>est.</em>" : ""}</span>`).join("")}</div>` : ""}
-      ${anyEst ? `<small class="muted-s">5s and Vegas 10s are estimated from the score (at least this many).</small>` : ""}</div>`;
+      ${parts.length ? `<div class="pa-ys-chips">${parts.map(([, e]) => `<span class="${e.est ? "est" : ""}"><b>${fmt(e.n)}</b> ${esc(e.kind)}${e.est ? " <em>est.</em>" : ""}</span>`).join("")}</div>` : ""}
+      ${anyEst ? `<small class="muted-s">5s and Vegas 10s marked est. are worked out from the score (at least this many). Know the real count? Enter it in Scores below.</small>` : ""}</div>`;
   };
   const tile = (label, val, prevVal, red, note) => `<div class="ts-tile"><span class="ts-label">${label}</span><span class="ts-big${red ? " ts-red" : ""}">${fmt(val)}</span>
     <span class="ts-vs">${hasPrev ? `${delta(val, prevVal)}${fmt(prevVal)} ${vsLab}` : note || ""}</span></div>`;
@@ -1661,6 +1672,51 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-ys]"); if (!b) return;
   ysPick = b.dataset.ys; render();
   document.getElementById("pa-ys-h")?.scrollIntoView({ block: "nearest" });
+});
+/* ---------- Family-entered middle hits (5s on a 5-spot, 10s at Vegas). Saved to archerlog as type "middle". ---------- */
+let midOpen = "";
+function midRange(h) {
+  const f = midFace(h), A = midArrows(h), x = +h.xs || 0, top = f.ring - 1;
+  return { lo: Math.max(x, h.score - top * A, 0), hi: Math.min(A, Math.floor(h.score / f.ring)), A };
+}
+function midForm(h) {
+  const f = midFace(h), r = midRange(h);
+  return `<tr class="pa-rfam-row"><td colspan="7"><form class="pa-midform" data-key="${esc(h.midKey)}" data-date="${esc(h.date)}" data-program="${h.program}" data-old="${esc(h.midFam ? h.midFam.id : "")}">
+    <strong class="pa-rfam-lab">How many ${f.label} at ${esc(h.name)}?</strong>
+    <span class="muted-s pa-rfam-lab">Count every arrow that scored ${f.ring}${h.xs ? `, X's included (${h.xs} X's)` : ", X's included"}. With a ${h.score} over ${r.A} arrows it's between <strong>${r.lo}</strong> and <strong>${r.hi}</strong>.</span>
+    <span class="pa-rfam-ins"><label><span class="muted-s">${f.label}</span><input type="number" name="n" min="${r.lo}" max="${r.hi}" inputmode="numeric" value="${h.midFam ? h.midFam.n : ""}" aria-label="Number of ${f.label}"></label></span>
+    <span class="pa-rfam-acts"><button class="btn btn-red btn-sm" type="submit">Save</button>${h.midFam ? `<button type="button" class="link-btn danger" data-midclear="${esc(h.midFam.id)}">Use the estimate</button>` : ""}<button type="button" class="link-btn" data-midopen="${esc(h.midKey)}">Cancel</button></span>
+    <span class="pa-rfam-err" role="alert"></span></form></td></tr>`;
+}
+root.addEventListener("click", async (e) => {
+  const o = e.target.closest("[data-midopen]");
+  if (o) { midOpen = midOpen === o.dataset.midopen ? "" : o.dataset.midopen; render(); return; }
+  const c = e.target.closest("[data-midclear]");
+  if (c) {
+    try { await deleteDoc(doc(db, "archerlog", c.dataset.midclear)); logs = await loadLogs(); midOpen = ""; render(); }
+    catch (ex) { const err = c.closest("form").querySelector(".pa-rfam-err"); err.textContent = saveError(ex); }
+  }
+});
+root.addEventListener("submit", async (e) => {
+  if (!e.target.classList.contains("pa-midform")) return;
+  e.preventDefault();
+  const f = e.target, a = kids[cur], err = f.querySelector(".pa-rfam-err");
+  const h = historyFor(a).find((x) => x.midKey === f.dataset.key);
+  if (!h) return;
+  const r = midRange(h), n = f.elements.n.value === "" ? NaN : +f.elements.n.value;
+  if (!Number.isInteger(n)) { err.textContent = "Enter a whole number."; return; }
+  if (n < r.lo || n > r.hi) { err.textContent = `With a score of ${h.score} that has to be between ${r.lo} and ${r.hi}.`; return; }
+  const btn = f.querySelector('button[type="submit"]'); btn.disabled = true;
+  try {
+    await addDoc(collection(db, "archerlog"), {
+      rosterId: a.id, email: String(viewer.email).toLowerCase(), type: "middle", tid: f.dataset.key, program: f.dataset.program === "outdoor" ? "outdoor" : "indoor",
+      date: /^\d{4}-\d{2}-\d{2}$/.test(f.dataset.date) ? f.dataset.date : todayYmd(), n, createdAt: serverTimestamp()
+    });
+    if (f.dataset.old) await deleteDoc(doc(db, "archerlog", f.dataset.old)).catch(() => {});
+    logs = await loadLogs();
+    midOpen = "";
+    render();
+  } catch (ex) { btn.disabled = false; err.textContent = saveError(ex); }
 });
 /* ---------- Renew or confirm a membership (Join page → "Sign in to renew" → myarchers.html?renew=1) ----------
    The family is already signed in, so their archers and contact details are filled in from the roster.
@@ -1963,7 +2019,7 @@ function render() {
           <div class="pa-chart-head"><h3 class="pa-h3">${tableAll ? "All" : "Latest"} ${program} tournaments</h3>
             ${mine.length > 5 ? `<button type="button" class="link-btn" data-tableall aria-expanded="${tableAll}">${tableAll ? "Show latest 5 ▲" : `Show all ${mine.length} ▼`}</button>` : ""}</div>
       ${mine.length ? `<div class="pa-scroll"><table class="pa-table"><thead><tr><th>Date</th><th>Tournament</th><th>Org</th><th>Division</th><th class="num">Score</th><th class="num">Xs</th><th class="num">Place</th></tr></thead><tbody>
-        ${shown.map((h) => { const needR = !h.manual && !coachView && h.rounds > 1 && (!h.rs || h.famFix); return `<tr><td class="muted-s">${esc(fmtDate(parseYmd(h.date)))}</td><td>${h.manual ? `<strong>${esc(h.name)}</strong> <span class="pa-mine">Entered by family</span>${h.location ? `<br><span class="muted-s">${esc(h.location)}</span>` : ""}${coachView ? "" : ` <button type="button" class="link-btn" data-editlog="${esc(h.id)}">Edit</button>`} <button type="button" class="link-btn danger" data-dellog="${esc(h.id)}">Delete</button>` : `<a href="results.html?t=${encodeURIComponent(h.id)}">${esc(h.name)}</a>`}${h.live ? ` <span class="pa-live">Live</span>` : ""}${needR ? `<br><button type="button" class="link-btn pa-rfam-btn" data-rfam="${esc(h.tid)}" aria-expanded="${rfamOpen === h.tid}">${h.famFix ? "✎ Change round scores" : "✎ Enter round scores"}</button>` : ""}</td><td><span class="pa-orgtag" style="--oc:${ORG[h.org].color}">${esc(ORG[h.org].name)}</span></td><td class="muted-s">${esc(h.cat)}</td>
+        ${shown.map((h) => { const needR = !h.manual && !coachView && h.rounds > 1 && (!h.rs || h.famFix); return `<tr><td class="muted-s">${esc(fmtDate(parseYmd(h.date)))}</td><td>${h.manual ? `<strong>${esc(h.name)}</strong> <span class="pa-mine">Entered by family</span>${h.location ? `<br><span class="muted-s">${esc(h.location)}</span>` : ""}${coachView ? "" : ` <button type="button" class="link-btn" data-editlog="${esc(h.id)}">Edit</button>`} <button type="button" class="link-btn danger" data-dellog="${esc(h.id)}">Delete</button>` : `<a href="results.html?t=${encodeURIComponent(h.id)}">${esc(h.name)}</a>`}${h.live ? ` <span class="pa-live">Live</span>` : ""}${needR ? `<br><button type="button" class="link-btn pa-rfam-btn" data-rfam="${esc(h.tid)}" aria-expanded="${rfamOpen === h.tid}">${h.famFix ? "✎ Change round scores" : "✎ Enter round scores"}</button>` : ""}${!coachView && midFace(h) ? `<br><button type="button" class="link-btn pa-rfam-btn" data-midopen="${esc(h.midKey)}" aria-expanded="${midOpen === h.midKey}">${h.midFam ? `✎ Change ${midFace(h).label} (${h.midFam.n})` : `✎ Enter ${midFace(h).label}`}</button>` : ""}</td><td><span class="pa-orgtag" style="--oc:${ORG[h.org].color}">${esc(ORG[h.org].name)}</span></td><td class="muted-s">${esc(h.cat)}</td>
           <td class="num"><span class="pa-score">${h.score ?? "—"}</span>${h.rs ? `<br><span class="muted-s">${h.rs.join(" + ")}</span>${h.famFix ? `<br><span class="pa-mine">Manual entry</span>` : ""}` : h.rounds > 1 ? `<br><span class="muted-s">${h.rounds} rounds · ~${h.perRound} each</span>` : ""}</td><td class="num">${h.xs ?? ""}</td><td class="num${h.podium ? " pa-gold" : ""}">${esc(h.place)}</td></tr>${needR && rfamOpen === h.tid ? `<tr class="pa-rfam-row"><td colspan="7">
             <form class="pa-rfamform" data-tid="${esc(h.tid)}" data-total="${h.score}" data-date="${esc(h.date)}" data-program="${h.program}" data-old="${esc(h.famFix || "")}">
               <strong class="pa-rfam-lab">Round scores for ${esc(h.name)}</strong>
@@ -1971,7 +2027,7 @@ function render() {
               <span class="pa-rfam-ins">${Array.from({ length: h.rounds }, (_, i) => `<label><span class="muted-s">Round ${i + 1}</span><input type="number" min="0" max="720" inputmode="numeric" aria-label="Round ${i + 1} score" value="${h.famFix ? h.rs[i] : ""}"></label>`).join("")}</span>
               <span class="pa-rfam-sum muted-s" aria-live="polite"></span>
               <span class="pa-rfam-acts"><button class="btn btn-red btn-sm" type="submit">Save</button><button type="button" class="link-btn" data-rfam="${esc(h.tid)}">Cancel</button></span>
-              <span class="pa-rfam-err" role="alert"></span></form></td></tr>` : ""}`; }).join("")}
+              <span class="pa-rfam-err" role="alert"></span></form></td></tr>` : ""}${!coachView && midFace(h) && midOpen === h.midKey ? midForm(h) : ""}`; }).join("")}
       </tbody></table></div>` : `<p class="muted">No ${program} tournaments yet.</p>`}
           <div class="pa-results-cta">
             <button type="button" class="btn ${allOpen ? "btn-outline" : "btn-red"} btn-sm" data-allopen aria-expanded="${allOpen}" aria-controls="pa-all">${allOpen ? "Hide every event" : `Every event, all orgs &amp; seasons (${hist.length})`}</button>
