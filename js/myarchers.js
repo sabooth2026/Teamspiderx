@@ -466,7 +466,7 @@ function historyFor(a) {
       rounds, rs, exact: !!rs || rounds === 1, rmax: roundMax(org, prog), perRound: rounds ? one(q.total / rounds) : null,
       bestRound: rs ? Math.max(...rs) : rounds ? one(q.total / rounds) : null,
       id: p.id, name: p.name, location: p.location || "", date: p.startDate || "", program: prog,
-      score: q && q.total ? q.total : null, xs: q ? q.inner : null, innerLabel: qualSec ? qualSec.innerLabel || "Xs" : "Xs",
+      score: q && q.total ? q.total : null, xs: q ? q.inner : null, tens: q && q.tens != null && q.tens !== "" ? +q.tens || 0 : null, innerLabel: qualSec ? qualSec.innerLabel || "Xs" : "Xs",
       org: orgOf(p), season: seasonOf(p.startDate), cat: row.cat || "", place, rank,
       podium: !!rank && rank <= 3 && (b ? settled : true), live: p.status === "live",
       src: p.source || "", listedAs: (q && q.listedAs) || (row && row.listedAs) || "", of: (b && b.rank && b.of) || (q && q.of) || null
@@ -1565,6 +1565,82 @@ function cardFor(a) {
   return pcardHTML({ tag: "div", name: `${a.firstName} ${a.lastName}`.trim(), sub: a.division || a.bow || "", pi: lvl(a.pinIndoor), po: lvl(a.pinOutdoor),
     badge: a.badge, usa: a.usaTeam ? { y: a.usaYear || "" } : null, rec: a.records, acc: a.accomp, cut, fit: a.cardFit });
 }
+/* ---------- Season by the numbers (calendar year; this year vs last year up to the same date) ----------
+   Counted from the same history as Scores, so it changes as soon as results are added or refreshed. */
+let ysPick = "";
+const ARROWS_PER_ROUND = (org, prog) => prog === "outdoor" ? 36 : org === "asa" || org === "hlsr3d" ? 20 : ["nfaa", "tfaa", "sywab", "ringer"].includes(org) ? 60 : 30;
+function ysSum(list) {
+  const o = { t: list.length, arrows: 0, pts: 0, tens: 0, hasTens: false, top5: 0, pod: 0 };
+  for (const h of list) {
+    if (h.score) { o.pts += h.score; o.arrows += (h.rounds || 1) * ARROWS_PER_ROUND(h.org, h.program); }
+    if (h.tens != null) { o.tens += h.tens; o.hasTens = true; }
+    if (h.rank && h.rank <= 5) o.top5++;
+    if (h.podium) o.pod++;
+  }
+  return o;
+}
+function yearStatsBlock(a, hist) {
+  const yrOf = (h) => String(h.date || "").slice(0, 4);
+  const now = new Date(), Y = String(now.getFullYear()), L = String(now.getFullYear() - 1);
+  const md = `${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const years = [...new Set(hist.map(yrOf).filter((y) => /^\d{4}$/.test(y)))].sort().reverse();
+  if (!years.length) return "";
+  const pick = ysPick || (years.includes(Y) ? Y : years[0]);
+  const all = pick === "all";
+  const list = hist.filter((h) => all || yrOf(h) === pick);
+  const prevY = all ? "" : String(+pick - 1);
+  // This year compares with last year up to today's date; a finished year compares with the whole year before.
+  const prev = all ? [] : hist.filter((h) => yrOf(h) === prevY && (pick !== Y || String(h.date).slice(5, 10) <= md));
+  const c = ysSum(list), p = ysSum(prev), hasPrev = !all && prev.length > 0;
+  const vsLab = pick === Y && md < "12-31" ? `by ${now.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${prevY}` : `in ${prevY}`;
+  const fmt = (n) => Math.round(n).toLocaleString("en-US");
+  const delta = (x, y) => {
+    if (!hasPrev) return "";
+    if (!y) return x ? `<span class="ts-up">New</span> · ` : "";
+    const pc = Math.round((x - y) / y * 100);
+    return `<span class="${pc >= 0 ? "ts-up" : "ts-down"}">${pc >= 0 ? "▲" : "▼"} ${Math.abs(pc)}%</span> · `;
+  };
+  const tile = (label, val, prevVal, red, note) => `<div class="ts-tile"><span class="ts-label">${label}</span><span class="ts-big${red ? " ts-red" : ""}">${fmt(val)}</span>
+    <span class="ts-vs">${hasPrev ? `${delta(val, prevVal)}${fmt(prevVal)} ${vsLab}` : note || ""}</span></div>`;
+  // Best score this season for each kind of tournament (same organization, indoor/outdoor and number of rounds).
+  const keyOf = (h) => `${h.org}|${h.program}|${h.rounds || 1}`;
+  const before = hist.filter((h) => !all && yrOf(h) < pick && h.score);
+  const bestBy = new Map();
+  for (const h of list.filter((x) => x.score)) { const k = keyOf(h); if (!bestBy.has(k) || h.score > bestBy.get(k).score) bestBy.set(k, h); }
+  const bests = [...bestBy.values()].map((h) => {
+    const old = before.filter((x) => keyOf(x) === keyOf(h)).reduce((m, x) => Math.max(m, x.score), 0);
+    return { h, pr: !all && old > 0 && h.score > old };
+  }).sort((x, y) => (y.pr - x.pr) || String(y.h.date).localeCompare(String(x.h.date))).slice(0, 6);
+  const nPr = bests.filter((b) => b.pr).length;
+  const orgN = (id) => (ORGS.find((o) => o.id === id) || {}).name || id.toUpperCase();
+  const kindLab = (h) => `${orgN(h.org)}${h.program === "outdoor" ? " · outdoor" : ""}${(h.rounds || 1) > 1 ? ` · ${h.rounds} rounds` : ""}`;
+  const comp = (label, x, y) => { const m = Math.max(1, x, y); return `<div class="ts-comp"><span>${label}</span><div>
+    <div class="ts-crow"><div class="ts-cbar" style="width:${x / m * 82}%"></div><b>${fmt(x)}</b></div>
+    <div class="ts-crow"><div class="ts-cbar ts-cbar-last" style="width:${y / m * 82}%"></div><em>${fmt(y)}</em></div></div></div>`; };
+  return `<section class="pa-sec pa-ys" aria-labelledby="pa-ys-h">
+    <div class="pa-ys-head"><div><h2 class="pa-h2" id="pa-ys-h">${esc(a.firstName)}'s ${all ? "career" : esc(pick)} by the numbers</h2>
+      <p class="muted-s">Every tournament in ${esc(a.firstName)}'s Scores. Updates as results come in.${hasPrev && pick === Y ? ` Changes compare with ${prevY} up to the same date.` : ""}</p></div>
+      <div class="ts-pill" role="group" aria-label="Year">${[...years.slice(0, 2), "all"].map((y) => `<button type="button" data-ys="${y}" class="${y === pick ? "on" : ""}" aria-pressed="${y === pick}">${y === "all" ? "All years" : y}</button>`).join("")}</div></div>
+    <div class="ts-tiles">
+      ${tile("Tournaments shot", c.t, p.t, true)}
+      ${tile("Scoring arrows", c.arrows, p.arrows, false, c.t ? `about ${fmt(c.arrows / c.t)} per tournament` : "")}
+      ${tile("Points scored", c.pts, p.pts)}
+      ${c.hasTens || p.hasTens ? tile("Tens", c.tens, p.tens, false, "where results list them") : tile("Top 5 finishes", c.top5, p.top5)}
+    </div>
+    <div class="ts-two">
+      <div class="ts-card"><div class="ts-card-head"><h3 class="ts-h3">Best scores ${all ? "ever" : "this season"}</h3>${nPr ? `<span class="acc-state acc-state-ok">${nPr} new PR${nPr > 1 ? "s" : ""}</span>` : ""}</div>
+        ${bests.length ? bests.map((b) => `<div class="pa-ys-best"><span><strong>${esc(kindLab(b.h))}</strong><br><span class="muted-s">${esc(b.h.name)}</span></span>
+          <span class="pa-ys-score">${b.pr ? `<span class="acc-state acc-state-ok">New PR</span>` : ""}<b>${fmt(b.h.score)}</b></span></div>`).join("") : `<p class="muted-s">No scores yet.</p>`}</div>
+      ${hasPrev ? `<div class="ts-card"><div class="ts-card-head"><h3 class="ts-h3">${esc(pick)} vs ${esc(prevY)}</h3><span class="ts-key"><i></i> ${esc(pick)} <i class="last"></i> ${esc(prevY)}</span></div>
+        ${comp("Tournaments", c.t, p.t)}${comp("Points", c.pts, p.pts)}${comp("Top 5 finishes", c.top5, p.top5)}${comp("Podiums", c.pod, p.pod)}</div>` : ""}
+    </div>
+  </section>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-ys]"); if (!b) return;
+  ysPick = b.dataset.ys; render();
+  document.getElementById("pa-ys-h")?.scrollIntoView({ block: "nearest" });
+});
 /* ---------- Renew or confirm a membership (Join page → "Sign in to renew" → myarchers.html?renew=1) ----------
    The family is already signed in, so their archers and contact details are filled in from the roster.
    It sends the same sign-up the Join page does (signups, kind "renew" or "existing"), so coaches see it on the Sign-ups tab. */
@@ -1843,6 +1919,7 @@ function render() {
     <div class="pa-main">
       ${addPanel === "tournament" ? `<div id="pa-addwrap">${addTournamentBlock(a)}</div>` : addPanel === "practice" ? `<div id="pa-addwrap">${practiceBlock(a)}</div>` : addPanel === "me" ? `<div id="pa-addwrap">${parentForm()}</div>` : addPanel === "pin" ? `<div id="pa-addwrap">${pinPanel(a, hist)}</div>` : addPanel === "pickup" ? `<div id="pa-addwrap">${pickupForm(a)}</div>` : ""}
 
+      ${yearStatsBlock(a, hist)}
       <section class="pa-sec" aria-labelledby="pa-glance-h">
         <div class="pa-sec-h"><h2 class="pa-h2" id="pa-glance-h">At a glance</h2></div>
         ${recordsBlock(a, hist)}
