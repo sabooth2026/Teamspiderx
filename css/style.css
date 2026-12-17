@@ -1802,3 +1802,44 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .pa-ys-chips b { color: var(--white); }
 .pa-ys-chips em { color: var(--text-muted); }
 .pa-ys-mid small { font-size: 12px; }
+
+/* ---------- My Archers tabs ---------- */
+.pa-tabbar { position: relative; z-index: 20; display: flex; gap: 4px; background: var(--black); border-bottom: 1px solid var(--line); margin: 4px 0 20px; }
+.pa-tabbar button { flex: 1; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--text-muted); font: 700 17px/1 var(--display); letter-spacing: .08em; text-transform: uppercase; padding: 14px 6px 12px; cursor: pointer; min-height: 48px; }
+.pa-tabbar button[aria-selected="true"] { color: var(--white); border-bottom-color: var(--red-bg); }
+.pa-tabbar button:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
+#pa-root[data-patab="overview"] [data-pt]:not([data-pt~="overview"]),
+#pa-root[data-patab="scores"] [data-pt]:not([data-pt~="scores"]),
+#pa-root[data-patab="goals"] [data-pt]:not([data-pt~="goals"]),
+#pa-root[data-patab="family"] [data-pt]:not([data-pt~="family"]) { display: none !important; }
+.pa-side-group { display: contents; }
+.pa-latest { display: grid; gap: 8px; margin-top: 16px; }
+.pa-latest-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.pa-latest-row strong { display: block; font-size: 17px; }
+.pa-latest-row .muted-s { display: block; }
+.pa-latest-score { font: 800 40px/1 var(--display); }
+.pa-latest .link-btn { justify-self: start; }
+
+/* Phones: tiles two per row, smaller card on Overview, scores table becomes tap-able rows */
+@media (max-width: 640px) {
+  .pa-tabbar { position: sticky; top: 0; }
+  .pa-tabbar button { font-size: 15px; letter-spacing: .04em; padding: 13px 2px 11px; }
+  .pa-ys .ts-tiles { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pa-ys .ts-tile { padding: 12px; }
+  .pa-ys .ts-big { font-size: 34px; }
+  .pa-ys .ts-label { font-size: 12px; letter-spacing: .1em; }
+  .pa-ys-head .ts-pill button { padding: 6px 10px; }
+  #pa-root[data-patab="overview"] .pa-card { max-width: 240px; margin: 0 auto; }
+  .pa-table thead { display: none; }
+  .pa-table, .pa-table tbody { display: block; }
+  .pa-table tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 12px 0; border-top: 1px solid #262626; }
+  .pa-table td { display: block; padding: 0; border: 0; }
+  .pa-table td:nth-child(2) { order: 1; width: calc(100% - 96px); }
+  .pa-table td:nth-child(5) { order: 2; width: 86px; text-align: right; }
+  .pa-table td:nth-child(5) .pa-score { font: 800 28px/1 var(--display); }
+  .pa-table td:nth-child(1), .pa-table td:nth-child(3), .pa-table td:nth-child(4), .pa-table td:nth-child(6), .pa-table td:nth-child(7) { order: 3; font-size: 13px; color: var(--text-muted); }
+  .pa-table td:nth-child(6):not(:empty)::before { content: "X's "; }
+  .pa-table td:empty { display: none; }
+  .pa-table tr.pa-rfam-row td { width: 100%; }
+  .pa-scroll { overflow: visible; }
+}
