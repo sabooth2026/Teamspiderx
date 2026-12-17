@@ -1781,3 +1781,18 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .join-find-toggle { margin-top: 4px; justify-self: start; }
 .join-path-find { display: grid; gap: 16px; align-content: start; }
 @media (max-width: 640px) { .pa-renew-grid { grid-template-columns: 1fr; } }
+
+/* My Archers: season by the numbers (reuses the Our Team stats styles) */
+.pa-ys { display: flex; flex-direction: column; gap: 16px; }
+.pa-ys-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.pa-ys-head .pa-h2 { margin: 0; }
+.pa-ys-head .muted-s { margin: 4px 0 0; }
+.pa-ys .ts-pill button { background: none; border: 0; color: var(--text-muted); font: inherit; letter-spacing: inherit; text-transform: inherit; padding: 6px 14px; border-radius: 999px; cursor: pointer; min-height: 36px; }
+.pa-ys .ts-pill button.on { background: var(--red-bg); color: var(--white); }
+.pa-ys .ts-big { font-size: clamp(36px, 4.5vw, 52px); }
+.pa-ys .ts-two > :only-child { grid-column: 1 / -1; }
+.pa-ys-best { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.pa-ys-best:last-child { border-bottom: 0; }
+.pa-ys-score { display: flex; align-items: center; gap: 8px; }
+.pa-ys-score b { font: 800 30px/1 var(--display); }
+@media (max-width: 900px) { .pa-ys .ts-tiles { grid-template-columns: repeat(2, 1fr); } }
