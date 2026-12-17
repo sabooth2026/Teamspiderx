@@ -1571,6 +1571,35 @@ function cardFor(a) {
   return pcardHTML({ tag: "div", name: `${a.firstName} ${a.lastName}`.trim(), sub: a.division || a.bow || "", pi: lvl(a.pinIndoor), po: lvl(a.pinOutdoor),
     badge: a.badge, usa: a.usaTeam ? { y: a.usaYear || "" } : null, rec: a.records, acc: a.accomp, cut, fit: a.cardFit });
 }
+/* ---------- Tabs: Overview · Scores · Goals · Family (remembered per browser) ----------
+   Every block is tagged data-pt with the tab(s) it belongs to; CSS hides the rest. Notices and open forms show on every tab. */
+const PA_TABS = [["overview", "Overview"], ["scores", "Scores"], ["goals", "Goals"], ["family", "Family"]];
+let paTab = (() => { try { const t = localStorage.getItem("pa-tab"); return PA_TABS.some(([id]) => id === t) ? t : "overview"; } catch { return "overview"; } })();
+const tabBar = () => `<nav class="pa-tabbar" role="tablist" aria-label="Sections">${PA_TABS.map(([id, name]) => `<button type="button" role="tab" data-patab="${id}" aria-selected="${id === paTab}">${name}</button>`).join("")}</nav>`;
+function setTab(t) {
+  paTab = t;
+  try { localStorage.setItem("pa-tab", t); } catch { /* private browsing */ }
+  root.dataset.patab = t;
+  root.querySelectorAll("[data-patab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.patab === t)));
+  const bar = root.querySelector(".pa-tabbar");
+  if (bar && bar.getBoundingClientRect().top < 0) bar.scrollIntoView({ block: "start" });
+}
+root.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-patab]");
+  if (b && b.closest(".pa-tabbar")) setTab(b.dataset.patab);
+  // Buttons elsewhere that open a form jump to the tab where it shows.
+  if (e.target.closest("[data-addpanel]") && paTab !== "scores" && paTab !== "family") setTab("scores");
+});
+// Latest result for the Overview tab.
+function latestBlock(hist) {
+  const h = hist.find((x) => x.score) || hist[0];
+  if (!h) return "";
+  return `<section class="pa-box pa-latest"><span class="ts-label">Latest result</span>
+    <div class="pa-latest-row"><div><strong>${esc(h.name)}</strong><span class="muted-s">${esc([ORG[h.org] && ORG[h.org].name, h.date ? fmtDate(parseYmd(h.date)) : "", h.place].filter(Boolean).join(" · "))}</span></div>
+      <b class="pa-latest-score">${h.score ?? "—"}</b></div>
+    <button type="button" class="link-btn" data-patab="scores">All scores →</button></section>`;
+}
+root.addEventListener("click", (e) => { const b = e.target.closest(".pa-latest [data-patab]"); if (b) setTab("scores"); });
 /* ---------- Season by the numbers (calendar year; this year vs last year up to the same date) ----------
    Counted from the same history as Scores, so it changes as soon as results are added or refreshed. */
 let ysPick = "";
@@ -1963,6 +1992,7 @@ function render() {
       <p class="muted">${coachView ? "" : `Signed in as ${esc(viewer.email)} · `}<button type="button" class="link-btn" data-signout>Sign out</button></p></div>
     ${kids.length > 1 ? `<div class="pa-tabs" role="tablist" aria-label="Choose archer">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur}" data-kid="${i}">${esc(k.firstName)}${isAdultRec(k) ? " · adult" : ""}</button>`).join("")}</div>` : ""}
   </div>
+  ${tabBar()}
   ${renewBox()}
 
   ${birthdayBlock(a)}
@@ -1971,19 +2001,21 @@ function render() {
   ${parentOkBlock()}
   <div class="pa-layout">
     <aside class="pa-side" aria-label="About ${esc(a.firstName)}">
-      <div class="pa-card">${cardFor(a)}
+      <div class="pa-card" data-pt="overview family">${cardFor(a)}
         <div class="pa-card-acts"><button type="button" class="btn btn-outline btn-sm" ${pre("photo")}>Send a new photo</button></div></div>
+      <div data-pt="family" class="pa-side-group">
       ${accBox(a)}
       ${divisionsPanel(a)}
       ${whatsappSide(a)}
       ${accessBox(a)}
       ${parentInvite()}
-      <div class="pa-box pa-side-box">
+      </div>
+      <div class="pa-box pa-side-box" data-pt="goals">
         <h2 class="pa-lab">Pins &amp; teams</h2>
         <ul class="pa-pins">${pinsBlock(a)}</ul>
         ${pickupSide(a)}
       </div>
-      <div class="pa-box pa-side-box pa-addbox">
+      <div class="pa-box pa-side-box pa-addbox" data-pt="scores family">
         <h2 class="pa-lab">Add a score</h2>
         ${coachView ? `<p class="muted-s">Families add tournaments, practice and pin scores here. Tournaments and pins go to you to approve.</p>` : `
         <button type="button" class="btn ${addPanel === "tournament" ? "btn-outline" : "btn-red"}" data-addpanel="tournament" aria-expanded="${addPanel === "tournament"}">+ Tournament</button>
@@ -1996,15 +2028,18 @@ function render() {
     <div class="pa-main">
       ${addPanel === "tournament" ? `<div id="pa-addwrap">${addTournamentBlock(a)}</div>` : addPanel === "practice" ? `<div id="pa-addwrap">${practiceBlock(a)}</div>` : addPanel === "me" ? `<div id="pa-addwrap">${parentForm()}</div>` : addPanel === "pin" ? `<div id="pa-addwrap">${pinPanel(a, hist)}</div>` : addPanel === "pickup" ? `<div id="pa-addwrap">${pickupForm(a)}</div>` : ""}
 
-      ${yearStatsBlock(a, hist)}
-      <section class="pa-sec" aria-labelledby="pa-glance-h">
-        <div class="pa-sec-h"><h2 class="pa-h2" id="pa-glance-h">At a glance</h2></div>
-        ${recordsBlock(a, hist)}
+      <div data-pt="overview">${yearStatsBlock(a, hist)}${latestBlock(hist)}</div>
+      <section class="pa-sec" data-pt="goals" aria-labelledby="pa-glance-h">
+        <div class="pa-sec-h"><h2 class="pa-h2" id="pa-glance-h">Goals &amp; challenges</h2></div>
         ${goalsBlock(a, hist)}
         ${challengesBlock(a)}
       </section>
+      <section class="pa-sec" data-pt="scores" aria-labelledby="pa-rec-h">
+        <div class="pa-sec-h"><h2 class="pa-h2" id="pa-rec-h">Personal records</h2></div>
+        ${recordsBlock(a, hist)}
+      </section>
 
-      <section class="pa-sec" aria-labelledby="pa-scores-h">
+      <section class="pa-sec" data-pt="scores" aria-labelledby="pa-scores-h">
         <div class="pa-sec-h"><h2 class="pa-h2" id="pa-scores-h">Scores</h2><span class="muted-s">These filters apply to everything in Scores.</span></div>
         <div class="pa-filterbar">
           <div class="pa-seg" role="group" aria-label="Indoor or outdoor">${progs.map((p) => `<button type="button" aria-pressed="${p === program}" data-prog="${p}">${p === "indoor" ? "Indoor" : "Outdoor"}<small>${hist.filter((h) => h.program === p).length}</small></button>`).join("")}</div>
@@ -2039,7 +2074,8 @@ function render() {
       </section>
     </div>
   </div>
-  ${membershipBlock()}${cardOrdersBlock()}`;
+  <div data-pt="family">${membershipBlock()}${cardOrdersBlock()}</div>`;
+  root.dataset.patab = paTab;
   fillPacket();
 }
 // Scores can only be saved by a parent signed in with the emailed link (that confirms the email).
