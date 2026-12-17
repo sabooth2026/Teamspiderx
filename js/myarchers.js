@@ -1569,11 +1569,24 @@ function cardFor(a) {
    Counted from the same history as Scores, so it changes as soon as results are added or refreshed. */
 let ysPick = "";
 const ARROWS_PER_ROUND = (org, prog) => prog === "outdoor" ? 36 : org === "asa" || org === "hlsr3d" ? 20 : ["nfaa", "tfaa", "sywab", "ringer"].includes(org) ? 60 : 30;
+// "Hit the middle": the top ring for each kind of face. Real counts where the results list them (USA Archery 10s,
+// Ringer 7s, 3D 12s); 5-spot 5s (TFAA, NFAA, SYWAB) and Vegas 10s are estimated from the score as the fewest the
+// archer could have hit (score − 4 × arrows, or score − 9 × arrows), never fewer than the X's listed.
+function middleOf(h) {
+  const x = +h.xs || 0, t = +h.tens || 0, n = h.rounds || 1;
+  if ((h.org === "asa" || h.org === "hlsr3d") && x > 0) return { n: x, kind: "12s · 3D", est: false };
+  if (t > 0) return h.org === "ringer" ? { n: t, kind: "7s · Ringer", est: false } : { n: t, kind: `10s · ${(ORGS.find((o) => o.id === h.org) || {}).name || "10-ring"}`, est: false };
+  if (h.score && h.program !== "outdoor" && ["tfaa", "nfaa", "sywab"].includes(h.org)) return { n: Math.max(x, h.score - 4 * 60 * n), kind: `5s · ${h.org.toUpperCase()}`, est: true };
+  if (h.score && h.org === "vegas") return { n: Math.max(x, h.score - 9 * 30 * n), kind: "10s · Vegas", est: true };
+  if (x > 0) return { n: x, kind: "X's", est: false };
+  return null;
+}
 function ysSum(list) {
-  const o = { t: list.length, arrows: 0, pts: 0, tens: 0, hasTens: false, top5: 0, pod: 0 };
+  const o = { t: list.length, arrows: 0, pts: 0, mid: 0, midBy: {}, hasMid: false, top5: 0, pod: 0 };
   for (const h of list) {
     if (h.score) { o.pts += h.score; o.arrows += (h.rounds || 1) * ARROWS_PER_ROUND(h.org, h.program); }
-    if (h.tens != null) { o.tens += h.tens; o.hasTens = true; }
+    const m = middleOf(h);
+    if (m) { o.mid += m.n; o.hasMid = true; const e = o.midBy[m.kind] || (o.midBy[m.kind] = { n: 0, est: m.est }); e.n += m.n; }
     if (h.rank && h.rank <= 5) o.top5++;
     if (h.podium) o.pod++;
   }
@@ -1600,6 +1613,14 @@ function yearStatsBlock(a, hist) {
     const pc = Math.round((x - y) / y * 100);
     return `<span class="${pc >= 0 ? "ts-up" : "ts-down"}">${pc >= 0 ? "▲" : "▼"} ${Math.abs(pc)}%</span> · `;
   };
+  const midTile = (c, p) => {
+    const parts = Object.entries(c.midBy).sort((x, y) => y[1].n - x[1].n);
+    const anyEst = parts.some(([, e]) => e.est);
+    return `<div class="ts-tile pa-ys-mid"><span class="ts-label">Hit the middle</span><span class="ts-big">${fmt(c.mid)}</span>
+      <span class="ts-vs">${hasPrev ? `${delta(c.mid, p.mid)}${fmt(p.mid)} ${vsLab}` : ""}</span>
+      ${parts.length ? `<div class="pa-ys-chips">${parts.map(([k, e]) => `<span class="${e.est ? "est" : ""}"><b>${fmt(e.n)}</b> ${esc(k)}${e.est ? " <em>est.</em>" : ""}</span>`).join("")}</div>` : ""}
+      ${anyEst ? `<small class="muted-s">5s and Vegas 10s are estimated from the score (at least this many).</small>` : ""}</div>`;
+  };
   const tile = (label, val, prevVal, red, note) => `<div class="ts-tile"><span class="ts-label">${label}</span><span class="ts-big${red ? " ts-red" : ""}">${fmt(val)}</span>
     <span class="ts-vs">${hasPrev ? `${delta(val, prevVal)}${fmt(prevVal)} ${vsLab}` : note || ""}</span></div>`;
   // Best score this season for each kind of tournament (same organization, indoor/outdoor and number of rounds).
@@ -1625,7 +1646,7 @@ function yearStatsBlock(a, hist) {
       ${tile("Tournaments shot", c.t, p.t, true)}
       ${tile("Scoring arrows", c.arrows, p.arrows, false, c.t ? `about ${fmt(c.arrows / c.t)} per tournament` : "")}
       ${tile("Points scored", c.pts, p.pts)}
-      ${c.hasTens || p.hasTens ? tile("Tens", c.tens, p.tens, false, "where results list them") : tile("Top 5 finishes", c.top5, p.top5)}
+      ${c.hasMid || p.hasMid ? midTile(c, p) : tile("Top 5 finishes", c.top5, p.top5)}
     </div>
     <div class="ts-two">
       <div class="ts-card"><div class="ts-card-head"><h3 class="ts-h3">Best scores ${all ? "ever" : "this season"}</h3>${nPr ? `<span class="acc-state acc-state-ok">${nPr} new PR${nPr > 1 ? "s" : ""}</span>` : ""}</div>
