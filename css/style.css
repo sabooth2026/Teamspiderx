@@ -1826,6 +1826,7 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
   .pa-tabbar button { font-size: 15px; letter-spacing: .04em; padding: 13px 2px 11px; }
   .pa-ys .ts-tiles { grid-template-columns: 1fr 1fr; gap: 8px; }
   .pa-ys .ts-tile { padding: 12px; }
+  .pa-ys .pa-ys-mid { grid-column: 1 / -1; }
   .pa-ys .ts-big { font-size: 34px; }
   .pa-ys .ts-label { font-size: 12px; letter-spacing: .1em; }
   .pa-ys-head .ts-pill button { padding: 6px 10px; }
