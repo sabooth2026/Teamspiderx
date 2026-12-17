@@ -24,7 +24,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#0A0A0A">
-<link rel="stylesheet" href="css/style.css?v=121">
+<link rel="stylesheet" href="css/style.css?v=122">
 </head>
 <body>
 
@@ -87,7 +87,8 @@
     </div>
 
     <div class="ctabs" role="tablist">
-      <button class="ctab" role="tab" data-tab="roster">Roster <span id="acc-badge" class="tab-badge" hidden></span><span id="accm-badge" class="tab-badge" hidden></span></button>
+      <button class="ctab" role="tab" data-tab="roster">Roster <span id="accm-badge" class="tab-badge" hidden></span></button>
+      <button class="ctab" role="tab" data-tab="logins">My Archers logins <span id="acc-badge" class="tab-badge" hidden></span></button>
       <button class="ctab" role="tab" data-tab="signups">Sign-ups <span id="signup-badge" class="tab-badge" hidden></span></button>
       <button class="ctab" role="tab" data-tab="pins">Pins <span id="pin-badge" class="tab-badge" hidden></span></button>
       <button class="ctab" role="tab" data-tab="events">Tournaments <span id="evreq-badge" class="tab-badge" hidden></span></button>
@@ -102,10 +103,6 @@
 
     <!-- Roster -->
     <div id="panel-roster" class="cpanel">
-      <div id="acc-box" class="evreq-box" hidden>
-        <h3 class="evreq-h">My Archers login requests <span class="muted-s">· check with the family, tick their archer(s), then approve</span></h3>
-        <ul id="acc-list" class="evreq-list"></ul>
-      </div>
       <div id="accm-box" class="evreq-box" hidden>
         <h3 class="evreq-h">Card accomplishments from families <span class="muted-s">· up to 3 lines under the archer's name on their player card</span></h3>
         <ul id="accm-list" class="evreq-list"></ul>
@@ -121,10 +118,6 @@
       <details id="cc-box" class="acc-approved">
         <summary><span class="money-title">Coach challenges</span> <span id="cc-state" class="muted-s"></span></summary>
         <div id="cc-body" class="cc-body"><p class="muted-s">Loading…</p></div>
-      </details>
-      <details id="acc-approved" class="acc-approved" hidden>
-        <summary><span class="money-title">Approved My Archers logins</span> <span id="acc-count" class="muted-s"></span></summary>
-        <ul id="acc-ok-list" class="evreq-list"></ul>
       </details>
       <details class="money-box money-only" open hidden>
         <summary><span class="money-title">Monthly income</span> <span class="muted-s">Team SPIDERx fees and range fees, from the amounts entered in Edit membership</span></summary>
@@ -184,6 +177,19 @@
     </div>
 
     <!-- Sign-ups from the website's Join page -->
+    <div id="panel-logins" class="cpanel" hidden>
+      <div class="panel-head"><div><h2 class="h3">My Archers logins</h2>
+        <p class="muted-s">Who can sign in to My Archers with an email that isn't the parent email on the roster, and which archers they see. Families can also add people themselves; those show here too.</p></div></div>
+      <div id="acc-box" class="evreq-box" hidden>
+        <h3 class="evreq-h">My Archers login requests <span class="muted-s">· check with the family, tick their archer(s), then approve</span></h3>
+        <ul id="acc-list" class="evreq-list"></ul>
+      </div>
+      <section id="acc-approved" class="logins-list" hidden>
+        <div class="logins-head"><h3 class="evreq-h">Approved logins <span id="acc-count" class="muted-s"></span></h3>
+          <input id="acc-search" type="search" placeholder="Search a name or email…" aria-label="Search logins"></div>
+        <ul id="acc-ok-list" class="evreq-list"></ul>
+      </section>
+    </div>
     <div id="panel-signups" class="cpanel" hidden>
       <div class="toolbar">
         <div class="chips" role="group" aria-label="Filter sign-ups" id="signup-filter">
@@ -662,7 +668,7 @@
 </footer>
 <script>window.ELITE_ROSTER=["Andrew Xie", "Caelan Shanklin", "Cole Ware", "Connor Goehring", "Ellie Booth", "Hasan El-Abid", "Jacob Goff", "Jewel Blakey", "Joel Bonner", "Joshua Judice", "Josiah Herrington", "Khadijah El-Abid", "Kinley Harris", "Landry Blakey", "Micah Xie", "Milla Shanklin", "Miriam Randall", "Omar El-Abid", "Riley Berger", "Ryleigh Telischak", "Sofia Daily", "Teal Mazzola", "Trustin Nelson", "Vivian Wong"];window.DEFAULT_PHOTOS={"hero": "images/hero.jpg", "program-elite": "images/elite.jpg", "program-youth": "images/program.jpg", "usa-caelan-shanklin": "images/usa-caelan.webp", "usa-micah-xie": "images/usa-micah.webp", "usa-connor-goehring": "images/usa-connor.webp", "usa-jewel-blakey": "images/usa-jewel.webp", "usa-vivian-wong": "images/usa-vivian.webp", "usa-hasan-el-abid": "images/usa-hasan.webp", "elite-andrew-xie": "images/elite/andrew-xie.webp", "elite-caelan-shanklin": "images/elite/caelan-shanklin.webp", "elite-cole-ware": "images/elite/cole-ware.webp", "elite-connor-goehring": "images/elite/connor-goehring.webp", "elite-ellie-booth": "images/elite/ellie-booth.webp", "elite-hasan-el-abid": "images/elite/hasan-el-abid.webp", "elite-jacob-goff": "images/elite/jacob-goff.webp", "elite-jewel-blakey": "images/elite/jewel-blakey.webp", "elite-joel-bonner": "images/elite/joel-bonner.webp", "elite-joshua-judice": "images/elite/joshua-judice.webp", "elite-josiah-herrington": "images/elite/josiah-herrington.webp", "elite-khadijah-el-abid": "images/elite/khadijah-el-abid.webp", "elite-kinley-harris": "images/elite/kinley-harris.webp", "elite-landry-blakey": "images/elite/landry-blakey.webp", "elite-micah-xie": "images/elite/micah-xie.webp", "elite-milla-shanklin": "images/elite/milla-shanklin.webp", "elite-miriam-randall": "images/elite/miriam-randall.webp", "elite-omar-el-abid": "images/elite/omar-el-abid.webp", "elite-riley-berger": "images/elite/riley-berger.webp", "elite-ryleigh-telischak": "images/elite/ryleigh-telischak.webp", "elite-sofia-daily": "images/elite/sofia-daily.webp", "elite-teal-mazzola": "images/elite/teal-mazzola.webp", "elite-trustin-nelson": "images/elite/trustin-nelson.webp", "elite-vivian-wong": "images/elite/vivian-wong.webp"};</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script type="module" src="js/coaches.js?v=117"></script>
+<script type="module" src="js/coaches.js?v=118"></script>
 <script>try { if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } catch (e) {}</script>
 </body>
 </html>
