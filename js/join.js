@@ -118,6 +118,13 @@ function showNotFound(first, last, contact) {
   $("#nf-new").addEventListener("click", () => startForm("new", { first, last, contact }));
 }
 $("#find-skip").addEventListener("click", () => startForm("new"));
+// "Can't sign in?" opens the old Find my archer form (for families without a login yet).
+$("#find-toggle") && $("#find-toggle").addEventListener("click", (e) => {
+  const open = findForm.hidden;
+  findForm.hidden = !open;
+  e.currentTarget.setAttribute("aria-expanded", String(open));
+  if (open) findForm.elements.first.focus();
+});
 
 /* ---------------- Step 1: details ---------------- */
 const list = $("#join-archers");

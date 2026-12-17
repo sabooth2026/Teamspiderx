@@ -51,8 +51,8 @@ function signInView(msg) {
   root.innerHTML = `
   <div class="pa-signin">
     <p class="eyebrow">Parents &amp; archers</p>
-    <h1 class="h2">${create ? "Create your login" : "Sign in to My Archers"}</h1>
-    <p class="lead">${create ? "Use any email. If it's not the one on the roster, a coach approves it once." : "For SPIDERx parents, family and archers."}</p>
+    <h1 class="h2">${create ? "Create your login" : renewOpen ? "Sign in to renew" : "Sign in to My Archers"}</h1>
+    <p class="lead">${create ? "Use any email. If it's not the one on the roster, a coach approves it once." : renewOpen ? "Use the email you gave the team. Your archers and details are filled in for you to check." : "For SPIDERx parents, family and archers."}</p>
     <button class="pa-google" type="button" data-google>${GOOGLE_SVG}<span>Continue with Google</span></button>
     <div class="pa-or">or use your email</div>
     <form id="pa-pwform" novalidate>
@@ -1565,6 +1565,118 @@ function cardFor(a) {
   return pcardHTML({ tag: "div", name: `${a.firstName} ${a.lastName}`.trim(), sub: a.division || a.bow || "", pi: lvl(a.pinIndoor), po: lvl(a.pinOutdoor),
     badge: a.badge, usa: a.usaTeam ? { y: a.usaYear || "" } : null, rec: a.records, acc: a.accomp, cut, fit: a.cardFit });
 }
+/* ---------- Renew or confirm a membership (Join page → "Sign in to renew" → myarchers.html?renew=1) ----------
+   The family is already signed in, so their archers and contact details are filled in from the roster.
+   It sends the same sign-up the Join page does (signups, kind "renew" or "existing"), so coaches see it on the Sign-ups tab. */
+const RENEW_ORG = "https://orgmyrange.com/texas_archery/cgi-bin/reservation_login.cgi";
+const RENEW_PRICES = { monthly: [30, 50, 65], yearly: [300, 500, 650] };
+let renewOpen = new URLSearchParams(location.search).get("renew") === "1", renewDone = null, renewPacket = "";
+getDoc(doc(db, "site", "packet")).then((p) => { if (p.exists() && p.data().url) renewPacket = p.data().url; }).catch(() => {});
+const renewName = (plan, n) => { n = Math.min(Math.max(n, 1), 3); return plan === "yearly" ? `New Yearly Team SPIDERx (${n} Archer)` : `New Team SPIDERx (${n} Archer)`; };
+const renewJoin = (names) => names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0] || "";
+async function renewKey(a) {
+  const nk = String(`${a.firstName || ""}${a.lastName || ""}`).toLowerCase().normalize("NFD").replace(/[^a-z]/g, "");
+  let c = String(a.email || "").toLowerCase().split(/[\s,;/]+/).find((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) || "";
+  if (!c) { const d = String(a.phone || "").split(/[,;/]|\bor\b/i).map((p) => p.replace(/\D/g, "")).find((p) => p.length >= 10); c = d ? d.slice(-10) : ""; }
+  if (!c || !nk) return "";
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`spiderx-v1|${c}|${nk}`));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function renewBox() {
+  if (coachView || selfView) return "";
+  if (renewDone) {
+    const d = renewDone, names = renewJoin(d.names);
+    return `<section class="pa-box pa-renew pa-renew-done" aria-live="polite"><div class="pa-renew-head"><h2 class="h3">✓ Sent to the coaches</h2><button type="button" class="link-btn" data-renewx>Close</button></div>
+      ${d.kind === "renew" ? `<p>Thanks, ${esc(d.parentFirst)}. Last step: pay for ${esc(names)}'s membership in OrgMyRange. A coach confirms it once the payment shows up.</p>
+        <ol class="pa-renew-steps"><li>Open OrgMyRange and sign in (or create an account with the same email).</li><li>Go to <strong>Memberships</strong>.</li><li>Pick <strong>${esc(d.membership)}</strong> (${esc(d.price)}) and finish checkout.</li></ol>
+        <a class="btn btn-red" href="${RENEW_ORG}" target="_blank" rel="noopener">Open OrgMyRange →</a>`
+      : `<p>Thanks, ${esc(d.parentFirst)}. A coach will confirm ${esc(names)}'s membership in OrgMyRange. If we can't find a payment, we'll reach out with how to start one.</p>`}
+    </section>`;
+  }
+  if (!renewOpen) return "";
+  const fam = kids;
+  const p0 = fam[0] || {}, parent = String(p0.parent || "").trim(), sp = parent.split(/\s+/);
+  const pFirst = isAdultRec(p0) ? p0.firstName : sp[0] || "", pLast = isAdultRec(p0) ? p0.lastName : sp.slice(1).join(" ");
+  const email = String(p0.email || viewer.email || "").split(/[\s,;/]+/)[0];
+  const phone = String(p0.phone || "").split(/[,;/]|\bor\b/i)[0].trim();
+  const photoOk = !fam.some((k) => k.photoRelease === false);
+  return `<form class="pa-box pa-renew" id="pa-renew" novalidate>
+    <div class="pa-renew-head"><div><p class="eyebrow">Renew or confirm</p><h2 class="h3">Confirm your membership</h2></div><button type="button" class="link-btn" data-renewx>Not now</button></div>
+    <p class="muted-s">We filled this in from the team list. Fix anything that's changed, then confirm. A coach takes it from there.</p>
+    <fieldset class="pa-renew-fs"><legend>Archers on this membership</legend>
+      ${fam.map((k, i) => `<label class="check"><input type="checkbox" name="kid" value="${esc(k.id)}" ${i < 3 ? "checked" : ""}> ${esc(k.firstName)} ${esc(k.lastName || "")}${isAdultRec(k) ? " <span class='muted-s'>(adult)</span>" : ""}</label>`).join("")}
+      <small class="muted-s">Up to 3 archers on one family membership.</small></fieldset>
+    <fieldset class="pa-renew-fs"><legend>Parent or guardian</legend>
+      <div class="pa-renew-grid">
+        <label class="field"><span>First name</span><input name="parentFirst" maxlength="60" value="${esc(pFirst)}" autocomplete="given-name"></label>
+        <label class="field"><span>Last name</span><input name="parentLast" maxlength="60" value="${esc(pLast)}" autocomplete="family-name"></label>
+        <label class="field"><span>Email</span><input name="email" type="email" maxlength="120" value="${esc(email)}" autocomplete="email"></label>
+        <label class="field"><span>Mobile phone</span><input name="phone" type="tel" maxlength="30" value="${esc(phone)}" autocomplete="tel"></label>
+      </div></fieldset>
+    <fieldset class="pa-renew-fs"><legend>What would you like to do?</legend>
+      <label class="join-plan"><input type="radio" name="kind" value="renew" checked><span><strong>Start or renew my membership</strong><span class="muted-s">Shows the payment steps for OrgMyRange next</span></span></label>
+      <label class="join-plan"><input type="radio" name="kind" value="existing"><span><strong>I think I'm already paying</strong><span class="muted-s">A coach will check it in OrgMyRange</span></span></label>
+      <div class="pa-renew-existing" hidden>
+        <div class="pa-renew-grid">
+          <label class="field"><span>How do you pay?</span><select name="plan"><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></label>
+          <label class="field"><span>Name on the OrgMyRange account (if different)</span><input name="accountName" maxlength="80"></label>
+        </div></div></fieldset>
+    <div class="pa-renew-checks">
+      <label class="check"><input type="checkbox" name="waiver"> I've read and agree to the <a href="${esc(renewPacket || "join.html")}" target="_blank" rel="noopener">registration packet</a>.</label>
+      <label class="check"><input type="checkbox" name="photoOk" ${photoOk ? "checked" : ""}> Team SPIDERx may use photos of my archer(s) on the website and social media.</label>
+      <label class="check"><input type="checkbox" name="textOk" checked> It's OK to text me about practices and tournaments.</label>
+    </div>
+    <p class="join-error" id="pa-renew-err" role="alert" hidden></p>
+    <button class="btn btn-red btn-lg" type="submit">Confirm and send to coaches</button>
+  </form>`;
+}
+document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-renewopen]")) { renewOpen = true; renewDone = null; render(); document.getElementById("pa-renew")?.scrollIntoView({ block: "start" }); return; }
+  if (e.target.closest("[data-renewx]")) {
+    renewOpen = false; renewDone = null;
+    if (new URLSearchParams(location.search).get("renew")) history.replaceState(null, "", location.pathname);
+    render();
+  }
+});
+document.addEventListener("change", (e) => {
+  if (e.target.name === "kind" && e.target.closest("#pa-renew")) e.target.closest("#pa-renew").querySelector(".pa-renew-existing").hidden = e.target.value !== "existing";
+});
+document.addEventListener("submit", async (e) => {
+  if (e.target.id !== "pa-renew") return;
+  e.preventDefault();
+  const f = e.target, el = f.elements, errEl = document.getElementById("pa-renew-err");
+  const fail = (m, x) => { errEl.textContent = m; errEl.hidden = false; if (x && x.focus) x.focus(); };
+  errEl.hidden = true;
+  const ids = [...f.querySelectorAll('input[name="kid"]:checked')].map((x) => x.value);
+  const pick = kids.filter((k) => ids.includes(k.id));
+  if (!pick.length) return fail("Please tick at least one archer.");
+  if (pick.length > 3) return fail("A family membership covers up to 3 archers. Untick one, and send the others separately.");
+  const parentFirst = el.parentFirst.value.trim(), parentLast = el.parentLast.value.trim(), email = el.email.value.trim(), phone = el.phone.value.trim();
+  if (!parentFirst || !parentLast) return fail("Please enter the parent or guardian's name.", parentFirst ? el.parentLast : el.parentFirst);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("Please enter a valid email address.", el.email);
+  if (phone.replace(/\D/g, "").length < 10) return fail("Please enter a mobile phone number.", el.phone);
+  if (!el.waiver.checked) return fail("Please read and agree to the registration packet to continue.", el.waiver);
+  const kind = (f.querySelector('input[name="kind"]:checked') || {}).value === "existing" ? "existing" : "renew";
+  const plan = kind === "existing" ? (el.plan.value === "yearly" ? "yearly" : "monthly") : "monthly";
+  const btn = f.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = "Sending…";
+  try {
+    const archers = await Promise.all(pick.map(async (k) => { const o = { first: k.firstName, last: k.lastName || "" }; const key = await renewKey(k); if (key) o.key = key; return o; }));
+    const membership = renewName(plan, archers.length);
+    const data = { kind, archers, parentFirst, parentLast, email, phone, plan, membership, waiver: true, photoOk: el.photoOk.checked, textOk: el.textOk.checked,
+      status: kind === "existing" ? "verify" : "pending", source: "website", createdAt: serverTimestamp() };
+    if (kind === "existing" && el.accountName.value.trim()) data.accountName = el.accountName.value.trim().slice(0, 80);
+    await addDoc(collection(db, "signups"), data);
+    const n = Math.min(archers.length, 3);
+    renewDone = { kind, parentFirst, names: archers.map((a) => a.first), membership, price: `$${RENEW_PRICES[plan][n - 1]} a month, 12-month commitment` };
+    renewOpen = false;
+    if (new URLSearchParams(location.search).get("renew")) history.replaceState(null, "", location.pathname);
+    render();
+    window.scrollTo({ top: 0 });
+  } catch (ex) {
+    btn.disabled = false; btn.textContent = "Confirm and send to coaches";
+    fail("Sorry, we couldn't send this. Please try again, or email IamTeamSPIDERx@gmail.com.");
+  }
+});
 /* ---------- Card accomplishments: up to 3 lines under the name on the Our Team card ----------
    The family sends them (accreqs/{rosterId}); a coach approves before they show. Records show instead when the archer has any. */
 let accReqs = {}, accEdit = "";
@@ -1698,6 +1810,7 @@ function render() {
       <p class="muted">${coachView ? "" : `Signed in as ${esc(viewer.email)} · `}<button type="button" class="link-btn" data-signout>Sign out</button></p></div>
     ${kids.length > 1 ? `<div class="pa-tabs" role="tablist" aria-label="Choose archer">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur}" data-kid="${i}">${esc(k.firstName)}${isAdultRec(k) ? " · adult" : ""}</button>`).join("")}</div>` : ""}
   </div>
+  ${renewBox()}
 
   ${birthdayBlock(a)}
   ${whatsappBlock(a)}
