@@ -1844,3 +1844,8 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
   .pa-table tr.pa-rfam-row td { width: 100%; }
   .pa-scroll { overflow: visible; }
 }
+/* Coaches: My Archers logins tab */
+.logins-list { margin-top: 20px; }
+.logins-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+.logins-head .evreq-h { margin: 0; }
+.logins-head input { min-width: 240px; background: var(--black); border: 1px solid #404040; color: var(--white); font: 16px var(--body); padding: 9px 12px; border-radius: 6px; }
