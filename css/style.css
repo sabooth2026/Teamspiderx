@@ -1796,3 +1796,9 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .pa-ys-score { display: flex; align-items: center; gap: 8px; }
 .pa-ys-score b { font: 800 30px/1 var(--display); }
 @media (max-width: 900px) { .pa-ys .ts-tiles { grid-template-columns: repeat(2, 1fr); } }
+.pa-ys-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.pa-ys-chips span { border: 1px solid #404040; border-radius: 999px; padding: 3px 9px; font-size: 12px; color: #D4D4D4; }
+.pa-ys-chips span.est { border-style: dashed; }
+.pa-ys-chips b { color: var(--white); }
+.pa-ys-chips em { color: var(--text-muted); }
+.pa-ys-mid small { font-size: 12px; }
