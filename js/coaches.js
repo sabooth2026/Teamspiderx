@@ -195,7 +195,7 @@ function openTab(name) {
   $$(".ctab").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === name));
   $$(".cpanel").forEach((p) => (p.hidden = p.id !== "panel-" + name));
   history.replaceState(null, "", "#" + name);
-  ({ roster: loadRoster, signups: loadSignups, events: loadEvents, pins: loadPins, tournaments: loadTournaments, photos: loadPhotos, coaches: loadCoaches, shop: loadShop, corner: loadCorner }[name] || (() => {}))();
+  ({ roster: loadRoster, signups: loadSignups, events: loadEvents, pins: loadPins, tournaments: loadTournaments, photos: loadPhotos, coaches: loadCoaches, shop: loadShop, corner: loadCorner, logins: loadAccess }[name] || (() => {}))();
 }
 $$(".ctab").forEach((b) => b.addEventListener("click", () => openTab(b.dataset.tab)));
 
@@ -3498,6 +3498,7 @@ function renderAccess() {
       <div class="row-actions"><button class="btn btn-red btn-sm" data-acc-ok="${esc(r.uid)}">Approve</button><button class="link-btn danger" data-acc-no="${esc(r.uid)}">Decline</button></div></li>`;
   }).join("");
   $("#acc-approved").hidden = !accOk.length && !accInv.length;
+  setTimeout(filterLogins, 0);
   $("#acc-count").textContent = `${accOk.length + accInv.length} login${accOk.length + accInv.length === 1 ? "" : "s"} · people whose email isn't the roster email, or extra family members`;
   $("#acc-ok-list").innerHTML = accOk.map((g) => {
     const names = (g.rosterIds || []).map((id) => roster.find((a) => a.id === id)).filter(Boolean).map(rosterName);
@@ -3513,6 +3514,12 @@ function renderAccess() {
       <div class="row-actions"><button class="link-btn danger" data-accinv-rm="${esc(g.id)}">Remove access</button></div></li>`;
   }).join("");
 }
+// Search the approved logins by name, email or the archers they see.
+function filterLogins() {
+  const q = String(($("#acc-search") || {}).value || "").toLowerCase().trim();
+  document.querySelectorAll("#acc-ok-list > li").forEach((li) => { li.hidden = !!q && !li.textContent.toLowerCase().includes(q); });
+}
+document.addEventListener("input", (e) => { if (e.target.id === "acc-search") filterLogins(); });
 const pickedIds = (key) => [...document.querySelectorAll(`[data-acc-pick="${CSS.escape(key)}"] input[type=checkbox]:checked`)].map((i) => i.value);
 document.addEventListener("change", (ev) => {
   const s = ev.target.closest("[data-acc-add]");
@@ -3565,7 +3572,7 @@ document.addEventListener("click", async (ev) => {
 /* ---------- "Waiting for you" bar at the top of the dashboard (every tab) ---------- */
 // Reads the counts already on the tab badges, so it stays in step with each list.
 const ALERTS = [
-  ["acc-badge", "My Archers login request", "My Archers login requests", "roster", "#acc-box"],
+  ["acc-badge", "My Archers login request", "My Archers login requests", "logins", "#acc-box"],
   ["accm-badge", "card accomplishment to check", "card accomplishments to check", "roster", "#accm-box"],
   ["signup-badge", "sign-up", "sign-ups", "signups", ""],
   ["pin-badge", "pin report", "pin reports", "pins", ""],
