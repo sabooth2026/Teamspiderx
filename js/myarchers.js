@@ -1099,7 +1099,10 @@ let pinShowAll = false;
 function pinPanel(a, hist) {
   const list = pinChoices(a, hist), shown = pinShowAll ? list : list.slice(0, 8);
   return `<section class="pa-box pa-add" aria-labelledby="pa-pin-h">
-    <div class="pa-chart-head"><h2 class="pa-h2" id="pa-pin-h">Report a new pin</h2><button type="button" class="link-btn" data-closeadd>Close ✕</button></div>
+    <div class="pa-chart-head"><h2 class="pa-h2" id="pa-pin-h">Pin shoot or a new pin</h2><button type="button" class="link-btn" data-closeadd>Close ✕</button></div>
+    <div class="pa-pinshoot"><div><strong>Shot a club pin shoot or a coach's pin test?</strong><span class="muted-s">You'll add the score and a photo of the score card signed by the scorer or a parent. A coach approves the pin.</span></div>
+      <button type="button" class="btn btn-red btn-sm" data-pinshoot>Report a pin shoot score →</button></div>
+    <p class="muted-s" style="margin-top:14px"><strong>League night?</strong> Use <button type="button" class="link-btn" data-addpanel="league">+ League</button> and tick "Use this score for a Team SPIDERx pin".</p>
     <p class="muted-s"><strong>Online tournament scores add pins on their own</strong> when your coach refreshes results. If one is missing, pick it below; it's official, so no score card is needed.</p>
     ${shown.length ? `<div class="pa-scroll"><table class="pa-table"><thead><tr><th>Date</th><th>Tournament</th><th>Org</th><th class="num">Round score</th><th></th></tr></thead><tbody>
       ${shown.map((h, i) => `<tr><td class="muted-s">${esc(fmtDate(parseYmd(h.date)))}</td><td>${esc(h.name)}</td><td><span class="pa-orgtag" style="--oc:${ORG[h.org].color}">${esc(ORG[h.org].name)}</span> <span class="muted-s">${h.program}</span></td>
@@ -1108,7 +1111,7 @@ function pinPanel(a, hist) {
     </tbody></table></div>
     ${list.length > shown.length ? `<button type="button" class="link-btn" data-pinall>Show all ${list.length} ▼</button>` : ""}`
     : `<p class="muted">No online tournament scores that work for pins yet.</p>`}
-    <p class="muted-s">Scored at practice or a club pin shoot? You'll need the score card signed by a parent or guardian. <button type="button" class="btn btn-red btn-sm" ${'data-go="pin"'}>Report a practice score →</button></p>
+    <p class="muted-s">Scored at practice? You'll need the score card signed by a parent or guardian. <button type="button" class="btn btn-outline btn-sm" ${'data-go="pin"'}>Report a practice score →</button></p>
   </section>`;
 }
 
@@ -1233,11 +1236,11 @@ root.addEventListener("submit", async (e) => {
 let pinOks = [], pinOkMsg = "";
 function parentOkBlock() {
   if (coachView || selfView || (!pinOks.length && !pinOkMsg)) return "";
-  return `<section class="pa-box pa-pinok" aria-labelledby="pa-pinok-h"><h2 class="pa-h2" id="pa-pinok-h">Practice score${pinOks.length > 1 ? "s" : ""} waiting for your OK</h2>
+  return `<section class="pa-box pa-pinok" aria-labelledby="pa-pinok-h"><h2 class="pa-h2" id="pa-pinok-h">Pin score${pinOks.length > 1 ? "s" : ""} waiting for your OK</h2>
     ${pinOkMsg ? `<p class="pa-sent" role="status">${esc(pinOkMsg)}</p>` : ""}
     ${pinOks.map((c) => `<div class="pa-pinok-row">
       <span class="pin pin-md" style="--pin:${PINS[c.toPin].color}" aria-hidden="true"></span>
-      <div class="pa-pinok-txt"><strong>${esc(c.first)} ${esc(c.last)}</strong> · ${esc(PINS[c.toPin].name)} ${esc(c.program)} pin
+      <div class="pa-pinok-txt"><strong>${esc(c.first)} ${esc(c.last)}</strong> · ${esc(PINS[c.toPin].name)} ${esc(c.program)} pin <span class="muted-s">· ${c.kind === "league" ? "League" : c.kind === "pinshoot" ? "Club pin shoot" : "Practice"}</span>
         <div class="muted-s">${esc(c.score)}${c.x ? ` · ${esc(c.x)}X` : ""} · ${esc([c.bow, c.program === "indoor" ? c.round : c.distance, c.program === "indoor" && c.distance ? c.distance : ""].filter(Boolean).join(" · "))} · ${esc(c.place || "")} · ${esc(c.date || "")}</div>
         ${c.cardId ? `<button type="button" class="link-btn" data-okcard="${esc(c.cardId)}">📷 See the score card</button><img class="pa-pinok-img" id="okimg-${esc(c.cardId)}" alt="Score card" hidden>` : ""}</div>
       <div class="pa-pinok-acts"><button type="button" class="btn btn-red btn-sm" data-okyes="${esc(c.id)}">Yes, this is right</button><button type="button" class="link-btn danger" data-okno="${esc(c.id)}">Not right</button></div></div>`).join("")}
@@ -2045,7 +2048,7 @@ function render() {
       <span class="pa-org-more">${orgOpen === o.id ? "Hide tournaments ▲" : "View tournaments ▼"}</span></button>`;
   }).join("");
   const podiums = mine.filter((h) => h.podium).length;
-  if (orgOpen && orgOpen !== "practice" && !ORGS.some((o) => o.id === orgOpen && scored.some((h) => h.org === o.id))) orgOpen = "";
+  if (orgOpen && orgOpen !== "practice" && orgOpen !== "league" && !ORGS.some((o) => o.id === orgOpen && scored.some((h) => h.org === o.id))) orgOpen = "";
   const openList = orgOpen ? inProg.filter((h) => h.org === orgOpen && (orgAll || seasonSel === "all" || h.season === seasonSel)) : [];
   const stat = (lab, big, small, cls = "") => `<div class="pa-stat"><span class="pa-lab">${lab}</span><span class="pa-big">${big ?? "—"}</span><span class="muted-s ${cls}">${small}</span></div>`;
   const pre = (page) => `data-go="${page}"`;
@@ -2085,16 +2088,17 @@ function render() {
       </div>
       <div class="pa-box pa-side-box pa-addbox" data-pt="scores family">
         <h2 class="pa-lab">Add a score</h2>
-        ${coachView ? `<p class="muted-s">Families add tournaments, practice and pin scores here. Tournaments and pins go to you to approve.</p>` : `
+        ${coachView ? `<p class="muted-s">Families add tournaments, league nights, practice and pin shoot scores here. Tournaments and pins go to you to approve.</p>` : `
         <button type="button" class="btn ${addPanel === "tournament" ? "btn-outline" : "btn-red"}" data-addpanel="tournament" aria-expanded="${addPanel === "tournament"}">+ Tournament</button>
+        <button type="button" class="btn ${addPanel === "league" ? "btn-red" : "btn-outline"}" data-addpanel="league" aria-expanded="${addPanel === "league"}">+ League</button>
         <button type="button" class="btn ${addPanel === "practice" ? "btn-red" : "btn-outline"}" data-addpanel="practice" aria-expanded="${addPanel === "practice"}">+ Practice</button>
-        <button type="button" class="btn ${addPanel === "pin" ? "btn-red" : "btn-outline"}" data-addpanel="pin" aria-expanded="${addPanel === "pin"}">+ Pin score</button>
+        <button type="button" class="btn ${addPanel === "pin" ? "btn-red" : "btn-outline"}" data-addpanel="pin" aria-expanded="${addPanel === "pin"}">+ Pin shoot</button>
         <p class="muted-s">New pins and photos go to your coach to approve first.</p>`}
       </div>
     </aside>
 
     <div class="pa-main">
-      ${addPanel === "tournament" ? `<div id="pa-addwrap">${addTournamentBlock(a)}</div>` : addPanel === "practice" ? `<div id="pa-addwrap">${practiceBlock(a)}</div>` : addPanel === "me" ? `<div id="pa-addwrap">${parentForm()}</div>` : addPanel === "pin" ? `<div id="pa-addwrap">${pinPanel(a, hist)}</div>` : addPanel === "pickup" ? `<div id="pa-addwrap">${pickupForm(a)}</div>` : ""}
+      ${addPanel === "tournament" ? `<div id="pa-addwrap">${addTournamentBlock(a)}</div>` : addPanel === "practice" ? `<div id="pa-addwrap">${practiceBlock(a)}</div>` : addPanel === "league" ? `<div id="pa-addwrap">${leagueBlock(a)}</div>` : addPanel === "me" ? `<div id="pa-addwrap">${parentForm()}</div>` : addPanel === "pin" ? `<div id="pa-addwrap">${pinPanel(a, hist)}</div>` : addPanel === "pickup" ? `<div id="pa-addwrap">${pickupForm(a)}</div>` : ""}
 
       <div data-pt="overview">${yearStatsBlock(a, hist)}${latestBlock(hist)}</div>
       <section class="pa-sec" data-pt="goals" aria-labelledby="pa-glance-h">
@@ -2115,8 +2119,8 @@ function render() {
         </div>
         <p class="muted-s pa-summary">${mine.length} ${program} tournament${mine.length === 1 ? "" : "s"} · ${podiums} podium${podiums === 1 ? "" : "s"} (top 3). Scores are per round, so a 2-round (600) or 4-round (1200) event compares with a single 300.</p>
         ${orgCards ? "" : `<p class="muted">No ${program} tournament scores${seasonSel === "all" ? "" : " this season"} yet.</p>`}
-        <div class="pa-orgs">${orgCards}${practiceCard(a)}</div>
-        ${orgOpen === "practice" ? practicePanel(a) : orgOpen ? orgPanel(ORG[orgOpen], openList, seasonSel === "all" ? "all seasons" : `the ${seasonSel} season`) : ""}
+        <div class="pa-orgs">${orgCards}${practiceCard(a)}${leagueCard(a)}</div>
+        ${orgOpen === "practice" ? practicePanel(a) : orgOpen === "league" ? leaguePanel(a) : orgOpen ? orgPanel(ORG[orgOpen], openList, seasonSel === "all" ? "all seasons" : `the ${seasonSel} season`) : ""}
 
         <div class="pa-box">
           <div class="pa-chart-head"><h3 class="pa-h3">${tableAll ? "All" : "Latest"} ${program} tournaments</h3>
@@ -2371,6 +2375,91 @@ function practiceGroups(a) {
   if (!groups.some((g) => g.key === practiceKey)) practiceKey = (groups[0] || {}).key || "";
   return { all, groups, sel: groups.find((g) => g.key === practiceKey) || null };
 }
+/* ---------- League nights: a family adds the score; it can also be sent for a Team SPIDERx pin ---------- */
+const LEAGUE_COLOR = "#3B82F6";
+const LEAGUE_PIN_ROUND = { vegas: "FITA 40cm", fita18: "FITA 40cm", fita60: "FITA 60cm", nfaa5: "NFAA" };
+const leaguePinOk = (faceId) => !!LEAGUE_PIN_ROUND[faceId] || ["fita", "otarget"].includes(faceId);
+const kidLeague = (a) => logs.filter((l) => l.type === "league" && l.rosterId === a.id).sort((x, y) => String(y.date).localeCompare(String(x.date)));
+function leagueBlock(a) {
+  if (coachView) return "";
+  const past = [...new Set(logs.filter((l) => l.type === "league").map((l) => l.league).filter(Boolean))];
+  const def = FACES.find((f) => f.program === program && leaguePinOk(f.id)) || FACES[0];
+  const opts = (prog) => FACES.filter((f) => f.program === prog).map((f) => `<option value="${f.id}"${f === def ? " selected" : ""}>${esc(f.name)}${f.hint ? ` (${esc(f.hint)})` : ""}</option>`).join("");
+  return `<section class="pa-box pa-practice" aria-labelledby="pa-lg-h">
+    <div class="pa-chart-head"><h2 class="pa-h2" id="pa-lg-h">Add a league night for ${esc(a.firstName)}</h2>
+      <span><button type="button" class="link-btn" data-org="league">See league scores</button> · <button type="button" class="link-btn" data-closeadd>Close ✕</button></span></div>
+    <form id="pa-league" class="pa-form pa-form-row pa-form-practice" novalidate>
+      <label class="field"><span>League</span><input name="league" maxlength="80" required list="pa-leagues" placeholder="League name" value="${esc(past[0] || "")}"><datalist id="pa-leagues">${past.map((n) => `<option value="${esc(n)}">`).join("")}</datalist></label>
+      <label class="field"><span>Date</span><input name="date" type="date" required value="${todayYmd()}" max="${todayYmd()}"></label>
+      <label class="field"><span>Week (optional)</span><input name="week" type="number" min="1" max="52" inputmode="numeric"></label>
+      <label class="field"><span>Round / face</span><select name="face"><optgroup label="Indoor">${opts("indoor")}</optgroup><optgroup label="Outdoor">${opts("outdoor")}</optgroup></select></label>
+      <label class="field"><span>Score</span><input name="score" type="number" min="0" max="1440" inputmode="numeric" required></label>
+      <label class="field"><span>10s / X's (optional)</span><input name="xs" type="number" min="0" max="200" inputmode="numeric"></label>
+      <label class="field pa-wide"><span>Note (optional)</span><input name="note" maxlength="120" placeholder="e.g. new sight setting"></label>
+      <label class="pa-lgpin pa-wide"><input type="checkbox" name="pin"> <span><strong>Use this score for a Team SPIDERx pin</strong>
+        <span class="muted-s">Next you'll see which pin it earns and add a photo of the score card, signed by the league official or a parent. A coach approves the pin.</span></span></label>
+      <button class="btn btn-red" type="submit">Save league score</button>
+      <p class="join-error pa-wide" id="pa-league-err" role="alert" hidden></p>
+      <p class="pa-sent pa-wide" id="pa-league-ok" role="status" hidden>Saved to league scores.</p></form>
+  </section>`;
+}
+function leagueCard(a) {
+  const all = kidLeague(a).filter((l) => l.program === program), open = orgOpen === "league";
+  const byFace = {};
+  for (const l of all) (byFace[l.face] = byFace[l.face] || []).push(+l.score);
+  const top = Object.entries(byFace).sort((x, y) => y[1].length - x[1].length)[0];
+  const best = top ? Math.max(...top[1]) : null, avg = top ? one(top[1].reduce((t, n) => t + n, 0) / top[1].length) : null;
+  return `<button type="button" class="pa-org pa-org-btn${open ? " is-open" : ""}" style="--oc:${LEAGUE_COLOR}" data-org="league" aria-expanded="${open}" aria-controls="pa-orgpanel"><span class="pa-org-name">League</span>
+    ${top ? `<div class="pa-org-row"><div><span class="pa-lab">Best</span><span class="pa-big">${best}</span></div><div><span class="pa-lab">Average</span><span class="pa-big pa-big-s">${avg}</span></div></div>
+      <span class="muted-s">${esc(FACE[top[0]] ? FACE[top[0]].name + (FACE[top[0]].hint ? " (" + FACE[top[0]].hint + ")" : "") : "")} · ${all.length} league night${all.length === 1 ? "" : "s"}</span>`
+    : `<span class="pa-big">—</span><span class="muted-s">No ${program} league scores yet</span>`}
+    <span class="pa-org-more">${open ? "Hide league ▲" : top ? "View league ▼" : "Add a league night ▼"}</span></button>`;
+}
+function leaguePanel(a) {
+  const all = kidLeague(a).filter((l) => l.program === program);
+  if (!all.length) return `<div class="pa-orgpanel" id="pa-orgpanel"><p class="muted">No ${program} league scores yet.${coachView ? "" : ` <button type="button" class="link-btn" data-addpanel="league">+ Add a league night</button>`}</p></div>`;
+  return `<div class="pa-orgpanel" id="pa-orgpanel"><div class="pa-scroll"><table class="pa-table"><thead><tr><th>Date</th><th>League</th><th>Round</th><th class="num">Score</th><th class="num">10s/X</th><th></th></tr></thead><tbody>
+    ${all.map((l) => `<tr><td class="muted-s">${esc(fmtDate(parseYmd(l.date)))}</td><td><strong>${esc(l.league || "")}</strong>${l.week ? ` <span class="muted-s">· week ${esc(l.week)}</span>` : ""}${l.note ? `<br><span class="muted-s">${esc(l.note)}</span>` : ""}</td>
+      <td class="muted-s">${esc(FACE[l.face] ? FACE[l.face].name + (FACE[l.face].hint ? " (" + FACE[l.face].hint + ")" : "") : "")}</td><td class="num"><strong>${esc(l.score)}</strong> <span class="muted-s">/ ${esc(l.outOf)}</span></td><td class="num">${l.xs != null ? esc(l.xs) : "—"}</td>
+      <td>${coachView ? "" : `<button type="button" class="link-btn danger" data-dellog="${esc(l.id)}">Delete</button>`}</td></tr>`).join("")}
+  </tbody></table></div><p class="muted-s">League scores are for tracking. They don't count as tournaments. Ticking "Use this score for a Team SPIDERx pin" sends one to a coach for a pin.</p></div>`;
+}
+root.addEventListener("submit", async (e) => {
+  if (e.target.id !== "pa-league") return;
+  e.preventDefault();
+  const a = kids[cur], f = e.target.elements, err = $("#pa-league-err");
+  err.hidden = true;
+  const face = FACE[f.face.value], score = parseInt(f.score.value, 10), xs = f.xs.value === "" ? null : parseInt(f.xs.value, 10), week = f.week.value === "" ? null : parseInt(f.week.value, 10);
+  const league = f.league.value.trim();
+  const bad = (m, el) => { err.textContent = m; err.hidden = false; if (el) el.focus(); };
+  if (!league) return bad("Please enter the league name.", f.league);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date.value) || f.date.value > todayYmd()) return bad("Please pick the date (not in the future).", f.date);
+  if (!face) return bad("Please pick the round.", f.face);
+  if (!Number.isInteger(score) || score < 0 || score > face.out) return bad(`Score should be 0 to ${face.out}.`, f.score);
+  if (xs != null && (!Number.isInteger(xs) || xs < 0 || xs > 200)) return bad("10s / X's should be 0 to 200.", f.xs);
+  if (week != null && (!Number.isInteger(week) || week < 1 || week > 52)) return bad("Week should be 1 to 52.", f.week);
+  if (f.pin.checked && !leaguePinOk(face.id)) return bad("Pins use FITA, Vegas or NFAA indoor rounds, or an outdoor target round. Untick the pin box to just save this score.", f.face);
+  const data = { rosterId: a.id, email: String(viewer.email).toLowerCase(), type: "league", program: face.program, date: f.date.value, league: league.slice(0, 80), face: face.id, score, outOf: face.out, createdAt: serverTimestamp() };
+  if (xs != null) data.xs = xs;
+  if (week != null) data.week = week;
+  if (f.note.value.trim()) data.note = f.note.value.trim().slice(0, 120);
+  e.target.querySelector("button[type=submit]").disabled = true;
+  try { await addDoc(collection(db, "archerlog"), data); }
+  catch (ex) { e.target.querySelector("button[type=submit]").disabled = false; return bad("Couldn't save. Please try again."); }
+  if (f.pin.checked) {
+    const card = { kind: "league", program: face.program, bow: pinBow(a.division), round: LEAGUE_PIN_ROUND[face.id] || "", score, x: xs != null && xs <= 72 ? xs : 0, date: data.date, place: data.league };
+    try { sessionStorage.setItem("spx-prefill", JSON.stringify({ first: a.firstName, last: a.lastName, contact: a.email || viewer.email, card })); } catch { /* */ }
+    location.href = "awards.html#report";
+    return;
+  }
+  logs = await loadLogs(); program = face.program; orgOpen = "league"; addPanel = ""; render();
+});
+root.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-pinshoot]")) return;
+  const a = kids[cur];
+  try { sessionStorage.setItem("spx-prefill", JSON.stringify({ first: a.firstName, last: a.lastName, contact: a.email || viewer.email, card: { kind: "pinshoot", program, bow: pinBow(a.division) } })); } catch { /* */ }
+  location.href = "awards.html#report";
+});
 function practiceCard(a) {
   const { all, sel } = practiceGroups(a), open = orgOpen === "practice";
   return `<button type="button" class="pa-org pa-org-btn${open ? " is-open" : ""}" style="--oc:${PRACTICE_COLOR}" data-org="practice" aria-expanded="${open}" aria-controls="pa-orgpanel"><span class="pa-org-name">Practice</span>

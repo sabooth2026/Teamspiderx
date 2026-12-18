@@ -102,8 +102,24 @@ findForm.addEventListener("submit", async (e) => {
   sf.date.max = new Date().toISOString().slice(0, 10);
   syncForm();
   syncKind();
-  if (online) applyOnline(); else sf.score.focus();
+  if (online) applyOnline(); else if (cardPre) applyCardPre(); else sf.score.focus();
 });
+// Fill the score form from a league or pin shoot score sent from My Archers (the score card photo is still needed).
+function applyCardPre() {
+  const sf = $("#pr-score").elements, p = cardPre;
+  [...sf.kind].forEach((r) => { r.checked = r.value === (p.kind || "league"); });
+  [...sf.program].forEach((r) => { r.checked = r.value === p.program; });
+  if (p.bow) sf.bow.value = p.bow;
+  syncForm();
+  if (p.program === "indoor" && p.round) { sf.round.value = p.round; sf.idist.value = "20 yd"; }
+  syncForm();
+  if (p.score != null && p.score !== "") sf.score.value = p.score;
+  sf.x.value = p.x || "";
+  if (p.date) sf.date.value = p.date;
+  if (p.place) sf.place.value = p.place;
+  syncKind(); preview();
+  ($("#pr-card-f") || sf.score).scrollIntoView({ behavior: "smooth", block: "center" });
+}
 // Fill the score form from an online tournament result and lock the score details.
 function applyOnline() {
   const sf = $("#pr-score").elements;
@@ -220,22 +236,25 @@ function preview() {
 const CARD_REQUIRED_FROM = 7;
 let cardData = null;
 let online = null; // a tournament result picked on My Archers: official, so no score card is needed
+let cardPre = null; // a league or pin shoot score typed on My Archers: fill the form, card still needed
 const kindOf = () => online ? "tournament" : ($("#pr-score").elements.kind.value || "practice");
-const approverOf = () => kindOf() === "practice" ? ($("#pr-score").elements.approver.value || "coach") : "coach";
-const cardNeeded = () => !!claim && !online && (kindOf() === "practice" || claim.toPin >= CARD_REQUIRED_FROM);
+// Practice, league and club pin shoot scores all need a signed score card, and can go to a parent first.
+const CARD_KINDS = ["practice", "league", "pinshoot"];
+const approverOf = () => CARD_KINDS.includes(kindOf()) ? ($("#pr-score").elements.approver.value || "coach") : "coach";
+const cardNeeded = () => !!claim && !online && (CARD_KINDS.includes(kindOf()) || claim.toPin >= CARD_REQUIRED_FROM);
 function syncKind() {
-  const sf = $("#pr-score").elements, practice = kindOf() === "practice", parent = approverOf() === "parent";
+  const sf = $("#pr-score").elements, practice = CARD_KINDS.includes(kindOf()), parent = approverOf() === "parent", kd = kindOf();
   $("#pr-kind-f").hidden = !!online;
   $("#pr-appr-f").hidden = !!online || !practice;
   $("#pr-pemail-f").hidden = !parent;
   if (parent && !sf.pemail.value && found && /@/.test(found.contact)) sf.pemail.value = found.contact.trim().toLowerCase();
   $("#pr-kind-note").innerHTML = practice
-    ? "Practice scores need a photo of the score card, <strong>signed by a parent or guardian</strong>."
+    ? `${kd === "league" ? "League" : kd === "pinshoot" ? "Club pin shoot" : "Practice"} scores need a photo of the score card, <strong>signed by ${kd === "practice" ? "a parent or guardian" : "the scorer or a parent"}</strong>.`
     : "Online tournament results add pins on their own. Use this for a tournament that isn't online.";
   $("#pr-appr-note").innerHTML = parent
     ? "We'll ask them to OK it on My Archers (they sign in with this email at teamspiderx.com/myarchers). Then your coach gives the final OK."
     : "Your coach checks the score card and approves it.";
-  sf.place.placeholder = practice ? "Club, range or pin shoot" : "Tournament name";
+  sf.place.placeholder = kd === "league" ? "League name" : kd === "pinshoot" ? "Club or range (pin shoot)" : practice ? "Club or range" : "Tournament name";
   $("#pr-send").textContent = parent ? "Send to parent →" : "Send to coach →";
   syncCard();
 }
@@ -308,7 +327,7 @@ $("#pr-score").addEventListener("submit", async (e) => {
   if (date > new Date().toISOString().slice(0, 10)) { err.textContent = "The date can't be in the future."; err.hidden = false; return f.date.focus(); }
   const kind = kindOf(), approver = approverOf(), pemail = String(f.pemail.value || "").trim().toLowerCase();
   if (approver === "parent" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pemail)) { err.textContent = "Please enter the parent or guardian's email so they can OK it."; err.hidden = false; return f.pemail.focus(); }
-  if (cardNeeded() && !cardData) { err.textContent = kind === "practice" ? "Practice scores need a photo of the score card, signed by a parent or guardian. Please add one above." : `A score card photo is required for the ${PINS[claim.toPin].name} pin. Please add one above.`; err.hidden = false; $("#pr-card-f").scrollIntoView({ block: "center" }); return; }
+  if (cardNeeded() && !cardData) { err.textContent = CARD_KINDS.includes(kind) ? "This score needs a photo of the signed score card. Please add one above." : `A score card photo is required for the ${PINS[claim.toPin].name} pin. Please add one above.`; err.hidden = false; $("#pr-card-f").scrollIntoView({ block: "center" }); return; }
   const data = {
     key: found.key, first: found.first, last: found.last, contact: found.contact,
     program: claim.program, bow: claim.bow, col: claim.col, score: claim.score,
@@ -358,6 +377,7 @@ try {
     const f = findForm.elements;
     f.first.value = pre.first; f.last.value = pre.last || ""; f.contact.value = pre.contact || "";
     if (pre.online && pre.online.score) online = pre.online;
+    if (pre.card && pre.card.kind) cardPre = pre.card;
     findForm.requestSubmit();
   }
 } catch { /* storage blocked */ }

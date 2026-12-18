@@ -3196,8 +3196,8 @@ async function savePins(a, program, to, entries, batch) {
   return () => { a[field] = to; a.pinLog = [...(a.pinLog || []), ...entries]; if (owe.length) a.pinOwed = [...new Set([...(a.pinOwed || []), ...owe])]; if (fields.badge) a.badge = fields.badge; return badgeNote; };
 }
 function kindLine(c) {
-  if (c.parentOk) return `<div class="pin-ok">✓ Practice score · OK'd by parent / guardian ${esc(c.parentOk)}. Your final OK puts the pin on.</div>`;
-  if (c.kind === "practice") return `<div class="muted-s">Practice score · ${c.approver === "parent" ? "parent approval" : "coach approves"}</div>`;
+  if (c.parentOk) return `<div class="pin-ok">✓ ${c.kind === "league" ? "League score" : c.kind === "pinshoot" ? "Club pin shoot" : "Practice score"} · OK'd by parent / guardian ${esc(c.parentOk)}. Your final OK puts the pin on.</div>`;
+  if (c.kind === "practice" || c.kind === "league" || c.kind === "pinshoot") return `<div class="muted-s">${c.kind === "league" ? "League score" : c.kind === "pinshoot" ? "Club pin shoot" : "Practice score"} · ${c.approver === "parent" ? "parent approval" : "coach approves"} · score card photo</div>`;
   if (c.kind === "tournament") return `<div class="muted-s">Tournament (not online)</div>`;
   return "";
 }
