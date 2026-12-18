@@ -1938,3 +1938,16 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
   .st-table td:nth-child(6)::before { content: "Last: "; }
   .st-table td.empty { grid-column: 1 / -1; }
 }
+
+/* ---------- Coaches: OrgMyRange import ---------- */
+.om-dialog { width: min(1000px, 96vw); }
+.om-files { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.om-file { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 10px; background: #121212; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
+.om-file select { min-width: 160px; }
+.om-scroll { max-height: 48vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.om-table { margin: 0; font-size: 14px; }
+.om-table th { position: sticky; top: 0; background: #0A0A0A; }
+.om-was { color: var(--text-muted); text-decoration: line-through; }
+.om-warn { margin-top: 12px; padding: 10px 12px; border: 1px solid #5C4A10; background: #1A1405; border-radius: 8px; }
+.om-more { margin-top: 10px; } .om-more summary { cursor: pointer; color: #D4D4D4; }
+.err-s { color: #EF4444; font-size: 13px; }
