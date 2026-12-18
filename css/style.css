@@ -2020,3 +2020,5 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .pa-state label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-muted); }
 .pa-state-row { display: flex; gap: 8px; align-items: center; }
 .pa-state-row select { flex: 1; min-width: 0; }
+.pa-state .flag { width: 30px; height: 20px; flex: none; }
+.pa-state select { padding: 8px 10px; border-radius: 8px; background: #111; color: var(--white); border: 1px solid #404040; font: 15px var(--body); }
