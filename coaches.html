@@ -24,7 +24,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#0A0A0A">
-<link rel="stylesheet" href="css/style.css?v=124">
+<link rel="stylesheet" href="css/style.css?v=125">
 </head>
 <body>
 
@@ -91,6 +91,7 @@
       <button class="ctab" role="tab" data-tab="logins">My Archers logins <span id="acc-badge" class="tab-badge" hidden></span></button>
       <button class="ctab" role="tab" data-tab="signups">Sign-ups <span id="signup-badge" class="tab-badge" hidden></span></button>
       <button class="ctab" role="tab" data-tab="pins">Pins <span id="pin-badge" class="tab-badge" hidden></span></button>
+      <button class="ctab" role="tab" data-tab="stats">Stats</button>
       <button class="ctab" role="tab" data-tab="events">Tournaments <span id="evreq-badge" class="tab-badge" hidden></span></button>
       <button class="ctab" role="tab" data-tab="tournaments">Results <span id="famt-badge" class="tab-badge" hidden></span></button>
       <button class="ctab" role="tab" data-tab="photos">Photos <span id="photo-badge" class="tab-badge" hidden></span></button>
@@ -349,6 +350,29 @@
       <p><button type="button" id="event-past" class="linkbtn" hidden></button></p>
     </div>
 
+    <div id="panel-stats" class="cpanel" hidden>
+      <div class="panel-head"><div><h2 class="h3">Team stats</h2>
+        <p class="muted-s">Everyone's season side by side, from the Results page. Updates when results are added. Click a column to sort, or a name to open that archer's My Archers stats.</p></div></div>
+      <div id="st-tiles" class="st-tiles"></div>
+      <div class="toolbar st-toolbar">
+        <input id="st-search" type="search" placeholder="Search archer…" aria-label="Search archer">
+        <select id="st-year" aria-label="Season"></select>
+        <select id="st-bow" aria-label="Bow"><option value="">All bows</option><option>Compound</option><option>Recurve</option><option>Barebow</option><option>Bowhunter</option><option>Fixed Pins</option><option>Other</option></select>
+        <select id="st-age" aria-label="Age"><option value="">Everyone</option><option value="youth">Youth</option><option value="adult">Adults</option></select>
+        <label class="st-allbox"><input type="checkbox" id="st-all"> Include archers with no tournaments</label>
+        <button id="st-export" class="btn btn-outline btn-sm" type="button">⇩ Export</button>
+      </div>
+      <div class="st-wrap">
+        <div class="st-main">
+          <table class="ctable st-table"><thead><tr>
+            <th data-sort="name" aria-sort="none">Archer</th><th data-sort="t" aria-sort="descending">Tournaments</th><th data-sort="med" aria-sort="none">1st · 2nd · 3rd</th>
+            <th data-sort="top10" aria-sort="none">Top 10</th><th data-sort="beat" aria-sort="none">Avg. field beaten</th><th data-sort="last" aria-sort="none">Last shot</th>
+          </tr></thead><tbody id="st-body"></tbody></table>
+          <p id="st-foot" class="muted-s"></p>
+        </div>
+        <aside id="st-side" class="st-side"></aside>
+      </div>
+    </div>
     <!-- Photos -->
     <div id="panel-corner" class="cpanel" hidden>
       <div class="panel-head"><div><h2 class="h3">Coaches Corner</h2>
@@ -690,7 +714,7 @@
 </footer>
 <script>window.ELITE_ROSTER=["Andrew Xie", "Caelan Shanklin", "Cole Ware", "Connor Goehring", "Ellie Booth", "Hasan El-Abid", "Jacob Goff", "Jewel Blakey", "Joel Bonner", "Joshua Judice", "Josiah Herrington", "Khadijah El-Abid", "Kinley Harris", "Landry Blakey", "Micah Xie", "Milla Shanklin", "Miriam Randall", "Omar El-Abid", "Riley Berger", "Ryleigh Telischak", "Sofia Daily", "Teal Mazzola", "Trustin Nelson", "Vivian Wong"];window.DEFAULT_PHOTOS={"hero": "images/hero.jpg", "program-elite": "images/elite.jpg", "program-youth": "images/program.jpg", "usa-caelan-shanklin": "images/usa-caelan.webp", "usa-micah-xie": "images/usa-micah.webp", "usa-connor-goehring": "images/usa-connor.webp", "usa-jewel-blakey": "images/usa-jewel.webp", "usa-vivian-wong": "images/usa-vivian.webp", "usa-hasan-el-abid": "images/usa-hasan.webp", "elite-andrew-xie": "images/elite/andrew-xie.webp", "elite-caelan-shanklin": "images/elite/caelan-shanklin.webp", "elite-cole-ware": "images/elite/cole-ware.webp", "elite-connor-goehring": "images/elite/connor-goehring.webp", "elite-ellie-booth": "images/elite/ellie-booth.webp", "elite-hasan-el-abid": "images/elite/hasan-el-abid.webp", "elite-jacob-goff": "images/elite/jacob-goff.webp", "elite-jewel-blakey": "images/elite/jewel-blakey.webp", "elite-joel-bonner": "images/elite/joel-bonner.webp", "elite-joshua-judice": "images/elite/joshua-judice.webp", "elite-josiah-herrington": "images/elite/josiah-herrington.webp", "elite-khadijah-el-abid": "images/elite/khadijah-el-abid.webp", "elite-kinley-harris": "images/elite/kinley-harris.webp", "elite-landry-blakey": "images/elite/landry-blakey.webp", "elite-micah-xie": "images/elite/micah-xie.webp", "elite-milla-shanklin": "images/elite/milla-shanklin.webp", "elite-miriam-randall": "images/elite/miriam-randall.webp", "elite-omar-el-abid": "images/elite/omar-el-abid.webp", "elite-riley-berger": "images/elite/riley-berger.webp", "elite-ryleigh-telischak": "images/elite/ryleigh-telischak.webp", "elite-sofia-daily": "images/elite/sofia-daily.webp", "elite-teal-mazzola": "images/elite/teal-mazzola.webp", "elite-trustin-nelson": "images/elite/trustin-nelson.webp", "elite-vivian-wong": "images/elite/vivian-wong.webp"};</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script type="module" src="js/coaches.js?v=119"></script>
+<script type="module" src="js/coaches.js?v=120"></script>
 <script>try { if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } catch (e) {}</script>
 </body>
 </html>
