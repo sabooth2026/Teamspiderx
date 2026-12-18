@@ -1588,7 +1588,7 @@ function setTab(t) {
 }
 root.addEventListener("click", (e) => {
   const b = e.target.closest("[data-patab]");
-  if (b && b.closest(".pa-tabbar")) setTab(b.dataset.patab);
+  if (b && (b.closest(".pa-tabbar") || b.closest(".pa-expalert"))) setTab(b.dataset.patab);
   // Buttons elsewhere that open a form jump to the tab where it shows.
   if (e.target.closest("[data-addpanel]") && paTab !== "scores" && paTab !== "family") setTab("scores");
 });
@@ -1912,6 +1912,25 @@ document.addEventListener("submit", async (e) => {
   }
 });
 
+// Alert at the top of every tab when a Team SPIDERx membership ends within 30 days (or has ended).
+function expiryAlert() {
+  if (selfView) return "";
+  const fam = kids.filter((k) => !k.parentArcher && !(k.memberStatus === "waived" || k.feeWaived) && isMember(k));
+  const due = fam.map((a) => ({ a, d: expiryOf(a) })).filter((x) => x.d).map((x) => ({ ...x, days: Math.round((x.d - today0()) / 864e5) }))
+    .filter((x) => x.days <= 30).sort((x, y) => x.days - y.days);
+  if (!due.length) return "";
+  const first = due[0], names = [...new Set(due.map((x) => x.a.firstName))];
+  const who = names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0];
+  const ended = first.days < 0;
+  const when = ended ? `ended on ${fmtDate(first.d)}` : first.days === 0 ? "ends today" : `ends in ${first.days} day${first.days === 1 ? "" : "s"} (${fmtDate(first.d)})`;
+  return `<div class="pa-expalert ${ended ? "is-ended" : ""}" role="alert">
+    <div><strong>${ended ? "⚠ Team SPIDERx membership ended" : "Team SPIDERx membership ends soon"}</strong>
+      <span>${esc(who)}'s membership ${esc(when)}. Renew in OrgMyRange to stay on the team${ended ? "" : " without a gap"}.</span></div>
+    <div class="pa-expalert-acts"><a class="btn btn-red btn-sm" href="${ORGMYRANGE}" target="_blank" rel="noopener">Renew in OrgMyRange ↗</a>
+      <button type="button" class="btn btn-outline btn-sm" data-patab="family">Membership details</button></div>
+  </div>`;
+}
+
 function membershipBlock() {
   if (selfView) return "";
   const fam = kids.filter((k) => !k.parentArcher);
@@ -1994,6 +2013,7 @@ function render() {
       <p class="muted">${coachView ? "" : `Signed in as ${esc(viewer.email)} · `}<button type="button" class="link-btn" data-signout>Sign out</button></p></div>
     ${kids.length > 1 ? `<div class="pa-tabs" role="tablist" aria-label="Choose archer">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur}" data-kid="${i}">${esc(k.firstName)}${isAdultRec(k) ? " · adult" : ""}</button>`).join("")}</div>` : ""}
   </div>
+  ${expiryAlert()}
   ${tabBar()}
   ${renewBox()}
 
