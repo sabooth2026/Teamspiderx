@@ -1666,8 +1666,8 @@ function yearStatsBlock(a, hist) {
     const anyEst = parts.some(([, e]) => e.est);
     return `<div class="ts-tile pa-ys-mid"><span class="ts-label">Hit the middle</span><span class="ts-big">${fmt(c.mid)}</span>
       <span class="ts-vs">${hasPrev ? `${delta(c.mid, p.mid)}${fmt(p.mid)} ${vsLab}` : ""}</span>
-      ${parts.length ? `<div class="pa-ys-chips">${parts.map(([, e]) => `<span class="${e.est ? "est" : ""}"><b>${fmt(e.n)}</b> ${esc(e.kind)}${e.est ? " <em>est.</em>" : ""}</span>`).join("")}</div>` : ""}
-      ${anyEst ? `<small class="muted-s">5s and Vegas 10s marked est. are worked out from the score (at least this many). Know the real count? Enter it in Scores below.</small>` : ""}</div>`;
+      ${parts.length ? `<details class="pa-ys-more"><summary>See breakdown</summary><div class="pa-ys-chips">${parts.map(([, e]) => `<span class="${e.est ? "est" : ""}"><b>${fmt(e.n)}</b> ${esc(e.kind)}${e.est ? " <em>est.</em>" : ""}</span>`).join("")}</div>
+      ${anyEst ? `<small class="muted-s">est. = worked out from the score (at least this many). Know the real count? Enter it in Scores.</small>` : ""}</details>` : ""}</div>`;
   };
   const tile = (label, val, prevVal, red, note) => `<div class="ts-tile"><span class="ts-label">${label}</span><span class="ts-big${red ? " ts-red" : ""}">${fmt(val)}</span>
     <span class="ts-vs">${hasPrev ? `${delta(val, prevVal)}${fmt(prevVal)} ${vsLab}` : note || ""}</span></div>`;
