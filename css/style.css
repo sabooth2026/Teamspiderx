@@ -2009,3 +2009,14 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
   .mem-table tr { display: grid; grid-template-columns: 1fr; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--line); }
   .mem-table td { padding: 0; border: 0; }
 }
+
+/* ---------- State flag on player cards + My Archers ---------- */
+.flag { display: inline-block; object-fit: cover; border-radius: 2px; box-shadow: 0 0 0 1px rgba(255,255,255,.35); background: #222; }
+.pcard-flag { position: absolute; left: 7%; bottom: 10px; z-index: 4; width: 15%; aspect-ratio: 3 / 2; height: auto; filter: drop-shadow(0 2px 4px rgba(0,0,0,.6)); }
+.pcard-team ~ .pcard-flag { bottom: 34px; }
+.pcard-flag-sm { width: .9em; height: .6em; margin-left: .35em; vertical-align: .08em; }
+.pa-tabs .flag { width: 18px; height: 12px; margin-left: 6px; vertical-align: -1px; }
+.pa-state { margin-top: 12px; }
+.pa-state label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-muted); }
+.pa-state-row { display: flex; gap: 8px; align-items: center; }
+.pa-state-row select { flex: 1; min-width: 0; }
