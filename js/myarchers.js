@@ -334,7 +334,9 @@ onAuthStateChanged(auth, async (user) => {
   } catch {
     kids = [];
   }
-  kids.sort((a, b) => String(a.firstName).localeCompare(String(b.firstName)));
+  // Kids first (and open first); parent / adult archers after them.
+  const grown = (a) => (a.parentArcher || a.adult ? 1 : 0);
+  kids.sort((a, b) => grown(a) - grown(b) || String(a.firstName).localeCompare(String(b.firstName)));
   // Dollar amounts are kept apart (money/{id}): the family and coaches with money access can read them.
   for (const k of kids) for (const f of ["teamFee", "rangeFee", "waiveReason"]) delete k[f];
   if (!selfView) await Promise.all(kids.map((k) => getDoc(doc(db, "money", k.id)).then((m) => {
