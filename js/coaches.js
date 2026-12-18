@@ -195,9 +195,21 @@ function openTab(name) {
   $$(".ctab").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === name));
   $$(".cpanel").forEach((p) => (p.hidden = p.id !== "panel-" + name));
   history.replaceState(null, "", "#" + name);
-  ({ roster: loadRoster, signups: loadSignups, events: loadEvents, pins: loadPins, tournaments: loadTournaments, photos: loadPhotos, coaches: loadCoaches, shop: loadShop, corner: loadCorner, logins: loadAccess }[name] || (() => {}))();
+  if (typeof moreState === "function") setTimeout(moreState, 0);
+  ({ roster: loadRoster, signups: loadSignups, events: loadEvents, pins: loadPins, tournaments: loadTournaments, photos: loadPhotos, coaches: loadCoaches, shop: loadShop, corner: loadCorner, logins: loadAccess, settings: loadRoster }[name] || (() => {}))();
 }
 $$(".ctab").forEach((b) => b.addEventListener("click", () => openTab(b.dataset.tab)));
+// "More ▾" holds the less-used tabs: light it up when one of them is open, and add up their red counts.
+function moreState() {
+  const more = $("#ctab-more"); if (!more) return;
+  const cur = (location.hash.replace("#", "") || "roster");
+  more.classList.toggle("on", !!more.querySelector(`.ctab[data-tab="${CSS.escape(cur)}"]`));
+  const n = [...more.querySelectorAll(".dd-menu .tab-badge")].filter((b) => !b.hidden && !b.closest("[hidden]")).reduce((t, b) => t + (parseInt(b.textContent, 10) || 0), 0);
+  $("#more-badge").textContent = n; $("#more-badge").hidden = !n;
+}
+new MutationObserver(moreState).observe(document.querySelector("#ctab-more .dd-menu") || document.body, { subtree: true, attributes: true, childList: true, characterData: true });
+window.addEventListener("hashchange", moreState);
+setTimeout(moreState, 0);
 
 /* ---------------- Sign-ups (from the website's Join page) ----------------
    Families fill in the Join page, then pay in OrgMyRange. A coach checks the payment there and clicks
@@ -1082,10 +1094,14 @@ function renderRoster() {
   counts.siblings = roster.filter((a) => siblingSuggestions(a).length > 0).length;
   counts.expiring = roster.filter((a) => isMember(a) && ["soon", "expired"].includes(expiryState(expiryOf(a)))).length;
   $$("#roster-filter [data-rf]").forEach((c) => { c.setAttribute("aria-pressed", c.dataset.rf === rosterFilter); c.dataset.n = counts[c.dataset.rf]; });
+  const fb = $(`#roster-filter [data-rf="${CSS.escape(rosterFilter)}"]`);
+  $("#filter-n").textContent = rosterFilter === "all" ? "" : " · 1";
+  $("#filter-chip").hidden = rosterFilter === "all";
+  $("#filter-chip").innerHTML = rosterFilter === "all" ? "" : `<button type="button" class="filter-chip" data-rf="all" aria-label="Clear filter">${esc(fb ? fb.textContent.trim() : rosterFilter)} ✕</button>`;
   $("#roster-count").textContent = `${roster.length} archer${roster.length === 1 ? "" : "s"}`;
   $("#roster-body").innerHTML = rows.length ? rows.map((a) => `
     <tr>
-      <td><div class="rname">${photoThumb(a)}<div><strong>${esc(a.firstName)} ${esc(a.lastName)}</strong>${a.parentArcher ? ` <span class="parent-tag">Adult · parent</span>` : a.adult ? ` <span class="parent-tag">Adult</span>` : ""}${a.photoRelease === false ? ` <span class="nophoto-tag">No photo release</span>` : ""}<div>${photoTag(a)}</div></div></div>${familyCell(a)}</td>
+      <td><div class="rname">${photoThumb(a)}<div><strong>${esc(a.firstName)} ${esc(a.lastName)}</strong>${a.division ? `<span class="rdiv">${esc(a.division)}</span>` : ""}${a.parentArcher ? ` <span class="parent-tag">Adult · parent</span>` : a.adult ? ` <span class="parent-tag">Adult</span>` : ""}${a.photoRelease === false ? ` <span class="nophoto-tag">No photo release</span>` : ""}<div>${photoTag(a)}</div></div></div>${familyCell(a)}</td>
       <td>${memberCell(a)}</td>
       <td><span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${a.publicShow === true}" data-show="${esc(a.id)}" aria-label="Show ${esc(a.firstName)} ${esc(a.lastName)} on the public team page"><span></span></button>${a.publicShow === true ? "Shown" : "Hidden"}</span></td>
       <td><span class="switch-wrap"><button type="button" class="switch switch-usa" role="switch" aria-checked="${a.usaTeam === true}" data-usa="${esc(a.id)}" aria-label="${esc(a.firstName)} ${esc(a.lastName)} is on Team USA"><span></span></button>${a.usaTeam === true ? `<img class="usa-star-sm" src="images/team-usa-star.webp" alt="">${esc(a.usaYear || "")}` : "No"}</span></td>
@@ -1239,7 +1255,20 @@ $("#roster-body").addEventListener("change", async (e) => {
 });
 $("#roster-filter").addEventListener("click", (e) => {
   const c = e.target.closest("[data-rf]");
-  if (c) { rosterFilter = c.dataset.rf; renderRoster(); }
+  if (c) { rosterFilter = c.dataset.rf; $("#filter-dd").open = false; renderRoster(); }
+});
+$("#filter-chip").addEventListener("click", (e) => { if (e.target.closest("[data-rf]")) { rosterFilter = "all"; renderRoster(); } });
+// Close the drop-down menus when you pick something or click elsewhere.
+document.addEventListener("click", (e) => {
+  for (const d of document.querySelectorAll("details.dd[open], details.ctab-more[open]")) {
+    if (!d.contains(e.target) || (e.target.closest(".dd-item, .ctab") && !e.target.closest("label"))) d.open = false;
+  }
+});
+// Tapping a roster row (not a switch, button, link or menu) opens the archer.
+$("#roster-body").addEventListener("click", (e) => {
+  if (e.target.closest("button, a, select, input, label, .badge-pick, .switch-wrap")) return;
+  const tr = e.target.closest("tr"), b = tr && tr.querySelector("[data-edit]");
+  if (b) openArcher(roster.find((x) => x.id === b.dataset.edit));
 });
 $("#team-show-all").addEventListener("click", () => {
   const ids = roster.filter((a) => a.publicShow !== true).map((a) => a.id);
@@ -1432,6 +1461,7 @@ function openArcher(a) {
   $("#archer-title").textContent = a ? `Edit ${a.firstName} ${a.lastName}` : "Add archer";
   for (const [k] of FIELDS) f.elements[k].value = a ? a[k] || "" : "";
   f.elements.usaTeam.checked = !!(a && a.usaTeam);
+  f.elements.photoRel.value = a && a.photoRelease === true ? "yes" : a && a.photoRelease === false ? "no" : "";
   f.elements.usaYear.value = (a && a.usaYear) || "";
   f.elements.usaDivision.value = (a && a.usaDivision) || "";
   f.elements.recText.value = recToText(a && a.records);
@@ -1464,6 +1494,7 @@ $("#archer-form").addEventListener("submit", async (e) => {
   data.whatsapp = wa.list;
   const id = f.dataset.id || rosterId(data);
   data.usaTeam = f.elements.usaTeam.checked;
+  data.photoRelease = f.elements.photoRel.value === "yes" ? true : f.elements.photoRel.value === "no" ? false : null;
   data.usaYear = f.elements.usaYear.value.trim().slice(0, 4);
   data.usaDivision = f.elements.usaDivision.value.trim().slice(0, 60);
   const rec = recFromText(f.elements.recText.value);
