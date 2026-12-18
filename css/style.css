@@ -1884,11 +1884,14 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 @media (max-width: 720px) {
   .roster-table thead { display: none; }
   .roster-table, .roster-table tbody { display: block; }
-  .roster-table tbody tr { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; padding: 12px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 12px; background: #121212; }
+  .roster-table tbody tr { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px 12px; padding: 12px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 12px; background: #121212; }
   .roster-table td { display: block; padding: 0; border: 0; }
   .roster-table td:nth-child(1) { grid-column: 1; }
   .roster-table td:nth-child(3) { grid-column: 2; grid-row: 1; align-self: center; }
   .roster-table td:nth-child(2), .roster-table td:nth-child(6), .roster-table td:nth-child(11) { grid-column: 1 / -1; }
   .roster-table td.empty { grid-column: 1 / -1; }
   .ctab-more .dd-menu { right: auto; left: 0; }
+  .roster-table td:nth-child(3) { justify-self: end; max-width: 120px; }
+  .roster-table td:nth-child(11) { display: flex; flex-wrap: wrap; gap: 6px 16px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .roster-table td:nth-child(11) > * { margin: 0 !important; }
 }
