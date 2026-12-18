@@ -9,7 +9,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
-import { pcardHTML } from "./pcard.js?v=8";
+import { pcardHTML } from "./pcard.js?v=9";
+import { stateCode, stateOptions } from "./states.js?v=1";
 import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor, INDOOR_DISTANCES, indoorDistLabel, isTenYards, TEN_YARD_MAX, SIXTY_ROUND, SIXTY_MAX, sixtyBow } from "./pins-core.js?v=6";
 import { fourhPdfFromLink, parseFourhPdf, fourhRank, fourhCat } from "./fourh.js?v=2";
 import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason, parseAsaLink, asaMenus, parseIanseoLink, computeIanseo } from "./results-core.js?v=10";
@@ -672,6 +673,7 @@ async function loadRoster(republish) {
   loadAccess().catch(() => {});
   loadLeaderboard().catch(() => {});
   if (!loadRoster.tpDone) { loadRoster.tpDone = true; autoTournamentPins().catch(() => {}); }
+  if (!loadRoster.stDone) { loadRoster.stDone = true; syncPublicStates().catch(() => {}); }
   if (!loadRoster.ccDone) { loadRoster.ccDone = true; loadCoachChallenges().then(renderCoachChallenges).catch(() => {}); }
 }
 // Tournaments parents sent from My Archers (live-scoring ones). Added to Tournaments and published to the
@@ -1198,6 +1200,7 @@ async function publishTeam() {
     if (Array.isArray(a.records) && a.records.length) o.rec = a.records;
     else if (Array.isArray(a.accomp) && a.accomp.length) o.acc = a.accomp.slice(0, 3);
     if (teamSettings.detail === "full") o.division = a.division || "";
+    if (stateCode(a.state)) o.st = stateCode(a.state);
     // Pins (only when a coach switches "Show archers' pins on the website" on)
     if (teamSettings.pinsShow) {
       const pi = Number.isInteger(a.pinIndoor) ? a.pinIndoor : -1, po = Number.isInteger(a.pinOutdoor) ? a.pinOutdoor : -1;
@@ -1394,7 +1397,7 @@ function showPendingCard(cutSrc) {
   const f = $("#archer-form"), a = cardArcher;
   const name = [f.elements.firstName.value.trim(), f.elements.lastName.value.trim()].filter(Boolean).join(" ") || "Archer";
   $("#card-adjust").hidden = false;
-  $("#card-adjust-preview").innerHTML = pcardHTML({ tag: "div", name: a ? publicName(a) : name, sub: f.elements.division?.value || (a && (a.division || a.bow)) || "",
+  $("#card-adjust-preview").innerHTML = pcardHTML({ tag: "div", st: a ? stateCode(a.state) : "", name: a ? publicName(a) : name, sub: f.elements.division?.value || (a && (a.division || a.bow)) || "",
     pi: a ? lvl(a.pinIndoor) : 0, po: a ? lvl(a.pinOutdoor) : 0, badge: a && a.badge, usa: a && a.usaTeam ? { y: a.usaYear || "" } : null, rec: a && a.records, acc: a && a.accomp, cut: cutSrc });
   applyFit();
 }
@@ -1429,7 +1432,7 @@ async function showCardAdjust(a) {
   if (!cut || cardArcher !== a) return;
   box.dataset.cut = cut;
   box.hidden = false;
-  $("#card-adjust-preview").innerHTML = pcardHTML({ tag: "div", name: publicName(a), sub: a.division || a.bow || "",
+  $("#card-adjust-preview").innerHTML = pcardHTML({ tag: "div", st: stateCode(a.state), name: publicName(a), sub: a.division || a.bow || "",
     pi: lvl(a.pinIndoor), po: lvl(a.pinOutdoor), badge: a.badge, usa: a.usaTeam ? { y: a.usaYear || "" } : null, rec: a.records, acc: a.accomp, cut });
   applyFit();
 }
@@ -1490,6 +1493,7 @@ function openArcher(a) {
   f.dataset.id = a ? a.id : "";
   $("#archer-title").textContent = a ? `Edit ${a.firstName} ${a.lastName}` : "Add archer";
   for (const [k] of FIELDS) f.elements[k].value = a ? a[k] || "" : "";
+  f.elements.state.innerHTML = stateOptions(a ? a.state : ""); // "Texas", "tx" or "TX" all pick Texas
   f.elements.usaTeam.checked = !!(a && a.usaTeam);
   f.elements.photoRel.value = a && a.photoRelease === true ? "yes" : a && a.photoRelease === false ? "no" : "";
   f.elements.usaYear.value = (a && a.usaYear) || "";
@@ -2494,7 +2498,7 @@ async function makeSubCard(p) {
   const a = roster.find((r) => r.id === keyToRoster.get(p.key));
   const cm = await cardMaker();
   const r = await cm.cutout(await cm.loadImage(p.img));
-  el.innerHTML = pcardHTML({ tag: "div", name: a ? publicName(a) : `${p.first} ${p.last}`, sub: a ? a.division || a.bow || "" : "",
+  el.innerHTML = pcardHTML({ tag: "div", st: a ? stateCode(a.state) : "", name: a ? publicName(a) : `${p.first} ${p.last}`, sub: a ? a.division || a.bow || "" : "",
     pi: a ? lvl(a.pinIndoor) : -1, po: a ? lvl(a.pinOutdoor) : -1, badge: a ? a.badge : "", usa: a && a.usaTeam ? { y: a.usaYear || "" } : null, rec: a && a.records,
     cut: r ? r.canvas.toDataURL("image/png") : "", full: r ? "" : p.img, fit: a && a.cardFit });
   p._fit = { z: 1, x: 0, y: 0, ...((a && a.cardFit) || {}) };
@@ -5368,3 +5372,12 @@ $("#members-body").addEventListener("click", (e) => {
   const t = e.target.closest("a.mem-tile"); if (t) { e.preventDefault(); document.querySelector(t.getAttribute("href"))?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
   rosterClick(e);
 });
+
+// Families can change their archer's state on My Archers; the public Our Team page catches up the next time a coach opens this page.
+async function syncPublicStates() {
+  const sn = await getDoc(doc(db, "site", "team"));
+  const pub = sn.exists() ? (JSON.parse(sn.data().data || "{}").archers || []) : [];
+  const want = roster.filter((a) => a.publicShow === true && !isAdultRec(a)).map((a) => `${publicName(a)}|${stateCode(a.state)}`).sort().join(",");
+  const have = pub.map((p) => `${p.name}|${p.st || ""}`).sort().join(",");
+  if (want !== have) await publishTeam();
+}

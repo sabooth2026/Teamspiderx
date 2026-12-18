@@ -14,7 +14,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, collection, query, where, getDocs, getDoc, doc, addDoc, setDoc, deleteDoc, updateDoc, arrayUnion, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
-import { pcardHTML } from "./pcard.js?v=8";
+import { pcardHTML } from "./pcard.js?v=9";
+import { stateCode, stateName, flagImg, stateOptions } from "./states.js?v=1";
 import { PINS, mergeChart, needText, columnFor, SIXTY_ROUND, sixtyBow } from "./pins-core.js?v=6";
 import { BE_API, eosGet } from "./results-core.js?v=10";
 
@@ -1309,6 +1310,26 @@ function divisionsOf(a) {
   return out;
 }
 // Under the player card: the archer's divisions once a birthday is on file.
+// State: the parent, the archer's own login or a coach picks it. Shows as a flag on the card and next to the name.
+function stateBox(a) {
+  const k = stateCode(a.state);
+  return `<div class="pa-state pa-divs"><label>State
+    <span class="pa-state-row"><select data-state="${esc(a.id)}" aria-label="${esc(a.firstName)}'s state">${stateOptions(k)}</select>${flagImg(k)}</span></label>
+    <p class="muted-s" style="margin:6px 0 0">Shows as a flag on ${esc(a.firstName)}'s player card${a.publicShow ? " and on Our Team" : ""}. Saves right away.</p></div>`;
+}
+root.addEventListener("change", async (e) => {
+  const sel = e.target.closest("select[data-state]");
+  if (!sel) return;
+  const a = kids.find((k) => k.id === sel.dataset.state);
+  if (!a) return;
+  const v = stateCode(sel.value);
+  sel.disabled = true;
+  try {
+    await setDoc(doc(db, "roster", a.id), { state: v, stateBy: String(viewer.email || "").toLowerCase(), stateAt: serverTimestamp() }, { merge: true });
+    a.state = v;
+    render();
+  } catch (ex) { sel.disabled = false; alert("Couldn't save the state. " + (ex && ex.message ? ex.message : "")); }
+});
 function divisionsPanel(a) {
   const dv = divisionsOf(a);
   if (!dv) return "";
@@ -1571,7 +1592,7 @@ function nextNeed(a, prog, i) {
 function cardFor(a) {
   const cut = (a.photoUrl && (a.cutUrl || cutMap[a.photoUrl])) || cutMap[(window.DEFAULT_PHOTOS || {})["elite-" + `${a.firstName} ${a.lastName}`.toLowerCase().replace(/ /g, "-")]] || "";
   return pcardHTML({ tag: "div", name: `${a.firstName} ${a.lastName}`.trim(), sub: a.division || a.bow || "", pi: lvl(a.pinIndoor), po: lvl(a.pinOutdoor),
-    badge: a.badge, usa: a.usaTeam ? { y: a.usaYear || "" } : null, rec: a.records, acc: a.accomp, cut, fit: a.cardFit });
+    badge: a.badge, usa: a.usaTeam ? { y: a.usaYear || "" } : null, rec: a.records, acc: a.accomp, cut, fit: a.cardFit, st: stateCode(a.state) });
 }
 /* ---------- Tabs: Overview · Scores · Goals · Family (remembered per browser) ----------
    Every block is tagged data-pt with the tab(s) it belongs to; CSS hides the rest. Notices and open forms show on every tab. */
@@ -2033,7 +2054,7 @@ function render() {
   <div class="pa-top">
     <div><p class="eyebrow">${coachView ? "Coach preview · what this parent sees" : "Parents"}</p><h1 class="h2">My Archers</h1>
       <p class="muted">${coachView ? "" : `Signed in as ${esc(viewer.email)} · `}<button type="button" class="link-btn" data-signout>Sign out</button></p></div>
-    ${kids.length > 1 ? `<div class="pa-tabs" role="tablist" aria-label="Choose archer">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur}" data-kid="${i}">${esc(k.firstName)}${isAdultRec(k) ? " · adult" : ""}</button>`).join("")}</div>` : ""}
+    ${kids.length > 1 ? `<div class="pa-tabs" role="tablist" aria-label="Choose archer">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur}" data-kid="${i}">${esc(k.firstName)}${isAdultRec(k) ? " · adult" : ""}${flagImg(k.state)}</button>`).join("")}</div>` : ""}
   </div>
   ${expiryAlert()}
   ${tabBar()}
@@ -2051,6 +2072,7 @@ function render() {
       <div data-pt="family" class="pa-side-group">
       ${accBox(a)}
       ${divisionsPanel(a)}
+      ${stateBox(a)}
       ${whatsappSide(a)}
       ${accessBox(a)}
       ${parentInvite()}

@@ -3,6 +3,7 @@
 // and a nameplate with the bow and jersey. The photo is only the archer, cut out of their background;
 // everything else is drawn here, so it stays sharp and updates by itself.
 import { PINS, jerseyFor } from "./pins-core.js?v=2";
+import { flagImg } from "./states.js?v=1";
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const lvl = (v) => (Number.isInteger(v) && v >= 0 && v <= 10 ? v : -1);
@@ -104,7 +105,7 @@ export function pcardHTML(a) {
   const tag = a.tag || "li";
   return `<${tag} class="pcard" style="--pc:${c};--pe:${e}">
     <div class="pcard-in">
-      <div class="pcard-photo pcard-${team}">${smokeSVG(team, a.name)}${photo}${band}${chips ? `<span class="pcard-chips">${chips}</span>` : ""}${a.usa ? `<img class="pcard-star" src="images/team-usa-star.webp" alt="Team USA${usaYear}" title="Team USA${usaYear}">` : ""}</div>
-      <div class="pcard-plate"><h2 class="pcard-name">${esc(a.name)}</h2>${sub ? `<p>${sub}</p>` : ""}${recHTML(a.rec) || accHTML(a.acc)}${pins ? `<span class="sr-only">Pins: ${pins}</span>` : ""}</div>
+      <div class="pcard-photo pcard-${team}">${smokeSVG(team, a.name)}${photo}${band}${chips ? `<span class="pcard-chips">${chips}</span>` : ""}${a.usa ? `<img class="pcard-star" src="images/team-usa-star.webp" alt="Team USA${usaYear}" title="Team USA${usaYear}">` : ""}${a.st ? flagImg(a.st, "pcard-flag") : ""}</div>
+      <div class="pcard-plate"><h2 class="pcard-name">${esc(a.name)}${a.st ? flagImg(a.st, "pcard-flag-sm") : ""}</h2>${sub ? `<p>${sub}</p>` : ""}${recHTML(a.rec) || accHTML(a.acc)}${pins ? `<span class="sr-only">Pins: ${pins}</span>` : ""}</div>
     </div></${tag}>`;
 }
