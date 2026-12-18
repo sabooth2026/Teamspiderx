@@ -902,6 +902,10 @@ function memberCell(a) {
     btn = `<button type="button" class="linkbtn linkbtn-warn" data-paydate="${esc(a.id)}">+ Add dates</button>`;
   }
   if (exp) expLine = `<div class="exp exp-${st}">${st === "expired" ? "Expired" : "Expires"} ${fmtDate(parseYmd(exp))}${st === "soon" ? " · soon" : ""}</div>`;
+  if (a.rangePaidThrough && parseYmd(a.rangePaidThrough)) {
+    const rp = parseYmd(a.rangePaidThrough), t0 = new Date(); t0.setHours(0, 0, 0, 0);
+    expLine += `<div class="exp ${rp < t0 ? "exp-expired" : ""}" title="Range monthly, from OrgMyRange">${rp < t0 ? "⚠ Range past due · paid through" : "Range paid through"} ${fmtDate(rp)}</div>`;
+  }
   if (a.plan === "monthly" && a.paidThrough && parseYmd(a.paidThrough)) {
     const pt = parseYmd(a.paidThrough), today = new Date(); today.setHours(0, 0, 0, 0);
     expLine = `<div class="exp ${pt < today ? "exp-expired" : ""}" title="From OrgMyRange">${pt < today ? "⚠ Past due · paid through" : "Paid through"} ${fmtDate(pt)}</div>` + expLine;
@@ -5010,7 +5014,7 @@ $("#st-export").addEventListener("click", () => {
    archers by email or phone (a family row can match several archers). Fee-waived and free parent archers are never
    touched; range memberships are ignored. A coach reviews every change before saving. The values each archer had
    before are kept in omPrev so "Undo last OrgMyRange import" can put them back. */
-const OM_TYPES = { yearly: "Team yearly", monthly: "Team monthly", range: "Range (ignore)", skip: "Skip" };
+const OM_TYPES = { yearly: "Team yearly", monthly: "Team monthly", range: "Range monthly", skip: "Skip" };
 let omFiles = [], omPlan = [];
 function omParseCsv(text) {
   const out = []; let row = [], cur = "", q = false;
@@ -5055,39 +5059,44 @@ async function omRead(file) {
 }
 const omWaived = (a) => !!a.feeWaived || a.memberStatus === "waived";
 function omBuild() {
-  const best = new Map(), unmatched = [];
+  const team = new Map(), range = new Map(), unmatched = [];
   for (const f of omFiles) {
-    if (f.type !== "yearly" && f.type !== "monthly") continue;
+    if (!["yearly", "monthly", "range"].includes(f.type)) continue;
     for (const r of f.rows) {
       const hits = roster.filter((a) => !a.parentArcher && (
         (r.email && [a.email, a.loginEmail].some((x) => String(x || "").trim().toLowerCase() === r.email)) ||
         (r.phone.length === 10 && String(a.phone || "").replace(/\D/g, "").slice(-10) === r.phone)));
       if (!hits.length) { unmatched.push({ ...r, file: f.name }); continue; }
+      const into = f.type === "range" ? range : team;
       for (const a of hits) {
-        const cand = { a, r, plan: f.type, file: f.name };
-        const cur = best.get(a.id);
-        if (!cur || (r.exp || "9999") > (cur.r.exp || "9999")) best.set(a.id, cand);
+        const cur = into.get(a.id);
+        if (!cur || (r.exp || "9999") > (cur.r.exp || "9999")) into.set(a.id, { a, r, plan: f.type, file: f.name });
       }
     }
   }
   const items = [];
   let waived = 0;
-  for (const c of best.values()) {
-    if (omWaived(c.a)) { waived++; continue; }
-    const { a, r, plan } = c;
-    const start = r.start || r.bought;
-    const next = { plan, memberStatus: "verified", paidDate: start || a.paidDate || "", paidThrough: r.exp || "" };
-    // Yearly: the membership ends on OrgMyRange's expiration. Monthly: OrgMyRange shows the month paid through;
-    // the 12-month membership end stays as it was (or a year from the start if none is set).
-    next.expiresDate = plan === "yearly" ? (r.exp || "") : (a.expiresDate && a.expiresDate > start ? a.expiresDate : defaultExpiry(start));
-    const keys = ["plan", "memberStatus", "paidDate", "expiresDate", "paidThrough"];
+  for (const id of new Set([...team.keys(), ...range.keys()])) {
+    const t = team.get(id), rg = range.get(id), a = (t || rg).a;
+    const next = {}, keys = [];
+    if (t && omWaived(a)) waived++;
+    if (t && !omWaived(a)) {
+      const { r, plan } = t, start = r.start || r.bought;
+      Object.assign(next, { plan, memberStatus: "verified", paidDate: start || a.paidDate || "", paidThrough: r.exp || "" });
+      // Yearly: the membership ends on OrgMyRange's expiration. Monthly: OrgMyRange shows the month paid through;
+      // the 12-month membership end stays as it was (or a year from the start if none is set).
+      next.expiresDate = plan === "yearly" ? (r.exp || "") : (a.expiresDate && a.expiresDate > start ? a.expiresDate : defaultExpiry(start));
+      keys.push("plan", "memberStatus", "paidDate", "expiresDate", "paidThrough");
+    }
+    // Range monthly: an extra payment on top of the team membership. It never changes team plan, dates or status.
+    if (rg) { Object.assign(next, { rangePlan: "monthly", rangeStart: rg.r.start || rg.r.bought || "", rangePaidThrough: rg.r.exp || "" }); keys.push("rangePlan", "rangeStart", "rangePaidThrough"); }
+    if (!keys.length) continue;
     const diff = keys.filter((k) => String(a[k] || "") !== String(next[k] || ""));
-    items.push({ ...c, next, diff, on: diff.length > 0 });
+    items.push({ a, t, rg, r: (t || rg).r, next, diff, on: diff.length > 0 });
   }
   items.sort((x, y) => (y.diff.length > 0) - (x.diff.length > 0) || norm(x.a.lastName + x.a.firstName).localeCompare(norm(y.a.lastName + y.a.firstName)));
-  const covered = new Set([...best.keys()]);
-  const missing = roster.filter((a) => !a.parentArcher && !omWaived(a) && !covered.has(a.id));
-  return { items, unmatched, waived, missing };
+  const missing = roster.filter((a) => !a.parentArcher && !omWaived(a) && !team.has(a.id));
+  return { items, unmatched, waived, missing, anyTeam: team.size > 0 };
 }
 function omRender() {
   const fileRows = omFiles.map((f, i) => `<div class="om-file"><span>${esc(f.name)}${f.bad ? ` <span class="err-s">not an OrgMyRange report</span>` : ` <span class="muted-s">· ${f.rows.length} row${f.rows.length === 1 ? "" : "s"}</span>`}</span>
@@ -5096,18 +5105,20 @@ function omRender() {
   const d = (v) => v ? fmtDate(parseYmd(v)) : "—";
   const PL = { yearly: "Yearly", monthly: "Monthly" };
   const chg = b.items.filter((x) => x.diff.length), same = b.items.filter((x) => !x.diff.length);
-  const cell = (x, k, fmt = d) => { const was = fmt(x.a[k]), now = fmt(x.next[k]); return x.diff.includes(k) ? `<span class="om-was">${esc(was)}</span> → <b>${esc(now)}</b>` : esc(now); };
+  const cell = (x, k, fmt = d) => { if (!(k in x.next)) return `<span class="muted-s">—</span>`; const was = fmt(x.a[k]), now = fmt(x.next[k]); return x.diff.includes(k) ? `<span class="om-was">${esc(was)}</span> → <b>${esc(now)}</b>` : esc(now); };
+  const via = (x) => [x.t && x.t.r.name, x.rg && x.rg.r.name].filter(Boolean).filter((v, i, l) => l.indexOf(v) === i).join(", ");
   const row = (x, i) => `<tr><td><input type="checkbox" data-omi="${i}" ${x.on ? "checked" : ""} ${x.diff.length ? "" : "disabled"}></td>
-      <td><strong>${esc(x.a.firstName)} ${esc(x.a.lastName)}</strong><span class="rdiv">via ${esc(x.r.name)}</span></td>
+      <td><strong>${esc(x.a.firstName)} ${esc(x.a.lastName)}</strong><span class="rdiv">via ${esc(via(x))}</span></td>
       <td>${cell(x, "plan", (v) => PL[v] || v || "—")}</td><td>${cell(x, "paidDate")}</td><td>${cell(x, "paidThrough")}</td><td>${cell(x, "expiresDate")}</td>
-      <td>${x.diff.includes("memberStatus") ? `<span class="om-was">${esc(x.a.memberStatus || "not confirmed")}</span> → <b>verified</b>` : "verified"}</td></tr>`;
+      <td>${!("memberStatus" in x.next) ? `<span class="muted-s">—</span>` : x.diff.includes("memberStatus") ? `<span class="om-was">${esc(x.a.memberStatus || "not confirmed")}</span> → <b>verified</b>` : "verified"}</td>
+      <td>${cell(x, "rangePaidThrough")}</td></tr>`;
   const n = omPlan.filter((x) => x.on).length;
   $("#om-save").textContent = n ? `Update ${n} archer${n === 1 ? "" : "s"}` : "Nothing to update";
   $("#om-save").disabled = !n;
   $("#om-body").innerHTML = `<div class="om-files">${fileRows}</div>
-    <p class="muted-s">Matched by email or phone. Fee-waived archers (${b.waived} matched) and free parent archers are never changed. Range memberships are ignored.</p>
+    <p class="muted-s">Matched by email or phone. Fee-waived archers keep their team membership as is (${b.waived} matched) and free parent archers are never changed. Range monthly is an extra payment: it only sets the range plan and "Range paid through", never the team membership.</p>
     <h4>${chg.length} to update</h4>
-    ${chg.length ? `<div class="om-scroll"><table class="ctable om-table"><thead><tr><th></th><th>Archer</th><th>Plan</th><th>Start</th><th>Paid through</th><th>Membership ends</th><th>Status</th></tr></thead>
+    ${chg.length ? `<div class="om-scroll"><table class="ctable om-table"><thead><tr><th></th><th>Archer</th><th>Plan</th><th>Start</th><th>Paid through</th><th>Membership ends</th><th>Status</th><th>Range paid through</th></tr></thead>
       <tbody>${b.items.map((x, i) => x.diff.length ? row(x, i) : "").join("")}</tbody></table></div>` : `<p class="muted-s">Everyone matched is already up to date.</p>`}
     ${same.length ? `<details class="om-more"><summary>${same.length} already up to date</summary><p class="muted-s">${same.map((x) => esc(x.a.firstName + " " + x.a.lastName)).join(", ")}</p></details>` : ""}
     ${b.unmatched.length ? `<div class="om-warn"><strong>${b.unmatched.length} OrgMyRange row${b.unmatched.length === 1 ? "" : "s"} matched nobody</strong><p class="muted-s">Fix the phone or email in OrgMyRange or on the Roster, then import again: ${b.unmatched.map((r) => esc(r.name)).join(", ")}</p></div>` : ""}
@@ -5138,8 +5149,9 @@ $("#om-save").addEventListener("click", async () => {
     let batch = writeBatch(db), n = 0;
     for (const x of todo) {
       const prev = {};
-      for (const k of ["plan", "memberStatus", "paidDate", "expiresDate", "paidThrough", "memberCheckedBy"]) prev[k] = x.a[k] ?? null;
-      batch.set(doc(db, "roster", x.a.id), { ...x.next, memberCheckedBy: "OrgMyRange import · " + auth.currentUser.email, memberCheckedAt: serverTimestamp(),
+      for (const k of ["plan", "memberStatus", "paidDate", "expiresDate", "paidThrough", "memberCheckedBy", "rangePlan", "rangeStart", "rangePaidThrough"]) prev[k] = x.a[k] ?? null;
+      const stamp = "memberStatus" in x.next ? { memberCheckedBy: "OrgMyRange import · " + auth.currentUser.email, memberCheckedAt: serverTimestamp() } : {};
+      batch.set(doc(db, "roster", x.a.id), { ...x.next, ...stamp,
         omPrev: prev, omImportId: importId, omSyncedAt: serverTimestamp() }, { merge: true });
       if (++n % 400 === 0) { await batch.commit(); batch = writeBatch(db); }
     }
