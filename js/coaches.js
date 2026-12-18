@@ -5014,6 +5014,8 @@ $("#st-export").addEventListener("click", () => {
    archers by email or phone (a family row can match several archers). Fee-waived and free parent archers are never
    touched; range memberships are ignored. A coach reviews every change before saving. The values each archer had
    before are kept in omPrev so "Undo last OrgMyRange import" can put them back. */
+// Range monthly prices (OrgMyRange): one archer $40, a family $65. A family amount goes on one archer only so income adds it once.
+const OM_RANGE_FEE = { single: 40, family: 65 };
 const OM_TYPES = { yearly: "Team yearly", monthly: "Team monthly", range: "Range monthly", skip: "Skip" };
 let omFiles = [], omPlan = [];
 function omParseCsv(text) {
@@ -5055,7 +5057,7 @@ async function omRead(file) {
   const rows = grid.slice(hi + 1).filter((r) => (r[ci.n] || "").trim()).map((r) => ({
     name: r[ci.n].trim(), bought: omDate(r[ci.b]), start: omDate(r[ci.s]), exp: omDate(r[ci.x]), noExp: /^0000/.test(String(r[ci.x] || "").trim()),
     phone: String(r[ci.p] || "").replace(/\D/g, "").slice(-10), email: String(r[ci.e] || "").trim().toLowerCase() }));
-  return { name: file.name, rows, type: omGuess(file.name, rows) };
+  return { name: file.name, rows, type: omGuess(file.name, rows), family: /family/i.test(file.name) };
 }
 const omWaived = (a) => !!a.feeWaived || a.memberStatus === "waived";
 function omBuild() {
@@ -5068,9 +5070,12 @@ function omBuild() {
         (r.phone.length === 10 && String(a.phone || "").replace(/\D/g, "").slice(-10) === r.phone)));
       if (!hits.length) { unmatched.push({ ...r, file: f.name }); continue; }
       const into = f.type === "range" ? range : team;
+      const fam = f.family || hits.length > 1;
+      const payer = [...hits].sort((x, y) => norm(x.firstName).localeCompare(norm(y.firstName)))[0];
       for (const a of hits) {
         const cur = into.get(a.id);
-        if (!cur || (r.exp || "9999") > (cur.r.exp || "9999")) into.set(a.id, { a, r, plan: f.type, file: f.name });
+        const fee = f.type === "range" ? (a === payer ? (fam ? OM_RANGE_FEE.family : OM_RANGE_FEE.single) : null) : undefined;
+        if (!cur || (r.exp || "9999") > (cur.r.exp || "9999")) into.set(a.id, { a, r, plan: f.type, file: f.name, fee, fam });
       }
     }
   }
@@ -5089,9 +5094,11 @@ function omBuild() {
       keys.push("plan", "memberStatus", "paidDate", "expiresDate", "paidThrough");
     }
     // Range monthly: an extra payment on top of the team membership. It never changes team plan, dates or status.
-    if (rg) { Object.assign(next, { rangePlan: "monthly", rangeStart: rg.r.start || rg.r.bought || "", rangePaidThrough: rg.r.exp || "" }); keys.push("rangePlan", "rangeStart", "rangePaidThrough"); }
+    if (rg) { Object.assign(next, { rangePlan: "monthly", rangeStart: rg.r.start || rg.r.bought || "", rangePaidThrough: rg.r.exp || "" }); keys.push("rangePlan", "rangeStart", "rangePaidThrough");
+      // Amounts only for coaches who can see money. A family's $65 sits on one archer; the others hold none.
+      if (canMoney) { next.rangeFee = rg.fee; keys.push("rangeFee"); } }
     if (!keys.length) continue;
-    const diff = keys.filter((k) => String(a[k] || "") !== String(next[k] || ""));
+    const diff = keys.filter((k) => String(a[k] ?? "") !== String(next[k] ?? ""));
     items.push({ a, t, rg, r: (t || rg).r, next, diff, on: diff.length > 0 });
   }
   items.sort((x, y) => (y.diff.length > 0) - (x.diff.length > 0) || norm(x.a.lastName + x.a.firstName).localeCompare(norm(y.a.lastName + y.a.firstName)));
@@ -5111,12 +5118,12 @@ function omRender() {
       <td><strong>${esc(x.a.firstName)} ${esc(x.a.lastName)}</strong><span class="rdiv">via ${esc(via(x))}</span></td>
       <td>${cell(x, "plan", (v) => PL[v] || v || "—")}</td><td>${cell(x, "paidDate")}</td><td>${cell(x, "paidThrough")}</td><td>${cell(x, "expiresDate")}</td>
       <td>${!("memberStatus" in x.next) ? `<span class="muted-s">—</span>` : x.diff.includes("memberStatus") ? `<span class="om-was">${esc(x.a.memberStatus || "not confirmed")}</span> → <b>verified</b>` : "verified"}</td>
-      <td>${cell(x, "rangePaidThrough")}</td></tr>`;
+      <td>${cell(x, "rangePaidThrough")}${"rangeFee" in x.next ? `<span class="rdiv">${x.diff.includes("rangeFee") ? `<span class="om-was">${esc(x.a.rangeFee != null ? money(x.a.rangeFee) + "/mo" : "no amount")}</span> → ` : ""}${x.next.rangeFee != null ? `<b>${money(x.next.rangeFee)}/mo</b>${x.rg.fam ? " family" : ""}` : "in family amount"}</span>` : ""}</td></tr>`;
   const n = omPlan.filter((x) => x.on).length;
   $("#om-save").textContent = n ? `Update ${n} archer${n === 1 ? "" : "s"}` : "Nothing to update";
   $("#om-save").disabled = !n;
   $("#om-body").innerHTML = `<div class="om-files">${fileRows}</div>
-    <p class="muted-s">Matched by email or phone. Fee-waived archers keep their team membership as is (${b.waived} matched) and free parent archers are never changed. Range monthly is an extra payment: it only sets the range plan and "Range paid through", never the team membership.</p>
+    <p class="muted-s">Matched by email or phone. Fee-waived archers keep their team membership as is (${b.waived} matched) and free parent archers are never changed. Range monthly is an extra payment: it only sets the range plan, "Range paid through"${canMoney ? " and the range amount ($40 a month for one archer, $65 for a family, kept on one archer so income counts it once)" : ""}, never the team membership.</p>
     <h4>${chg.length} to update</h4>
     ${chg.length ? `<div class="om-scroll"><table class="ctable om-table"><thead><tr><th></th><th>Archer</th><th>Plan</th><th>Start</th><th>Paid through</th><th>Membership ends</th><th>Status</th><th>Range paid through</th></tr></thead>
       <tbody>${b.items.map((x, i) => x.diff.length ? row(x, i) : "").join("")}</tbody></table></div>` : `<p class="muted-s">Everyone matched is already up to date.</p>`}
@@ -5151,7 +5158,12 @@ $("#om-save").addEventListener("click", async () => {
       const prev = {};
       for (const k of ["plan", "memberStatus", "paidDate", "expiresDate", "paidThrough", "memberCheckedBy", "rangePlan", "rangeStart", "rangePaidThrough"]) prev[k] = x.a[k] ?? null;
       const stamp = "memberStatus" in x.next ? { memberCheckedBy: "OrgMyRange import · " + auth.currentUser.email, memberCheckedAt: serverTimestamp() } : {};
-      batch.set(doc(db, "roster", x.a.id), { ...x.next, ...stamp,
+      const nx = { ...x.next };
+      if ("rangeFee" in nx) {
+        const fee = nx.rangeFee; delete nx.rangeFee;
+        if (canMoney && x.diff.includes("rangeFee")) batch.set(doc(db, "money", x.a.id), { rangeFee: fee == null ? deleteField() : fee, omPrevRangeFee: x.a.rangeFee ?? null, omImportId: importId, updatedAt: serverTimestamp(), updatedBy: auth.currentUser.email }, { merge: true });
+      }
+      batch.set(doc(db, "roster", x.a.id), { ...nx, ...stamp,
         omPrev: prev, omImportId: importId, omSyncedAt: serverTimestamp() }, { merge: true });
       if (++n % 400 === 0) { await batch.commit(); batch = writeBatch(db); }
     }
@@ -5175,6 +5187,10 @@ $("#om-undo").addEventListener("click", async () => {
       const f = { omPrev: deleteField(), omImportId: deleteField(), omSyncedAt: deleteField() };
       for (const [k, v] of Object.entries(a.omPrev)) f[k] = v == null ? deleteField() : v;
       batch.set(doc(db, "roster", a.id), f, { merge: true });
+      if (canMoney) {
+        try { const ms = await getDoc(doc(db, "money", a.id)); const m = ms.exists() ? ms.data() : null;
+          if (m && m.omImportId === last) batch.set(doc(db, "money", a.id), { rangeFee: m.omPrevRangeFee == null ? deleteField() : m.omPrevRangeFee, omPrevRangeFee: deleteField(), omImportId: deleteField() }, { merge: true }); } catch { /* */ }
+      }
     }
     await batch.commit();
     await loadRoster(true);
