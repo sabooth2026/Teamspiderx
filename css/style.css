@@ -1959,3 +1959,7 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .pa-expalert.is-ended { border-color: #7F1D1D; background: #1F0707; }
 .pa-expalert.is-ended strong { color: #F87171; }
 .pa-expalert-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.pa-mstatus { margin: 6px 0 0; }
+.pa-mrow { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.pa-mrow-h { margin: 0 0 8px; font: 700 15px/1 var(--display); letter-spacing: .1em; text-transform: uppercase; color: #D4D4D4; }
+#pa-member { scroll-margin-top: 16px; }
