@@ -178,8 +178,8 @@ onAuthStateChanged(auth, async (user) => {
   showView("app-view");
   // This browser belongs to a coach: show the waiting count on the "Coaches" menu link on every page.
   try { localStorage.setItem("spx-coach", "1"); } catch { /* */ }
-  openTab(location.hash.replace("#", "") || "roster");
-  if ((location.hash.replace("#", "") || "roster") !== "roster") { loadAccess().catch(() => {}); loadEventReqs().catch(() => {}); loadFamilyTournaments().catch(() => {}); }
+  openTab(location.hash.replace("#", "") || "inbox");
+  if ((location.hash.replace("#", "") || "inbox") !== "roster") { loadAccess().catch(() => {}); loadEventReqs().catch(() => {}); loadFamilyTournaments().catch(() => {}); }
   if (location.hash !== "#signups") loadSignups().catch(() => {}); // fills the "Sign-ups" count on the tab
   if (location.hash !== "#pins") loadPinCount().catch(() => {});
   if (canMoney && location.hash !== "#shop") loadShopOrders().catch(() => {});
@@ -189,27 +189,46 @@ onAuthStateChanged(auth, async (user) => {
 });
 
 /* ---------------- Tabs ---------------- */
+// Sections: each tab belongs to a group (the top row); the group's tabs show in the second row.
+const TAB_ALIAS = { settings: "teampage", "": "inbox" };
+const groupOf = (tab) => (document.querySelector(`.ctab[data-tab="${CSS.escape(tab)}"]`) || {}).dataset?.group || "archers";
 function openTab(name) {
-  if (name === "coaches" && !isAdmin()) name = "roster";
-  if (name === "shop" && !canMoney) name = "roster";
-  $$(".ctab").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === name));
+  name = TAB_ALIAS[name] ?? name;
+  if (!document.querySelector(`.ctab[data-tab="${CSS.escape(name)}"]`)) name = "inbox";
+  if (name === "coaches" && !isAdmin()) name = "inbox";
+  if ((name === "shop" || name === "income") && !canMoney) name = "inbox";
+  const g = groupOf(name);
+  $$(".cgroup").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.group === g)));
+  $$(".csub .ctab").forEach((b) => { b.classList.toggle("in-group", b.dataset.group === g); b.setAttribute("aria-selected", String(b.dataset.tab === name)); });
+  $(".csub").classList.toggle("csub-one", $$(`.csub .ctab[data-group="${g}"]`).filter((b) => !b.hidden).length < 2);
   $$(".cpanel").forEach((p) => (p.hidden = p.id !== "panel-" + name));
   history.replaceState(null, "", "#" + name);
-  if (typeof moreState === "function") setTimeout(moreState, 0);
-  ({ roster: loadRoster, signups: loadSignups, events: loadEvents, pins: loadPins, tournaments: loadTournaments, photos: loadPhotos, coaches: loadCoaches, shop: loadShop, corner: loadCorner, logins: loadAccess, settings: loadRoster, stats: loadStats }[name] || (() => {}))();
+  lastInGroup[g] = name;
+  setTimeout(groupState, 0);
+  ({ inbox: loadInbox, roster: loadRoster, signups: loadSignups, events: loadEvents, pins: loadPins, tournaments: loadTournaments, photos: loadPhotos, coaches: loadCoaches, shop: loadShop, corner: loadCorner, logins: loadAccess,
+    teampage: loadRoster, challenges: loadRoster, income: loadRoster, members: loadMembers, stats: loadStats }[name] || (() => {}))();
 }
+// A group opens the tab you last used in it (or its first tab).
+const lastInGroup = {};
 $$(".ctab").forEach((b) => b.addEventListener("click", () => openTab(b.dataset.tab)));
-// "More ▾" holds the less-used tabs: light it up when one of them is open, and add up their red counts.
-function moreState() {
-  const more = $("#ctab-more"); if (!more) return;
-  const cur = (location.hash.replace("#", "") || "roster");
-  more.classList.toggle("on", !!more.querySelector(`.ctab[data-tab="${CSS.escape(cur)}"]`));
-  const n = [...more.querySelectorAll(".dd-menu .tab-badge")].filter((b) => !b.hidden && !b.closest("[hidden]")).reduce((t, b) => t + (parseInt(b.textContent, 10) || 0), 0);
-  $("#more-badge").textContent = n; $("#more-badge").hidden = !n;
+$$(".cgroup").forEach((b) => b.addEventListener("click", () => {
+  const g = b.dataset.group;
+  const tabs = $$(`.csub .ctab[data-group="${g}"]`).filter((t) => !t.hidden);
+  openTab(lastInGroup[g] && tabs.some((t) => t.dataset.tab === lastInGroup[g]) ? lastInGroup[g] : (tabs[0] || {}).dataset?.tab || "inbox");
+}));
+// Red counts on each group = the counts on its tabs; Inbox = everything waiting.
+function groupState() {
+  const n = (b) => (b && !b.hidden && !(b.closest(".ctab") || {}).hidden ? parseInt(b.textContent, 10) || 0 : 0);
+  for (const g of ["archers", "money", "tourn", "web", "admin"]) {
+    const t = $$(`.csub .ctab[data-group="${g}"] .tab-badge`).filter((x) => x.id !== "mem-badge").reduce((s2, b) => s2 + n(b), 0);
+    const el = document.getElementById("g-" + g); if (el) { el.textContent = t; el.hidden = !t; }
+  }
+  const all = inboxItems().reduce((s2, x) => s2 + x.n, 0);
+  $("#g-inbox").textContent = all; $("#g-inbox").hidden = !all;
 }
-new MutationObserver(moreState).observe(document.querySelector("#ctab-more .dd-menu") || document.body, { subtree: true, attributes: true, childList: true, characterData: true });
-window.addEventListener("hashchange", moreState);
-setTimeout(moreState, 0);
+function moreState() { groupState(); }
+new MutationObserver(() => { groupState(); if (!$("#panel-inbox").hidden) renderInbox(); }).observe(document.querySelector(".csub"), { subtree: true, attributes: true, attributeFilter: ["hidden"], childList: true, characterData: true });
+$("#panel-members").addEventListener("click", (e) => { const c = e.target.closest("[data-click]"); if (c) { const t = document.querySelector(c.dataset.click); if (t) t.click(); } });
 
 /* ---------------- Sign-ups (from the website's Join page) ----------------
    Families fill in the Join page, then pay in OrgMyRange. A coach checks the payment there and clicks
@@ -644,6 +663,8 @@ async function loadRoster(republish) {
   await syncLoginEmails().catch(() => {});
   await cutMapGet().catch(() => {});
   renderRoster();
+  if (!$("#panel-members").hidden) renderMembers();
+  if (!$("#panel-inbox").hidden) renderInbox();
   // After an edit or removal, refresh the public copy so a changed name or a removed archer doesn't linger.
   if (republish) await publishTeam().catch(() => flash("The public team page didn't update. Try again.", "err"));
   publishPublicKeys().then(() => photoSubs.length && refreshPendingPhotos()).catch(() => {});
@@ -1297,7 +1318,7 @@ for (const [sel, key] of [["#team-name-mode", "nameMode"], ["#team-detail", "det
   });
 }
 
-$("#roster-body").addEventListener("click", async (e) => {
+async function rosterClick(e) {
   const fe = e.target.closest("[data-fam-edit]"), fl = e.target.closest("[data-fam-link]"), fn = e.target.closest("[data-fam-no]");
   if (fe) { const a = roster.find((x) => x.id === fe.dataset.famEdit); if (a) openFamily(a); return; }
   const sc = e.target.closest("[data-score]");
@@ -1350,7 +1371,8 @@ $("#roster-body").addEventListener("click", async (e) => {
     flash(`${a.firstName} ${a.lastName} removed.`);
     loadRoster(true);
   }
-});
+}
+$("#roster-body").addEventListener("click", rosterClick);
 
 /* Player card framing (Roster → Edit): zoom and move the archer inside their card. Saved as cardFit {z, x, y}. */
 let cutMapCache = null, cardFit = { z: 1, x: 0, y: 0 }, cardArcher = null, pendingPhoto = null;
@@ -3650,7 +3672,9 @@ function updateCoachAlert() {
     return n ? `<button type="button" class="coach-alert-item" data-alert-tab="${tab}" data-alert-box="${box}"><strong>${n}</strong> ${n === 1 ? one : many}</button>` : "";
   }).filter(Boolean);
   const bar = $("#coach-alert");
-  bar.hidden = !items.length;
+  bar.hidden = true; // the Inbox section replaces this strip
+  if (!$("#panel-inbox").hidden) renderInbox();
+  groupState();
   bar.innerHTML = items.length ? `<span class="coach-alert-lab">Waiting for you</span>${items.join("")}` : "";
 }
 const alertObs = new MutationObserver(() => updateCoachAlert());
@@ -5241,4 +5265,106 @@ $("#om-undo").addEventListener("click", async () => {
     await loadRoster(true);
     flash(`Undone: ${hit.length} archer${hit.length === 1 ? "" : "s"} are back to their earlier membership details.`);
   } catch (err) { flash("Couldn't undo: " + err.message, "err"); }
+});
+
+/* ---------------- Inbox: everything waiting for a coach, in one list ---------------- */
+const INBOX_INFO = {
+  "signup-badge": ["Sign-ups", "Check the payment in OrgMyRange, then mark Paid or Verified."],
+  "acc-badge": ["My Archers logins", "Check with the family, tick their archer(s), then approve."],
+  "pin-badge": ["Pins", "Parents reported a pin. Check the score and approve."],
+  "famt-badge": ["Results", "Tournaments or scores families sent from My Archers."],
+  "evreq-badge": ["Upcoming", "Tournaments parents want on the homepage list."],
+  "photo-badge": ["Photos", "Player card photos from parents."],
+  "accm-badge": ["Roster", "Card accomplishments families added."],
+  "creq-badge": ["Coaches", "Someone asked for a coach account."],
+  "shop-badge": ["Archémon orders", "Card orders that need a coach."]
+};
+// Memberships ending within 30 days, past due, or not paying yet, grouped by family.
+function memberState() {
+  const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+  const fams = new Map();
+  for (const a of roster) {
+    if (a.parentArcher || !a.firstName) continue;
+    const k = a.familyId || a.id;
+    if (!fams.has(k)) fams.set(k, []);
+    fams.get(k).push(a);
+  }
+  const ending = [], pastDue = [], notPaying = [];
+  for (const list of fams.values()) {
+    const paying = list.filter((a) => isMember(a) && !omWaived(a));
+    const ends = paying.map((a) => parseYmd(expiryOf(a))).filter(Boolean).sort((x, y) => x - y)[0];
+    if (ends) { const d = Math.round((ends - t0) / 864e5); if (d <= 30) ending.push({ list: paying, d, date: ends }); }
+    const due = paying.map((a) => { const p = a.plan === "monthly" ? parseYmd(a.paidThrough) : null, r = parseYmd(a.rangePaidThrough);
+      return [p && p < t0 ? ["Team", p] : null, r && r < t0 ? ["Range", r] : null]; }).flat().filter(Boolean);
+    if (due.length) pastDue.push({ list: paying, due: due.sort((x, y) => x[1] - y[1])[0] });
+    const np = list.filter((a) => !isMember(a) && !omWaived(a));
+    if (np.length) notPaying.push({ list: np });
+  }
+  ending.sort((x, y) => x.d - y.d);
+  return { ending, pastDue, notPaying };
+}
+function inboxItems() {
+  const out = [];
+  for (const [id, , , tab, box] of [...ALERTS, ["shop-badge", "", "", "shop", ""]]) {
+    const b = document.getElementById(id);
+    if (!b || b.hidden || (b.closest(".ctab") || {}).hidden) continue;
+    const n = parseInt(b.textContent, 10) || 0;
+    if (n) out.push({ n, tab, box, what: INBOX_INFO[id][0], note: INBOX_INFO[id][1], one: (ALERTS.find((x) => x[0] === id) || [])[1], many: (ALERTS.find((x) => x[0] === id) || [])[2] });
+  }
+  if (roster.length) {
+    const m = memberState();
+    if (m.ending.length) out.push({ n: m.ending.length, tab: "members", box: "#mem-ending", what: "Memberships", warn: true,
+      title: `${m.ending.length} famil${m.ending.length === 1 ? "y" : "ies"}: membership ends within 30 days`,
+      note: m.ending.slice(0, 3).map((f) => `${f.list.map((a) => a.firstName).join(", ")} ${f.list[0].lastName} · ${f.d < 0 ? "ended" : "ends"} ${fmtDate(f.date, false)}`).join(" · ") });
+    if (m.pastDue.length) out.push({ n: m.pastDue.length, tab: "members", box: "#mem-due", what: "Memberships", warn: true,
+      title: `${m.pastDue.length} famil${m.pastDue.length === 1 ? "y is" : "ies are"} past due`, note: "Monthly payment missed (from the OrgMyRange import)." });
+  }
+  return out;
+}
+function renderInbox() {
+  const items = inboxItems();
+  const n = items.reduce((s2, x) => s2 + x.n, 0);
+  $("#inbox-n").textContent = n ? `· ${n}` : "";
+  $("#inbox-list").innerHTML = items.length ? items.map((x) => `<div class="inbox-item${x.warn ? " is-warn" : ""}">
+      <span class="inbox-kind">${esc(x.what)}</span>
+      <div class="inbox-txt"><strong>${esc(x.title || `${x.n} ${x.n === 1 ? (x.one || "item") : (x.many || "items")}`)}</strong><span class="muted-s">${esc(x.note)}</span></div>
+      <button type="button" class="btn ${x.warn ? "btn-outline" : "btn-red"} btn-sm" data-alert-tab="${x.tab}" data-alert-box="${esc(x.box || "")}">Open</button></div>`).join("")
+    : `<div class="inbox-empty"><strong>You're all caught up ✓</strong><span class="muted-s">Nothing is waiting for a coach right now.</span></div>`;
+}
+async function loadInbox() {
+  renderInbox();
+  if (!roster.length) { try { await loadRoster(); } catch { /* */ } }
+  renderInbox(); groupState();
+}
+$("#inbox-list").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-alert-tab]");
+  if (!b) return;
+  openTab(b.dataset.alertTab);
+  const box = b.dataset.alertBox;
+  setTimeout(() => { const el = box && document.querySelector(box); if (el && !el.hidden) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 400);
+});
+
+/* ---------------- Memberships: ending soon, past due, not paying yet ---------------- */
+async function loadMembers() {
+  if (!roster.length) { $("#members-body").innerHTML = `<p class="muted-s">Loading…</p>`; await loadRoster(); }
+  renderMembers();
+}
+function renderMembers() {
+  const m = memberState();
+  const PL = { yearly: "Yearly", monthly: "Monthly" };
+  const names = (l) => `${l.map((a) => esc(a.firstName)).join(", ")} <span class="muted-s">${esc(l[0].lastName || "")}</span>`;
+  const plan = (l) => { const a = l[0]; return [PL[a.plan] || "", l.length > 1 ? `${Math.min(l.length, 3)} archers` : ""].filter(Boolean).join(" · ") || "—"; };
+  const acts = (l) => `<button type="button" class="link-btn" data-paydate="${esc(l[0].id)}">Edit membership</button>${payMailLink(l[0])}`;
+  const table = (id, title, rows, empty) => `<section class="mem-sec" id="${id}"><h3 class="evreq-h">${title} <span class="muted-s">· ${rows.length}</span></h3>
+    ${rows.length ? `<table class="ctable mem-table"><tbody>${rows.join("")}</tbody></table>` : `<p class="muted-s">${empty}</p>`}</section>`;
+  const tile = (n, lab, href) => `<a class="st-tile mem-tile" href="${href}"><b>${n}</b><span>${lab}</span></a>`;
+  $("#mem-badge").textContent = m.ending.length + m.pastDue.length; $("#mem-badge").hidden = !(m.ending.length + m.pastDue.length);
+  $("#members-body").innerHTML = `<div class="st-tiles mem-tiles">${tile(m.ending.length, "Ending in 30 days", "#mem-ending")}${tile(m.pastDue.length, "Past due", "#mem-due")}${tile(m.notPaying.reduce((s2, f) => s2 + f.list.length, 0), "Archers not paying yet", "#mem-none")}</div>
+    ${table("mem-ending", "Ending in 30 days", m.ending.map((f) => `<tr><td>${names(f.list)}</td><td>${esc(plan(f.list))}</td><td class="${f.d < 0 ? "exp-expired" : "mem-soon"}">${f.d < 0 ? "Ended" : "Ends"} ${esc(fmtDate(f.date))} · ${f.d < 0 ? `${-f.d} days ago` : f.d === 0 ? "today" : `${f.d} days`}</td><td class="row-actions">${acts(f.list)}</td></tr>`), "No memberships end in the next 30 days.")}
+    ${table("mem-due", "Past due", m.pastDue.map((f) => `<tr><td>${names(f.list)}</td><td>${esc(plan(f.list))}</td><td class="exp-expired">${esc(f.due[0])} paid through ${esc(fmtDate(f.due[1]))}</td><td class="row-actions">${acts(f.list)}</td></tr>`), "No missed payments. Past due comes from the OrgMyRange import.")}
+    ${table("mem-none", "Not paying yet", m.notPaying.map((f) => `<tr><td>${names(f.list)}</td><td>—</td><td class="muted-s">Not confirmed</td><td class="row-actions">${acts(f.list)}</td></tr>`), "Everyone is paid or fee-waived.")}`;
+}
+$("#members-body").addEventListener("click", (e) => {
+  const t = e.target.closest("a.mem-tile"); if (t) { e.preventDefault(); document.querySelector(t.getAttribute("href"))?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+  rosterClick(e);
 });
