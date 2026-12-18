@@ -55,6 +55,7 @@ function signInView(msg) {
     <h1 class="h2">${create ? "Create your login" : renewOpen ? "Sign in to renew" : "Sign in to My Archers"}</h1>
     <p class="lead">${create ? "Use any email. If it's not the one on the roster, a coach approves it once." : renewOpen ? "Use the email you gave the team. Your archers and details are filled in for you to check." : "For SPIDERx parents, family and archers."}</p>
     <button class="pa-google" type="button" data-google>${GOOGLE_SVG}<span>Continue with Google</span></button>
+    ${(window.navigator.standalone || matchMedia("(display-mode: standalone)").matches) && /iPhone|iPad|iPod/.test(navigator.userAgent) ? `<p class="muted-s pa-app-note">In the Team SPIDERx app on iPhone, email and password sign-in works best. If Google doesn't bring you back here, use your email instead.</p>` : ""}
     <div class="pa-or">or use your email</div>
     <form id="pa-pwform" novalidate>
       <label class="field"><span>Email</span><input type="email" name="email" autocomplete="email" required maxlength="120" value="${esc(saved)}"></label>
