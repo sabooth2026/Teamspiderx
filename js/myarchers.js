@@ -1589,7 +1589,12 @@ function setTab(t) {
 root.addEventListener("click", (e) => {
   const b = e.target.closest("[data-patab]");
   if (b && (b.closest(".pa-tabbar") || b.closest(".pa-expalert"))) setTab(b.dataset.patab);
-  if (b && b.closest(".pa-expalert")) { const m = document.getElementById("pa-member"); if (m) m.scrollIntoView({ behavior: "smooth", block: "start" }); }
+  if (b && b.closest(".pa-expalert")) {
+    // Scroll to the Membership box, below the sticky site header.
+    const m = document.getElementById("pa-member"), hd = document.querySelector(".site-header");
+    const off = hd && ["sticky", "fixed"].includes(getComputedStyle(hd).position) ? hd.getBoundingClientRect().height : 0;
+    if (m) window.scrollTo({ top: m.getBoundingClientRect().top + window.scrollY - off - 12, behavior: "smooth" });
+  }
   // Buttons elsewhere that open a form jump to the tab where it shows.
   if (e.target.closest("[data-addpanel]") && paTab !== "scores" && paTab !== "family") setTab("scores");
 });
