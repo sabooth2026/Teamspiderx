@@ -1951,3 +1951,11 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .om-warn { margin-top: 12px; padding: 10px 12px; border: 1px solid #5C4A10; background: #1A1405; border-radius: 8px; }
 .om-more { margin-top: 10px; } .om-more summary { cursor: pointer; color: #D4D4D4; }
 .err-s { color: #EF4444; font-size: 13px; }
+
+/* ---------- My Archers: membership ending alert ---------- */
+.pa-expalert { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 20px; margin: 0 0 16px; padding: 14px 16px; border: 1px solid #7A5A10; background: #1F1806; border-radius: 12px; }
+.pa-expalert strong { display: block; color: #F5B942; font-size: 16px; margin-bottom: 2px; }
+.pa-expalert span { color: #E5E5E5; font-size: 15px; line-height: 1.45; }
+.pa-expalert.is-ended { border-color: #7F1D1D; background: #1F0707; }
+.pa-expalert.is-ended strong { color: #F87171; }
+.pa-expalert-acts { display: flex; flex-wrap: wrap; gap: 8px; }
