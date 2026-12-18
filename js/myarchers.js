@@ -443,7 +443,7 @@ function historyFor(a) {
   const out = [];
   for (const p of results) {
     // A family-entered score a coach approved: the family already sees their own entry, so skip the public copy.
-    if (String(p.id).startsWith("fam-") && logs.some((l) => "fam-" + l.id === p.id)) continue;
+    if (String(p.id).startsWith("fam-") && (p.famIds || [String(p.id).slice(4)]).some((id) => logs.some((l) => l.id === id && l.rosterId === a.id))) continue;
     const mine = (s) => s.rows.filter((r) => nameKey(r.name) === key);
     const qualSec = p.sections.find((s) => !s.bracket && mine(s).length);
     const brSec = p.sections.find((s) => s.bracket && mine(s).length);

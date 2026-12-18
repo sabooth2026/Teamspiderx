@@ -1658,7 +1658,8 @@ async function loadFamilyTournaments() {
   ]);
   famReviewed = (rev && rev.exists() && rev.data().ids) || [];
   famReqs = rq ? rq.docs.map((d) => ({ id: d.id, ...d.data() })) : [];
-  const published = new Set(pub ? pub.docs.map((d) => d.id) : []);
+  // A family score merged into another family's entry for the same tournament is listed in that entry's famIds.
+  const published = new Set(pub ? pub.docs.flatMap((d) => { if (!d.id.startsWith("fam-")) return [d.id]; try { return [d.id, ...(JSON.parse(d.data().data).famIds || []).map((x) => "fam-" + x)]; } catch { return [d.id]; } }) : []);
   famEntries = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
     .filter((l) => !published.has("fam-" + l.id) && !famReviewed.includes(l.id))
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
@@ -1712,8 +1713,31 @@ $("#famt-list").addEventListener("click", async (ev) => {
         keys: [a ? nameKey(a.firstName, a.lastName) : l.rosterId], updated: new Date().toISOString()
       };
       if (l.link) payload.link = l.link;
-      await setDoc(doc(db, "results", "fam-" + l.id), { data: JSON.stringify(payload), updatedAt: serverTimestamp() });
-      flash(`Approved: ${row.name} · ${l.name} is on the Results page.`);
+      row.fid = l.id;
+      // Same tournament (same date and name, ignoring spaces and capitals) already approved for another family:
+      // add this archer's score to that entry, so the tournament shows and counts once.
+      const tkey = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      let merged = null;
+      for (const d of (await getDocs(collection(db, "results"))).docs) {
+        if (!d.id.startsWith("fam-")) continue;
+        try { const p = JSON.parse(d.data().data); if (p.startDate === l.date && tkey(p.name) === tkey(l.name)) { merged = { id: d.id, p }; break; } } catch { /* */ }
+      }
+      if (merged) {
+        const p = merged.p, k = a ? nameKey(a.firstName, a.lastName) : l.rosterId;
+        const sec = p.sections[0];
+        sec.rows = sec.rows.filter((r) => nameKey(r.name, "") !== nameKey(row.name, "")).concat(row);
+        p.famIds = [...new Set([...(p.famIds || [String(p.extId || p.id.slice(4))]), l.id])];
+        p.keys = [...new Set([...(p.keys || []), k])];
+        if (!p.link && l.link) p.link = l.link;
+        if (!p.location && l.location) p.location = l.location;
+        p.updated = new Date().toISOString();
+        await setDoc(doc(db, "results", merged.id), { data: JSON.stringify(p), updatedAt: serverTimestamp() });
+        flash(`Approved: ${row.name} added to ${p.name} on the Results page, with ${sec.rows.length - 1} other SPIDERx archer${sec.rows.length === 2 ? "" : "s"}.`);
+      } else {
+        payload.famIds = [l.id];
+        await setDoc(doc(db, "results", "fam-" + l.id), { data: JSON.stringify(payload), updatedAt: serverTimestamp() });
+        flash(`Approved: ${row.name} · ${l.name} is on the Results page.`);
+      }
       if ($("#famres-box")) loadFamResults().catch(() => {});
     }
   } catch (err) { flash("Couldn't save: " + err.message, "err"); }
@@ -1770,7 +1794,7 @@ async function loadFamResults() {
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-famres-rm]");
   if (!b) return;
-  if (!confirm("Take this off the Results page? It goes back to \"Sent by families\", where you can approve it again or keep it private.")) return;
+  if (!confirm("Take this off the Results page? Every family score in it goes back to \"Sent by families\", where you can approve it again or keep it private.")) return;
   try { await deleteDoc(doc(db, "results", b.dataset.famresRm)); flash("Removed from the Results page. It's back in Sent by families."); }
   catch (err) { flash("Couldn't remove: " + err.message, "err"); }
   loadFamResults().catch(() => {}); loadFamilyTournaments().catch(() => {});
