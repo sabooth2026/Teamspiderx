@@ -196,7 +196,7 @@ function openTab(name) {
   $$(".cpanel").forEach((p) => (p.hidden = p.id !== "panel-" + name));
   history.replaceState(null, "", "#" + name);
   if (typeof moreState === "function") setTimeout(moreState, 0);
-  ({ roster: loadRoster, signups: loadSignups, events: loadEvents, pins: loadPins, tournaments: loadTournaments, photos: loadPhotos, coaches: loadCoaches, shop: loadShop, corner: loadCorner, logins: loadAccess, settings: loadRoster }[name] || (() => {}))();
+  ({ roster: loadRoster, signups: loadSignups, events: loadEvents, pins: loadPins, tournaments: loadTournaments, photos: loadPhotos, coaches: loadCoaches, shop: loadShop, corner: loadCorner, logins: loadAccess, settings: loadRoster, stats: loadStats }[name] || (() => {}))();
 }
 $$(".ctab").forEach((b) => b.addEventListener("click", () => openTab(b.dataset.tab)));
 // "More ▾" holds the less-used tabs: light it up when one of them is open, and add up their red counts.
@@ -4883,4 +4883,119 @@ document.addEventListener("click", async (e) => {
     showResults(id);
   } catch (err) { flash("Couldn't save: " + err.message, "err"); }
   finally { btn.disabled = false; }
+});
+
+/* ---------------- Stats (coaches only): every archer's season side by side ----------------
+   Counted from the same results as the public Results page (plus adults' private results). Results are matched
+   to the roster by name with spaces, dashes and case ignored, so "El Abid" and "El-Abid" count as one archer.
+   Names that match nobody on the roster are listed so a coach can fix the spelling. */
+let stPubs = null, stSort = { k: "t", dir: -1 };
+async function loadStats() {
+  const box = $("#st-body");
+  if (!roster.length) { try { await loadRoster(); } catch { /* */ } }
+  if (!stPubs) {
+    box.innerHTML = `<tr><td colspan="6" class="empty">Loading results…</td></tr>`;
+    const pubs = (await getDocs(collection(db, "results"))).docs.map((d) => { try { return JSON.parse(d.data().data); } catch { return null; } })
+      .filter((p) => p && p.id && p.startDate && Array.isArray(p.sections) && p.status !== "live");
+    const ids = new Set(pubs.map((p) => p.id));
+    for (const a of roster.filter(isAdultRec)) {
+      try { const sn = await getDoc(doc(db, "presults", a.id)); if (sn.exists()) for (const e of JSON.parse(sn.data().data || "{}").entries || []) if (e && e.id && e.startDate && Array.isArray(e.sections) && !ids.has(e.id)) { ids.add(e.id); pubs.push(e); } } catch { /* none */ }
+    }
+    stPubs = pubs;
+    const years = [...new Set(pubs.map((p) => p.startDate.slice(0, 4)))].sort().reverse();
+    const now = String(new Date().getFullYear());
+    if (!years.includes(now)) years.unshift(now);
+    $("#st-year").innerHTML = years.map((y) => `<option>${y}</option>`).join("");
+  }
+  renderStats();
+}
+function stCompute(year) {
+  const today = new Date(), cut = `${+year - 1}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const isNow = +year === today.getFullYear();
+  const byKey = new Map(roster.filter((a) => a.firstName).map((a) => [nameKey(a.firstName, a.lastName), a]));
+  const per = new Map(), unmatched = new Map();
+  let tours = 0;
+  const get = (k) => per.get(k) || (per.set(k, { t: 0, prev: 0, g: 0, s: 0, b: 0, top10: 0, pct: 0, pn: 0, pts: 0, last: "", cat: "" }), per.get(k));
+  for (const p of stPubs) {
+    const y = p.startDate.slice(0, 4);
+    const inYear = y === year, inPrev = y === String(+year - 1) && (!isNow || p.startDate <= cut);
+    if (!inYear && !inPrev) continue;
+    if (inYear) tours++;
+    const br = p.sections.find((s) => s.bracket && s.rows.length), main = p.sections[p.sections.length - 1];
+    const all = p.sections.flatMap((s) => s.rows);
+    const names = new Map();
+    for (const r of all) { const k = nameKey(r.name, ""); if (k && !names.has(k)) names.set(k, r.name); }
+    for (const [k, nm] of names) {
+      if (!byKey.has(k)) { if (inYear) unmatched.set(nm, (unmatched.get(nm) || 0) + 1); continue; }
+      const o = get(k);
+      if (inPrev) { o.prev++; continue; }
+      o.t++;
+      const same = (r) => nameKey(r.name, "") === k;
+      const bro = br && br.rows.find(same), mr = main.rows.find(same) || all.find(same);
+      const rk = (bro && bro.rank) || (mr && mr.rank) || null, of = mr && mr.of;
+      if (rk === 1) o.g++; else if (rk === 2) o.s++; else if (rk === 3) o.b++;
+      if (rk && rk <= 10) o.top10++;
+      if (rk && of > 1) { o.pct += 1 - (rk - 1) / (of - 1); o.pn++; }
+      const sc = p.sections.filter((s) => !s.bracket).flatMap((s) => s.rows).filter((r) => same(r) && r.arrows && r.total);
+      if (sc.length) o.pts += Math.max(...sc.map((r) => r.total));
+      if (p.startDate > o.last) { o.last = p.startDate; o.cat = (mr && mr.cat) || ""; }
+    }
+  }
+  const rows = [...byKey].map(([k, a]) => { const o = per.get(k) || { t: 0, prev: 0, g: 0, s: 0, b: 0, top10: 0, pn: 0, pct: 0, pts: 0, last: "", cat: "" };
+    return { a, ...o, beat: o.pn ? Math.round(o.pct / o.pn * 100) : null, bow: lbBow(a.division) || lbBow(o.cat) || "Other" }; });
+  return { rows, unmatched, tours, isNow };
+}
+const stDate = (s) => s ? fmtDate(new Date(s + "T12:00:00"), false) : "—";
+function renderStats() {
+  if (!stPubs) return;
+  const year = $("#st-year").value, { rows, unmatched, tours, isNow } = stCompute(year);
+  const shot = rows.filter((r) => r.t);
+  const today = new Date(), daysAgo = (s) => s ? Math.floor((today - new Date(s + "T12:00:00")) / 864e5) : 1e9;
+  const month = `${year}-${String(today.getMonth() + 1).padStart(2, "0")}`;
+  const quiet = isNow ? shot.filter((r) => daysAgo(r.last) > 75).sort((x, y) => x.last.localeCompare(y.last)) : [];
+  const tile = (n, l, s) => `<div class="st-tile"><b>${n}</b><span>${l}</span><small>${s}</small></div>`;
+  $("#st-tiles").innerHTML = tile(tours, "Tournaments", isNow ? `${year} so far` : year) + tile(shot.length, "Archers shot", "in at least one")
+    + (isNow ? tile(shot.filter((r) => r.last.startsWith(month)).length, "Shot this month", today.toLocaleDateString("en-US", { month: "long" })) + tile(quiet.length, "Quiet lately", "no tournament in 75+ days")
+      : tile(shot.reduce((t, r) => t + r.g, 0), "1st places", "all archers") + tile(shot.reduce((t, r) => t + r.g + r.s + r.b, 0), "Podiums", "1st, 2nd or 3rd"));
+  // Filters
+  const q = norm($("#st-search").value), bow = $("#st-bow").value, age = $("#st-age").value, showAll = $("#st-all").checked;
+  let list = rows.filter((r) => (showAll || r.t) && (!bow || r.bow === bow) && (!age || (age === "adult") === isAdultRec(r.a))
+    && (!q || norm(`${r.a.firstName} ${r.a.lastName} ${r.a.division}`).includes(q)));
+  const val = { name: (r) => norm(r.a.lastName + r.a.firstName), t: (r) => r.t, med: (r) => r.g * 1e4 + r.s * 100 + r.b, top10: (r) => r.top10, beat: (r) => r.beat ?? -1, last: (r) => r.last || "" }[stSort.k];
+  list.sort((x, y) => { const a = val(x), b = val(y); const c = a < b ? -1 : a > b ? 1 : 0; return (c * stSort.dir) || norm(x.a.lastName).localeCompare(norm(y.a.lastName)); });
+  $$(".st-table th[data-sort]").forEach((th) => th.setAttribute("aria-sort", th.dataset.sort === stSort.k ? (stSort.dir > 0 ? "ascending" : "descending") : "none"));
+  const bar = (p) => p == null ? `<span class="muted-s">—</span>` : `<span class="st-bar"><i style="width:${p}%" class="${p >= 80 ? "hi" : p >= 55 ? "mid" : ""}"></i></span><b>${p}%</b>`;
+  const delta = (r) => { const d = r.t - r.prev; return `<small class="st-d ${d > 0 ? "up" : d < 0 ? "down" : ""}">${d > 0 ? "+" : ""}${d} vs ${+year - 1}</small>`; };
+  window._stList = list; window._stYear = year;
+  $("#st-body").innerHTML = list.length ? list.map((r) => `<tr data-st="${esc(r.a.id)}">
+      <td><a href="myarchers.html?view=${encodeURIComponent(r.a.id)}" target="_blank" rel="noopener"><strong>${esc(r.a.firstName)} ${esc(r.a.lastName)}</strong></a><span class="rdiv">${esc(r.a.division || r.bow)}</span></td>
+      <td><strong>${r.t}</strong>${delta(r)}</td>
+      <td class="st-med"><span class="g">●${r.g}</span> <span class="s">●${r.s}</span> <span class="b">●${r.b}</span></td>
+      <td>${r.top10}</td><td class="st-beat">${bar(r.beat)}</td><td>${stDate(r.last)}</td></tr>`).join("")
+    : `<tr><td colspan="6" class="empty">No archers match.</td></tr>`;
+  $("#st-foot").textContent = `Showing ${list.length} of ${shot.length} who shot in ${year}${showAll ? " (plus roster archers with none)" : ""}. "vs ${+year - 1}" counts last year's tournaments${isNow ? " up to today's date" : ""}. Avg. field beaten: 100% = won, 0% = last place.`;
+  // Side cards
+  const card = (title, items, note = "", cls = "") => `<section class="st-card ${cls}"><h4>${title}</h4>${items.length ? items.map(([a, b]) => `<div class="st-li"><span>${a}</span><b>${b}</b></div>`).join("") : `<p class="muted-s">None yet.</p>`}${note ? `<p class="muted-s">${note}</p>` : ""}</section>`;
+  const nm = (r) => `<a href="myarchers.html?view=${encodeURIComponent(r.a.id)}" target="_blank" rel="noopener">${esc(r.a.firstName)} ${esc(r.a.lastName)}</a>`;
+  const golds = shot.filter((r) => r.g).sort((x, y) => y.g - x.g || y.s - x.s).slice(0, 5);
+  const jump = shot.filter((r) => r.t > r.prev).sort((x, y) => (y.t - y.prev) - (x.t - x.prev) || y.t - x.t).slice(0, 5);
+  let side = card("Most 1st places", golds.map((r) => [nm(r), r.g]))
+    + card(`Biggest jump vs ${+year - 1}`, jump.map((r) => [nm(r), `${r.prev} → ${r.t}`]), `Tournaments shot${isNow ? ", up to the same date each year" : ""}.`);
+  if (isNow) side += card("Quiet lately", quiet.slice(0, 8).map((r) => [nm(r), stDate(r.last)]), quiet.length > 8 ? `And ${quiet.length - 8} more. Shot this year, but no tournament in 75+ days.` : "Shot this year, but no tournament in 75+ days.");
+  if (unmatched.size) side += card("Not matched to the roster", [...unmatched].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([n, c]) => [esc(n), c]),
+    "These names in the results don't match anyone on the roster (spaces, dashes and capitals are already ignored). Usually a nickname or a typo: fix the name on the Roster, or tell me to add a nickname match.", "warn");
+  $("#st-side").innerHTML = side;
+}
+$("#st-year").addEventListener("change", renderStats);
+["#st-search", "#st-bow", "#st-age", "#st-all"].forEach((s) => $(s).addEventListener(s === "#st-search" ? "input" : "change", renderStats));
+$$(".st-table th[data-sort]").forEach((th) => th.addEventListener("click", () => {
+  const k = th.dataset.sort; stSort = stSort.k === k ? { k, dir: -stSort.dir } : { k, dir: k === "name" ? 1 : -1 }; renderStats();
+}));
+$("#st-export").addEventListener("click", () => {
+  const list = window._stList || [], y = window._stYear || "";
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const csv = [["Archer", "Division", `Tournaments ${y}`, `Tournaments ${+y - 1} (same date)`, "1st", "2nd", "3rd", "Top 10", "Avg field beaten %", "Last shot"].map(q).join(",")]
+    .concat(list.map((r) => [`${r.a.firstName} ${r.a.lastName}`, r.a.division || "", r.t, r.prev, r.g, r.s, r.b, r.top10, r.beat ?? "", r.last].map(q).join(","))).join("\r\n");
+  const u = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  const l = document.createElement("a"); l.href = u; l.download = `SPIDERx-stats-${y}.csv`; l.click(); setTimeout(() => URL.revokeObjectURL(u), 2000);
 });
