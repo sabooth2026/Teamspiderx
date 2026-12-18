@@ -1589,6 +1589,7 @@ function setTab(t) {
 root.addEventListener("click", (e) => {
   const b = e.target.closest("[data-patab]");
   if (b && (b.closest(".pa-tabbar") || b.closest(".pa-expalert"))) setTab(b.dataset.patab);
+  if (b && b.closest(".pa-expalert")) { const m = document.getElementById("pa-member"); if (m) m.scrollIntoView({ behavior: "smooth", block: "start" }); }
   // Buttons elsewhere that open a form jump to the tab where it shows.
   if (e.target.closest("[data-addpanel]") && paTab !== "scores" && paTab !== "family") setTab("scores");
 });
@@ -1931,6 +1932,7 @@ function expiryAlert() {
   </div>`;
 }
 
+const nameList = (l) => l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l[l.length - 1] : (l[0] || "");
 function membershipBlock() {
   if (selfView) return "";
   const fam = kids.filter((k) => !k.parentArcher);
@@ -1941,29 +1943,44 @@ function membershipBlock() {
   const waived = fam.length && fam.every((a) => a.memberStatus === "waived" || a.feeWaived);
   const sum = (f) => fam.reduce((n, a) => n + (+a[f] || 0), 0);
   const team = sum("teamFee"), range = sum("rangeFee");
-  const plan = (fam.find((a) => a.plan) || {}).plan, rplan = (fam.find((a) => a.rangePlan) || {}).rangePlan || plan;
+  const plan = (fam.find((a) => a.plan) || {}).plan;
   const per = (p) => p === "yearly" ? " a year" : p === "monthly" ? " a month" : "";
   const n = Math.min(fam.length, 3);
   const pkg = plan === "yearly" ? `New Yearly Team SPIDERx (${n} Archer)` : `New Team SPIDERx (${n} Archer)`;
+  const planLabel = [plan === "yearly" ? "Yearly" : plan === "monthly" ? "Monthly" : "", fam.length > 1 ? `${n}-archer family plan` : "1 archer"].filter(Boolean).join(" · ");
+  const earliest = (f) => fam.map((a) => parseYmd(a[f])).filter(Boolean).sort((x, y) => x - y)[0] || null;
+  const dayText = (d) => { const k = Math.round((d - today0()) / 864e5); return k < 0 ? `${-k} day${k === -1 ? "" : "s"} ago` : k === 0 ? "Today" : `In ${k} day${k === 1 ? "" : "s"}`; };
+  const paid = plan === "monthly" ? earliest("paidThrough") : null;
+  const rPaid = earliest("rangePaidThrough");
+  const hasRange = fam.some((a) => a.rangePlan || a.rangeFee != null || a.rangePaidThrough);
   let status, scls = "";
   if (!members.length) { status = "Not confirmed yet"; scls = "pa-warn"; }
   else if (days != null && days < 0) { status = "⚠ Expired"; scls = "pa-bad"; }
   else if (waived) { status = "✓ Fee waived"; scls = "pa-ok"; }
-  else { status = members.length < fam.length ? `✓ Paid for ${members.map((a) => a.firstName).join(", ")}` : "✓ Paid"; scls = "pa-ok"; }
+  else { status = members.length < fam.length ? `✓ Paid for ${nameList(members.map((a) => a.firstName))}` : "✓ Paid"; scls = "pa-ok"; }
   const needsPay = !members.length || (days != null && days <= 30);
-  return `<section class="pa-box pa-member" aria-labelledby="pa-mem-h">
-    <div class="pa-member-head"><div><p class="eyebrow">Family</p><h2 class="pa-h2" id="pa-mem-h">Membership</h2></div>
+  const cell = (lab, big, small = "", cls = "") => `<div><span class="pa-lab">${lab}</span><strong class="${cls}">${big}</strong><span class="muted-s">${small}</span></div>`;
+  const pastDue = (d) => d && d < today0();
+  const teamRow = waived ? `<div class="pa-mrow"><h3 class="pa-mrow-h">Team SPIDERx</h3><div class="pa-mgrid pa-mgrid-3">${cell("Fee", "Waived")}</div></div>`
+    : `<div class="pa-mrow"><h3 class="pa-mrow-h">Team SPIDERx</h3><div class="pa-mgrid pa-mgrid-3">
+      ${cell("Amount", team ? esc(money(team) + per(plan)) : "—", esc(planLabel))}
+      ${paid ? cell(pastDue(paid) ? "⚠ Past due · paid through" : "Paid through", esc(fmtDate(paid)), esc(dayText(paid)), pastDue(paid) ? "pa-bad" : "") : ""}
+      ${cell(days != null && days < 0 ? "Ended" : "Membership ends", exp ? esc(fmtDate(exp)) : "—", days == null ? "" : esc(dayText(exp)), days != null && days <= 30 ? (days < 0 ? "pa-bad" : "pa-warn") : "")}
+    </div></div>`;
+  const rangeRow = hasRange ? `<div class="pa-mrow"><h3 class="pa-mrow-h">Range membership</h3><div class="pa-mgrid pa-mgrid-3">
+      ${cell("Amount", range ? esc(money(range)) + " a month" : "—", fam.length > 1 && range >= 65 ? "Family" : "")}
+      ${cell(pastDue(rPaid) ? "⚠ Past due · paid through" : "Paid through", rPaid ? esc(fmtDate(rPaid)) : "—", rPaid ? esc(dayText(rPaid)) : "", pastDue(rPaid) ? "pa-bad" : "")}
+    </div></div>` : "";
+  return `<section class="pa-box pa-member" id="pa-member" aria-labelledby="pa-mem-h">
+    <div class="pa-member-head"><div><p class="eyebrow">Family</p><h2 class="pa-h2" id="pa-mem-h">Membership</h2>
+      <p class="pa-mstatus"><strong class="${scls}">${esc(status)}</strong> <span class="muted-s">· ${esc(nameList(fam.map((a) => a.firstName)))}</span></p></div>
       ${waived ? "" : `<a class="btn ${needsPay ? "btn-red" : "btn-outline"}" href="${ORGMYRANGE}" target="_blank" rel="noopener">${members.length ? "Renew" : "Pay"} in OrgMyRange ↗</a>`}</div>
-    <div class="pa-mgrid pa-mgrid-3">
-      <div><span class="pa-lab">Status</span><strong class="${scls}">${esc(status)}</strong><span class="muted-s">${esc(fam.map((a) => a.firstName).join(" and "))}</span></div>
-      <div><span class="pa-lab">Team SPIDERx</span><strong>${waived ? "Waived" : team ? money(team) + per(plan) : "—"}</strong><span class="muted-s">${waived ? "" : esc(pkg)}</span></div>
-      <div><span class="pa-lab">${days != null && days < 0 ? "Ended" : "Renews"}</span><strong class="${days != null && days <= 30 ? "pa-warn" : ""}">${exp ? fmtDate(exp) : "—"}</strong><span class="muted-s">${days == null ? "" : days < 0 ? `${-days} days ago` : days === 0 ? "Today" : `In ${days} days`}</span></div>
-    </div>
-    ${needsPay && !waived ? `<details class="pa-how"><summary>How to pay in OrgMyRange</summary><ol>
+    ${teamRow}${rangeRow}
+    ${needsPay && !waived ? `<details class="pa-how" ${days != null && days <= 30 ? "open" : ""}><summary>How to ${members.length ? "renew" : "pay"} in OrgMyRange</summary><ol>
       <li>Open <a href="${ORGMYRANGE}" target="_blank" rel="noopener">OrgMyRange</a>.</li>
       <li>Never logged in? Choose "Forgot my username and password" to set up your account.</li>
       <li>Go to "Gift Cards / Range Time / Memberships / Range Passes".</li>
-      <li>Click "Buy a Range Pass or Membership" and choose "${esc(pkg)}".</li></ol>
+      <li>Click "Buy a Range Pass or Membership" and choose <strong>"${esc(pkg)}"</strong>${members.length ? " (that's the name OrgMyRange uses for renewals too)" : ""}.</li></ol>
       <p class="muted-s">Once it's paid, a coach marks it here. Questions? Email iamteamspiderx@gmail.com.</p></details>` : ""}
     <div class="pa-links"><a href="docs/Team-SPIDERx-Registration-2026-2027.pdf" data-packet target="_blank" rel="noopener">Registration packet (PDF)</a><a href="join.html">Membership prices</a><a href="mailto:iamteamspiderx@gmail.com">Contact the coaches</a></div>
   </section>`;
@@ -2021,6 +2038,7 @@ function render() {
   ${whatsappBlock(a)}
   ${ageUpBlock(a)}
   ${parentOkBlock()}
+  <div data-pt="family">${membershipBlock()}</div>
   <div class="pa-layout">
     <aside class="pa-side" aria-label="About ${esc(a.firstName)}">
       <div class="pa-card" data-pt="overview family">${cardFor(a)}
@@ -2096,7 +2114,7 @@ function render() {
       </section>
     </div>
   </div>
-  <div data-pt="family">${membershipBlock()}${cardOrdersBlock()}</div>`;
+  <div data-pt="family">${cardOrdersBlock()}</div>`;
   root.dataset.patab = paTab;
   fillPacket();
 }
