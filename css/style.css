@@ -1963,3 +1963,10 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .pa-mrow { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .pa-mrow-h { margin: 0 0 8px; font: 700 15px/1 var(--display); letter-spacing: .1em; text-transform: uppercase; color: #D4D4D4; }
 #pa-member { scroll-margin-top: 16px; }
+/* Hit the middle: breakdown folded away so the tile row stays short */
+.pa-ys-more { margin-top: 6px; }
+.pa-ys-more summary { cursor: pointer; font-size: 13px; color: var(--text-muted); list-style: none; }
+.pa-ys-more summary::-webkit-details-marker { display: none; }
+.pa-ys-more summary::after { content: " ▾"; }
+.pa-ys-more[open] summary::after { content: " ▴"; }
+.pa-ys-more small { display: block; margin-top: 6px; line-height: 1.35; }
