@@ -5074,7 +5074,9 @@ function omBuild() {
       if (!hits.length) { unmatched.push({ ...r, file: f.name }); continue; }
       const into = f.type === "range" ? range : team;
       const fam = f.family || hits.length > 1;
-      const payer = [...hits].sort((x, y) => norm(x.firstName).localeCompare(norm(y.firstName)))[0];
+      // The family amount stays on the sibling who already holds it; otherwise the first by name.
+      const feeKey = f.type === "range" ? "rangeFee" : "teamFee";
+      const payer = hits.find((a) => a[feeKey] != null && a[feeKey] !== "") || [...hits].sort((x, y) => norm(x.firstName).localeCompare(norm(y.firstName)))[0];
       for (const a of hits) {
         const cur = into.get(a.id);
         let fee;
