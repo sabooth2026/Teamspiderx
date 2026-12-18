@@ -482,7 +482,7 @@ function welcomeMessage(s, link) {
 }
 // Payment steps for a family that hasn't paid yet (or that a coach couldn't verify in OrgMyRange).
 const ORGMYRANGE = "https://orgmyrange.com/texas_archery/cgi-bin/reservation_login.cgi";
-const PRICES = { monthly: ["$30", "$50", "$65"], yearly: ["$300", "$500", "$650"] };
+const PRICES = { monthly: ["$30", "$50", "$60"], yearly: ["$300", "$500", "$600"] };
 function paymentMessage(s) {
   const kids = (s.archers || []).map((a) => a.first);
   const who = kids.length > 1 ? kids.slice(0, -1).join(", ") + " and " + kids[kids.length - 1] : kids[0];

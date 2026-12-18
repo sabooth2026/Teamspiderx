@@ -1751,7 +1751,7 @@ root.addEventListener("submit", async (e) => {
    The family is already signed in, so their archers and contact details are filled in from the roster.
    It sends the same sign-up the Join page does (signups, kind "renew" or "existing"), so coaches see it on the Sign-ups tab. */
 const RENEW_ORG = "https://orgmyrange.com/texas_archery/cgi-bin/reservation_login.cgi";
-const RENEW_PRICES = { monthly: [30, 50, 65], yearly: [300, 500, 650] };
+const RENEW_PRICES = { monthly: [30, 50, 60], yearly: [300, 500, 600] };
 let renewOpen = new URLSearchParams(location.search).get("renew") === "1", renewDone = null, renewPacket = "";
 getDoc(doc(db, "site", "packet")).then((p) => { if (p.exists() && p.data().url) renewPacket = p.data().url; }).catch(() => {});
 const renewName = (plan, n) => { n = Math.min(Math.max(n, 1), 3); return plan === "yearly" ? `New Yearly Team SPIDERx (${n} Archer)` : `New Team SPIDERx (${n} Archer)`; };

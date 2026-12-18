@@ -14,7 +14,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const ORGMYRANGE = "https://orgmyrange.com/texas_archery/cgi-bin/reservation_login.cgi";
-const PRICES = { monthly: [30, 50, 65], yearly: [300, 500, 650] };
+const PRICES = { monthly: [30, 50, 60], yearly: [300, 500, 600] };
 const MAX = 3;
 const BOWS = ["Compound", "Recurve", "Barebow", "Fixed Pins / Bowhunter", "Not sure yet"];
 const thisYear = new Date().getFullYear();
