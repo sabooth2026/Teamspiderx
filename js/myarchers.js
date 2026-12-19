@@ -365,6 +365,16 @@ onAuthStateChanged(auth, async (user) => {
   // Adults' scores are public now; old private copies only fill in a tournament that isn't on the public page.
   { pubIds = new Set(res.map((p) => p.id)); results = [...res, ...priv.filter((p) => !pubIds.has(p.id))]; }
   try { titleMap = titleIndex(res); } catch { titleMap = new Map(); }
+  await loadTrips();
+  if (!coachView) { try { localStorage.setItem("spx-fam", "1"); } catch { /* */ } }
+  // From the homepage "+ My tournaments" button: add that tournament and open it.
+  const addKey = new URLSearchParams(location.search).get("trip");
+  if (addKey && !coachView) {
+    const ev = teamEvents.find((x) => evKey(x) === addKey);
+    if (ev) { try { const tr = await addTrip(ev); tripOpen = tr.id; } catch { /* rules not ready */ } }
+    paTab = "trips"; try { localStorage.setItem("pa-tab", "trips"); } catch { /* */ }
+    history.replaceState(null, "", location.pathname);
+  }
   try { chart = mergeChart(pc.json ? JSON.parse(pc.json) : null); } catch { chart = mergeChart(null); }
   try { cutMap = cm.data ? JSON.parse(cm.data) : {}; } catch { cutMap = {}; }
   cur = 0; program = ""; seasonSel = "";
@@ -1300,7 +1310,7 @@ function familyArchers() {
         <div class="pa-fcell"><small>Card photo</small>${k.photoUrl ? "✓ On file" : `<span class="pa-warn">None yet</span>`}</div>
         <button type="button" class="link-btn" data-famedit="${i}" aria-expanded="${open}">${open ? "Done" : "Edit"}</button>
       </div>
-      ${open ? `<div class="pa-frow-edit">${divisionsPanel(k)}${stateBox(k)}${accessBox(k)}
+      ${open ? `<div class="pa-frow-edit">${divisionsPanel(k)}${stateBox(k)}${memNumsBox(k)}${accessBox(k)}
         ${coachView ? "" : `<div><button type="button" class="btn btn-outline btn-sm" data-go="photo">Send a new photo of ${esc(k.firstName)}</button></div>`}</div>` : ""}
     </div>`;
   };
@@ -1688,7 +1698,7 @@ function cardFor(a) {
 // Family is its own tab next to the kids (not under one kid): membership, every archer, logins. Kids have Overview · Scores · Goals.
 const PA_TABS = [["overview", "Overview"], ["scores", "Scores"], ["goals", "Goals"]];
 let famEdit = -1; // Family tab: which archer's settings are open
-let paTab = (() => { try { const t = localStorage.getItem("pa-tab"); return t === "family" || PA_TABS.some(([id]) => id === t) ? t : "overview"; } catch { return "overview"; } })();
+let paTab = (() => { try { const t = localStorage.getItem("pa-tab"); return t === "family" || t === "trips" || PA_TABS.some(([id]) => id === t) ? t : "overview"; } catch { return "overview"; } })();
 const tabBar = () => `<nav class="pa-tabbar" role="tablist" aria-label="Sections">${PA_TABS.map(([id, name]) => `<button type="button" role="tab" data-patab="${id}" aria-selected="${id === paTab}">${name}</button>`).join("")}</nav>`;
 function setTab(t) {
   paTab = t;
@@ -1700,7 +1710,8 @@ function setTab(t) {
 }
 root.addEventListener("click", (e) => {
   const b = e.target.closest("[data-patab]");
-  if (b && (b.closest(".pa-tabbar") || b.closest(".pa-expalert") || b.closest(".pa-tabs"))) { if (b.closest(".pa-tabs") || (b.dataset.patab === "family") !== (paTab === "family")) { setTab(b.dataset.patab); render(); } else setTab(b.dataset.patab); }
+  const famLike = (x) => x === "family" || x === "trips";
+  if (b && (b.closest(".pa-tabbar") || b.closest(".pa-expalert") || b.closest(".pa-tabs"))) { if (b.closest(".pa-tabs") || famLike(b.dataset.patab) !== famLike(paTab)) { setTab(b.dataset.patab); render(); } else setTab(b.dataset.patab); }
   if (b && b.closest(".pa-expalert")) {
     // Scroll to the Membership box, below the sticky site header.
     const m = document.getElementById("pa-member"), hd = document.querySelector(".site-header");
@@ -2204,7 +2215,7 @@ function render() {
   <div class="pa-top">
     <div><p class="eyebrow">${coachView ? "Coach preview · what this parent sees" : "Parents"}</p><h1 class="h2">My Archers</h1>
       <p class="muted">${coachView ? "" : `Signed in as ${esc(viewer.email)} · `}<button type="button" class="link-btn" data-signout>Sign out</button></p></div>
-    <div class="pa-tabs" role="tablist" aria-label="Choose archer or family">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur && paTab !== "family"}" data-kid="${i}">${esc(k.firstName)}${isAdultRec(k) ? " · adult" : ""}${flagImg(k.state)}</button>`).join("")}<button type="button" role="tab" class="pa-famtab" aria-selected="${paTab === "family"}" data-patab="family"><span aria-hidden="true">👪</span> Family</button></div>
+    <div class="pa-tabs" role="tablist" aria-label="Choose archer or family">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur && paTab !== "family" && paTab !== "trips"}" data-kid="${i}">${esc(k.firstName)}${isAdultRec(k) ? " · adult" : ""}${flagImg(k.state)}</button>`).join("")}<button type="button" role="tab" class="pa-famtab" aria-selected="${paTab === "family"}" data-patab="family"><span aria-hidden="true">👪</span> Family</button>${coachView ? "" : `<button type="button" role="tab" class="pa-triptab" aria-selected="${paTab === "trips"}" data-patab="trips"><span aria-hidden="true">🗓</span> My tournaments</button>`}</div>
   </div>
   ${expiryAlert()}
   ${tabBar()}
@@ -2219,7 +2230,7 @@ function render() {
     <aside class="pa-side" aria-label="About ${esc(a.firstName)}">
       <div class="pa-card" data-pt="overview">${cardFor(a)}
         <div class="pa-card-acts"><button type="button" class="btn btn-outline btn-sm" ${pre("photo")}>Send a new photo</button></div></div>
-      <div data-pt="overview">${accBox(a)}</div>
+      <div data-pt="overview">${accBox(a)}${memNumsCard(a)}</div>
       <div data-pt="family" class="pa-side-group">
       ${whatsappSide(a)}
       ${parentInvite()}
@@ -2243,6 +2254,7 @@ function render() {
     <div class="pa-main">
       ${addPanel === "tournament" ? `<div id="pa-addwrap">${addTournamentBlock(a)}</div>` : addPanel === "practice" ? `<div id="pa-addwrap">${practiceBlock(a)}</div>` : addPanel === "league" ? `<div id="pa-addwrap">${leagueBlock(a)}</div>` : addPanel === "me" ? `<div id="pa-addwrap">${parentForm()}</div>` : addPanel === "pin" ? `<div id="pa-addwrap">${pinPanel(a, hist)}</div>` : addPanel === "pickup" ? `<div id="pa-addwrap">${pickupForm(a)}</div>` : ""}
 
+      <div data-pt="trips">${tripsBlock()}</div>
       <div data-pt="family">${familyArchers()}</div>
       <div data-pt="overview">${yearStatsBlock(a, hist)}${latestBlock(hist)}</div>
       <section class="pa-sec" data-pt="goals" aria-labelledby="pa-glance-h">
@@ -2835,7 +2847,7 @@ root.addEventListener("click", (e) => {
     render(); return;
   }
   if (ym) { yoyMode = ym.dataset.yoymode; render(); return; }
-  if (k) { cur = +k.dataset.kid; program = ""; seasonSel = ""; orgOpen = ""; yoyPick = null; if (paTab === "family") { paTab = "overview"; try { localStorage.setItem("pa-tab", "overview"); } catch { /* */ } } render(); }
+  if (k) { cur = +k.dataset.kid; program = ""; seasonSel = ""; orgOpen = ""; yoyPick = null; if (paTab === "family" || paTab === "trips") { paTab = "overview"; try { localStorage.setItem("pa-tab", "overview"); } catch { /* */ } } render(); }
   else if (p) { program = p.dataset.prog; seasonSel = ""; orgOpen = ""; render(); }
   else if (r) { seasonSel = r.dataset.season; render(); }
   else if (g) {
@@ -3137,4 +3149,224 @@ root.addEventListener("change", (e) => {
   const sa = seasonAvg(me, f.elements.face.value);
   box.innerHTML = `<label class="field"><span>Your line (score to beat each day)</span><input name="ouline" type="number" min="1" max="1440" inputmode="numeric" value="${sa.avg ?? ""}"${sa.n >= 3 ? " readonly" : ""}></label>
     <p class="muted-s">${sa.n >= 3 ? `Your season average on ${esc(FACE[f.elements.face.value].name)}: ${sa.avg} from ${sa.n} rounds. Everyone else's line is their own average, set when they accept.` : `Only ${sa.n} round${sa.n === 1 ? "" : "s"} on this target this season, so type your usual score.`}</p>`;
+});
+
+/* ---------------- My tournaments (trips) + membership numbers ----------------
+   A family adds tournaments from our Upcoming list (homepage button, the calendar, or the list here). Each trip has
+   who's going, a Registered box, and the same travel checklist: hotel, flights, rental car. Trips are private to the
+   family emails in `owners` (trips/{id}); only "registered" goes to coaches (tripregs/{id}, no travel details). */
+const tYmd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+let teamEvents = [], trips = [], tripOpen = "", tripSec = -1, calMonth = "", calPick = "";
+const TRIP_TYPES = {
+  hotel: { ic: "🏨", name: "Hotel", f: [["a", "Check-in", "date"], ["b", "Check-out", "date"], ["c", "Hotel name", "", 2], ["d", "Address", "", 2], ["e", "Confirmation #", "", 2]] },
+  flight: { ic: "✈️", name: "Flight", f: [["a", "Date", "date"], ["b", "Airline"], ["c", "Flight #"], ["e", "Confirmation #"], ["d", "Departs (airport · time)", "", 2], ["g", "Arrives (airport · time)", "", 2]] },
+  car: { ic: "🚗", name: "Rental car", f: [["a", "Pick up", "date"], ["b", "Return", "date"], ["c", "Company"], ["e", "Confirmation #"]] }
+};
+const famEmails = () => {
+  const s = new Set([String(viewer && viewer.email || "").toLowerCase()]);
+  for (const k of kids) for (const [f, v] of Object.entries(k)) if (/email/i.test(f) && typeof v === "string" && /@/.test(v)) s.add(v.trim().toLowerCase());
+  return [...s].filter(Boolean).slice(0, 8);
+};
+const evKey = (e) => String(e.id || `${e.start}|${e.name}`);
+const evEndD = (e) => e.end || e.start;
+const tripFor = (key) => trips.find((t) => t.key === key);
+const fmtRange = (s, e) => {
+  if (!s) return "";
+  const a = parseYmd(s), b = e && e !== s ? parseYmd(e) : null;
+  const m = (d) => d.toLocaleDateString("en-US", { month: "short" });
+  return b ? (a.getMonth() === b.getMonth() ? `${m(a)} ${a.getDate()}–${b.getDate()}, ${b.getFullYear()}` : `${m(a)} ${a.getDate()} – ${m(b)} ${b.getDate()}, ${b.getFullYear()}`) : `${m(a)} ${a.getDate()}, ${a.getFullYear()}`;
+};
+async function loadTrips() {
+  if (coachView || !viewer) return;
+  try { const ev = await loadSite("events"); teamEvents = JSON.parse(ev.json || "[]").filter((e) => e.start && e.show !== false); } catch { teamEvents = []; }
+  try {
+    trips = (await getDocs(query(collection(db, "trips"), where("owners", "array-contains", String(viewer.email || "").toLowerCase())))).docs.map((d) => ({ id: d.id, ...d.data() }));
+  } catch { trips = []; }
+  trips.sort((a, b) => String(a.start).localeCompare(String(b.start)));
+}
+const tripDefaults = () => [{ t: "hotel", done: false }, { t: "flight", l: "going", done: false }, { t: "flight", l: "coming home", done: false }, { t: "car", done: false }];
+async function addTrip(e) {
+  const have = tripFor(evKey(e));
+  if (have) return have;
+  const data = { owners: famEmails(), key: evKey(e), name: String(e.name || "").slice(0, 160), start: e.start, end: e.end || e.start, place: String(e.place || "").slice(0, 160),
+    link: /^https?:\/\//i.test(e.link || "") ? e.link : "", org: String(e.org || "").slice(0, 40), archers: kids.filter((k) => !k.parentArcher).map((k) => k.id).slice(0, 10),
+    registered: false, items: tripDefaults(), notes: "", createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
+  const ref = await addDoc(collection(db, "trips"), data);
+  const t = { id: ref.id, ...data };
+  trips.push(t); trips.sort((a, b) => String(a.start).localeCompare(String(b.start)));
+  return t;
+}
+async function saveTrip(t, fields) {
+  Object.assign(t, fields);
+  const { id, ...rest } = t;
+  await setDoc(doc(db, "trips", id), { ...rest, updatedAt: serverTimestamp() });
+}
+async function syncReg(t) {
+  const ref = doc(db, "tripregs", t.id);
+  if (t.registered) {
+    const names = kids.filter((k) => t.archers.includes(k.id)).map((k) => `${k.firstName} ${k.lastName || ""}`.trim()).slice(0, 10);
+    await setDoc(ref, { owners: t.owners, key: t.key, name: t.name, start: t.start, names, updatedAt: serverTimestamp() });
+  } else { try { await deleteDoc(ref); } catch { /* wasn't there */ } }
+}
+const doneN = (t) => (t.items || []).filter((x) => x.done).length;
+function tripSummary(x) {
+  if (x.t === "hotel") return [x.c, x.a && x.b ? `${x.a} → ${x.b}` : x.a, x.e && `#${x.e}`].filter(Boolean).join(" · ");
+  if (x.t === "flight") return [x.a, [x.b, x.c].filter(Boolean).join(" "), x.d && x.g ? `${x.d} → ${x.g}` : x.d || x.g].filter(Boolean).join(" · ");
+  return [x.c, x.a && x.b ? `${x.a} → ${x.b}` : x.a, x.e && `#${x.e}`].filter(Boolean).join(" · ");
+}
+function tripSection(t, x, i) {
+  const T = TRIP_TYPES[x.t] || TRIP_TYPES.hotel, open = tripSec === i, sum = tripSummary(x);
+  const title = x.t === "flight" ? `Flight${x.l ? " · " + x.l : ""}` : T.name;
+  return `<div class="pt-sec${open ? " is-open" : ""}">
+    <div class="pt-sech"><label class="pt-cb"><input type="checkbox" data-tdone="${i}"${x.done ? " checked" : ""} aria-label="${esc(title)} done"><span></span></label>
+      <span class="pt-ico" aria-hidden="true">${T.ic}</span><b>${esc(title)}</b>
+      <button type="button" class="link-btn" data-tsec="${i}">${open ? "Close" : sum ? "Open" : "Add details"}</button></div>
+    ${open ? `<div class="pt-fields">${T.f.map(([k, lab, type, w]) => `<label class="pt-f${w ? " w2" : ""}"><span>${esc(lab)}</span><input ${type === "date" ? 'type="date"' : 'type="text" maxlength="120"'} data-tf="${i}.${k}" value="${esc(x[k] || "")}"></label>`).join("")}
+      ${x.t === "flight" ? `<label class="pt-f w2"><span>Which flight</span><input type="text" maxlength="30" data-tf="${i}.l" value="${esc(x.l || "")}" placeholder="going, coming home…"></label>` : ""}
+      <div class="pt-f w2 pt-rm"><button type="button" class="link-btn danger" data-tdel="${i}">Remove this ${esc(T.name.toLowerCase())}</button></div></div>`
+      : sum ? `<div class="pt-sum">${esc(sum)}</div>` : ""}
+  </div>`;
+}
+function tripDetail(t) {
+  const going = kids.filter((k) => t.archers.includes(k.id));
+  return `<div class="pt-detail pa-box">
+    <button type="button" class="link-btn pt-back" data-topen="">‹ My tournaments</button>
+    <div class="pt-dh"><div><span class="pa-lab">${esc(fmtRange(t.start, t.end))}</span><h2 class="pa-h2">${esc(t.name)}</h2>
+      <div class="pt-meta">${t.place ? `<span>📍 ${esc(t.place)}</span>` : ""}${t.org ? `<span>${esc(t.org)}</span>` : ""}${t.link ? `<a href="${esc(t.link)}" target="_blank" rel="noopener">Tournament site ↗</a>` : ""}</div></div>
+      <button type="button" class="link-btn danger" data-tremove>Remove</button></div>
+    <div class="pt-going"><span class="pa-lab">Who's going</span>${kids.map((k) => `<button type="button" class="pt-chip" aria-pressed="${t.archers.includes(k.id)}" data-tarch="${esc(k.id)}">${t.archers.includes(k.id) ? "✓ " : "+ "}${esc(k.firstName)}</button>`).join("")}</div>
+    <label class="pt-reg${t.registered ? " is-on" : ""}"><span class="pt-cb"><input type="checkbox" data-treg${t.registered ? " checked" : ""}><span></span></span>
+      <span><b>Registered</b><small>${t.registered ? `Coaches can see ${going.length ? esc(going.map((k) => k.firstName).join(" & ")) + " is" : "you're"} registered.` : "Tick this once you've signed up on the tournament site."} Travel details stay private 🔒</small></span></label>
+    <p class="pa-lab pt-cl">Travel checklist · ${doneN(t)} of ${(t.items || []).length} done</p>
+    ${(t.items || []).map((x, i) => tripSection(t, x, i)).join("")}
+    <div class="pt-adds"><button type="button" class="link-btn" data-tadd="hotel">+ Another hotel</button><button type="button" class="link-btn" data-tadd="flight">+ Another flight</button><button type="button" class="link-btn" data-tadd="car">+ Another rental car</button></div>
+    <label class="pt-f w2 pt-notes"><span>Notes</span><textarea data-tnotes maxlength="2000" rows="3" placeholder="Practice times, packing list, who's driving…">${esc(t.notes || "")}</textarea></label>
+  </div>`;
+}
+function tripCal() {
+  const today = tYmd(new Date());
+  if (!calMonth) { const nx = [...trips, ...teamEvents].map((e) => evEndD(e)).filter((d) => d >= today).sort()[0]; calMonth = (nx || today).slice(0, 7); }
+  const [Y, M] = calMonth.split("-").map(Number);
+  const first = new Date(Y, M - 1, 1), days = new Date(Y, M, 0).getDate();
+  const evs = teamEvents.map((e) => ({ e, mine: !!tripFor(evKey(e)) }));
+  for (const t of trips) if (!teamEvents.some((e) => evKey(e) === t.key)) evs.push({ e: { id: t.key, name: t.name, start: t.start, end: t.end, place: t.place }, mine: true });
+  const cells = [];
+  for (let i = 0; i < first.getDay(); i++) cells.push(`<div class="pt-d is-x"></div>`);
+  for (let d = 1; d <= days; d++) {
+    const ds = `${calMonth}-${String(d).padStart(2, "0")}`;
+    const on = evs.filter(({ e }) => e.start <= ds && evEndD(e) >= ds);
+    cells.push(`<div class="pt-d${ds === today ? " is-today" : ""}"><span class="pt-dn">${d}</span>${on.map(({ e, mine }) => `<button type="button" class="pt-ev ${mine ? "is-mine" : ""}" data-tcal="${esc(evKey(e))}" title="${esc(e.name)}"><span>${esc(e.name)}</span></button>`).join("")}</div>`);
+  }
+  const mName = first.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  const pick = calPick && evs.find(({ e }) => evKey(e) === calPick);
+  return `<div class="pa-box pt-calbox">
+    <div class="pt-mh"><button type="button" class="link-btn" data-tmon="-1" aria-label="Previous month">‹</button><b>${esc(mName)}</b><button type="button" class="link-btn" data-tmon="1" aria-label="Next month">›</button></div>
+    <div class="pt-cal">${["S", "M", "T", "W", "T", "F", "S"].map((x) => `<span class="pt-dw">${x}</span>`).join("")}${cells.join("")}</div>
+    <div class="pt-lg"><span><i class="pt-sw is-mine"></i>In My tournaments</span><span><i class="pt-sw"></i>Other team tournaments</span></div>
+    ${pick && !pick.mine ? `<div class="pt-pick"><div><b>${esc(pick.e.name)}</b><small>${esc(fmtRange(pick.e.start, pick.e.end))}${pick.e.place ? " · " + esc(pick.e.place) : ""}</small></div>
+      ${pick.e.link ? `<a class="btn btn-outline btn-sm" href="${esc(pick.e.link)}" target="_blank" rel="noopener">Register ↗</a>` : ""}<button type="button" class="btn btn-red btn-sm" data-tadd-ev="${esc(calPick)}">+ Add to My tournaments</button></div>` : ""}
+  </div>`;
+}
+function tripRow(t) {
+  const a = parseYmd(t.start), mon = a.toLocaleDateString("en-US", { month: "short" }).toUpperCase();
+  const b = t.end && t.end !== t.start ? parseYmd(t.end) : null;
+  const going = kids.filter((k) => t.archers.includes(k.id)).map((k) => k.firstName).join(", ");
+  return `<button type="button" class="pt-row${tripOpen === t.id ? " is-on" : ""}" data-topen="${esc(t.id)}"><span class="pt-dt"><small>${mon}</small>${a.getDate()}${b ? "–" + b.getDate() : ""}</span>
+    <span class="pt-rn"><b>${esc(t.name)}</b><small>${esc([t.place, going, `checklist ${doneN(t)} of ${(t.items || []).length}`].filter(Boolean).join(" · "))}</small></span>
+    <span class="pt-pill ${t.registered ? "is-ok" : ""}">${t.registered ? "Registered" : "Not registered"}</span></button>`;
+}
+function tripsBlock() {
+  if (coachView) return "";
+  const today = tYmd(new Date());
+  const mine = trips.filter((t) => (t.end || t.start) >= today), past = trips.filter((t) => (t.end || t.start) < today).reverse();
+  const more = teamEvents.filter((e) => evEndD(e) >= today && !tripFor(evKey(e))).sort((x, y) => x.start.localeCompare(y.start));
+  const open = trips.find((t) => t.id === tripOpen);
+  return `<div class="pt-wrap${open ? " has-open" : ""}">
+    <div class="pt-left">
+      ${tripCal()}
+      <section class="pa-box"><div class="pa-chart-head"><h2 class="pa-h2">My tournaments</h2><span class="muted-s">${mine.length} coming up</span></div>
+        ${mine.length ? mine.map(tripRow).join("") : `<p class="muted">Nothing yet. Add a tournament from the calendar or the list below.</p>`}
+        ${past.length ? `<details class="pt-past"><summary>Past (${past.length})</summary>${past.map(tripRow).join("")}</details>` : ""}
+        ${more.length ? `<p class="pa-lab pt-more-h">More team tournaments</p>${more.slice(0, 12).map((e) => {
+          const a = parseYmd(e.start);
+          return `<div class="pt-row is-more"><span class="pt-dt"><small>${a.toLocaleDateString("en-US", { month: "short" }).toUpperCase()}</small>${a.getDate()}</span><span class="pt-rn"><b>${esc(e.name)}</b><small>${esc(e.place || "")}</small></span><button type="button" class="btn btn-red btn-sm" data-tadd-ev="${esc(evKey(e))}">+ Add</button></div>`;
+        }).join("")}` : ""}
+      </section>
+    </div>
+    <div class="pt-right">${open ? tripDetail(open) : `<div class="pa-box pt-empty"><p class="muted">Pick a tournament to see its info, mark it Registered and fill in hotel, flights and rental car.</p></div>`}</div>
+  </div>`;
+}
+async function tripAct(fn, okMsg) {
+  try { await fn(); render(); } catch (err) { alert("Couldn't save: " + (err.message || err)); render(); }
+}
+document.addEventListener("click", async (e) => {
+  const t = trips.find((x) => x.id === tripOpen);
+  let b;
+  if ((b = e.target.closest("[data-tmon]"))) { const [Y, M] = calMonth.split("-").map(Number); const d = new Date(Y, M - 1 + Number(b.dataset.tmon), 1); calMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; calPick = ""; render(); return; }
+  if ((b = e.target.closest("[data-tcal]"))) { const tr = tripFor(b.dataset.tcal); if (tr) { tripOpen = tr.id; tripSec = -1; calPick = ""; } else calPick = calPick === b.dataset.tcal ? "" : b.dataset.tcal; render(); if (tr) document.querySelector(".pt-right")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+  if ((b = e.target.closest("[data-tadd-ev]"))) {
+    const ev = teamEvents.find((x) => evKey(x) === b.dataset.taddEv); if (!ev) return;
+    b.disabled = true;
+    return tripAct(async () => { const tr = await addTrip(ev); tripOpen = tr.id; tripSec = -1; calPick = ""; });
+  }
+  if ((b = e.target.closest("[data-topen]"))) { tripOpen = b.dataset.topen; tripSec = -1; render(); if (tripOpen) document.querySelector(".pt-right")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+  if (!t) return;
+  if ((b = e.target.closest("[data-tsec]"))) { const i = +b.dataset.tsec; tripSec = tripSec === i ? -1 : i; render(); return; }
+  if ((b = e.target.closest("[data-tarch]"))) { const id = b.dataset.tarch; const arch = t.archers.includes(id) ? t.archers.filter((x) => x !== id) : [...t.archers, id]; return tripAct(async () => { await saveTrip(t, { archers: arch }); if (t.registered) await syncReg(t); }); }
+  if ((b = e.target.closest("[data-tadd]"))) { const items = [...t.items, { t: b.dataset.tadd, done: false }]; tripSec = items.length - 1; return tripAct(() => saveTrip(t, { items })); }
+  if ((b = e.target.closest("[data-tdel]"))) { const i = +b.dataset.tdel; if (!confirm("Remove this section and what's typed in it?")) return; const items = t.items.filter((_, j) => j !== i); tripSec = -1; return tripAct(() => saveTrip(t, { items })); }
+  if (e.target.closest("[data-tremove]")) {
+    if (!confirm(`Remove ${t.name} from My tournaments? Its hotel, flight and car details will be deleted.`)) return;
+    return tripAct(async () => { await deleteDoc(doc(db, "trips", t.id)); try { await deleteDoc(doc(db, "tripregs", t.id)); } catch { /* */ } trips = trips.filter((x) => x.id !== t.id); tripOpen = ""; });
+  }
+});
+document.addEventListener("change", (e) => {
+  const t = trips.find((x) => x.id === tripOpen);
+  if (!t) return;
+  const el = e.target;
+  if (el.matches("[data-treg]")) return tripAct(async () => { await saveTrip(t, { registered: el.checked }); await syncReg(t); });
+  if (el.matches("[data-tdone]")) { const i = +el.dataset.tdone; const items = t.items.map((x, j) => (j === i ? { ...x, done: el.checked } : x)); return tripAct(() => saveTrip(t, { items })); }
+  if (el.matches("[data-tf]")) { const [i, k] = el.dataset.tf.split("."); const items = t.items.map((x, j) => (j === +i ? { ...x, [k]: el.value.trim().slice(0, 120) } : x)); saveTrip(t, { items }).catch((err) => alert("Couldn't save: " + err.message)); return; }
+  if (el.matches("[data-tnotes]")) { saveTrip(t, { notes: el.value.slice(0, 2000) }).catch((err) => alert("Couldn't save: " + err.message)); }
+});
+
+// Membership numbers, per archer (Family → Your archers → Edit). USA Archery, NFAA and S3DA to start; add or delete any.
+const MEM_ORGS = ["USA Archery", "NFAA", "S3DA", "ASA", "TSAA", "TFAA", "4-H"];
+function memNumsBox(k) {
+  const list = Array.isArray(k.memNums) ? k.memNums : [{ org: "USA Archery" }, { org: "NFAA" }, { org: "S3DA" }];
+  return `<div class="pa-box pa-side-box pa-memnums" data-memfor="${esc(k.id)}"><h2 class="pa-lab">${esc(k.firstName)}'s membership numbers</h2>
+    ${list.map((m) => `<div class="pa-mn"><input class="pa-mn-org" list="pa-mn-orgs" maxlength="30" value="${esc(m.org || "")}" aria-label="Organization">
+      <input class="pa-mn-num" maxlength="40" value="${esc(m.num || "")}" placeholder="Number" aria-label="${esc(m.org || "Membership")} number">
+      <input class="pa-mn-exp" maxlength="10" value="${esc(m.exp || "")}" placeholder="Expires (optional)" aria-label="Expires">
+      <button type="button" class="link-btn pa-mn-x" data-memdel aria-label="Delete ${esc(m.org || "this")} number">✕</button></div>`).join("")}
+    <datalist id="pa-mn-orgs">${MEM_ORGS.map((o) => `<option value="${esc(o)}">`).join("")}</datalist>
+    <div><button type="button" class="link-btn" data-memadd>+ Add a membership</button> <span class="muted-s" data-memsaved></span></div></div>`;
+}
+async function saveMemNums(box) {
+  const id = box.dataset.memfor, k = kids.find((x) => x.id === id); if (!k) return;
+  const rows = [...box.querySelectorAll(".pa-mn")].map((r) => ({ org: r.querySelector(".pa-mn-org").value.trim().slice(0, 30), num: r.querySelector(".pa-mn-num").value.trim().slice(0, 40), exp: r.querySelector(".pa-mn-exp").value.trim().slice(0, 10) }))
+    .filter((m) => m.org || m.num).slice(0, 10);
+  const s = box.querySelector("[data-memsaved]");
+  try { await updateDoc(doc(db, "roster", id), { memNums: rows, memNumsAt: serverTimestamp() }); k.memNums = rows; if (s) s.textContent = "Saved ✓"; }
+  catch (err) { if (s) s.textContent = "Couldn't save: " + err.message; }
+}
+document.addEventListener("change", (e) => { const box = e.target.closest(".pa-memnums"); if (box && e.target.matches("input")) saveMemNums(box); });
+document.addEventListener("click", (e) => {
+  const box = e.target.closest(".pa-memnums"); if (!box) return;
+  if (e.target.closest("[data-memdel]")) { e.target.closest(".pa-mn").remove(); saveMemNums(box); }
+  if (e.target.closest("[data-memadd]")) {
+    const k = kids.find((x) => x.id === box.dataset.memfor); if (!k) return;
+    k.memNums = [...(Array.isArray(k.memNums) ? k.memNums : [{ org: "USA Archery" }, { org: "NFAA" }, { org: "S3DA" }]), { org: "" }];
+    render(); setTimeout(() => { const r = document.querySelectorAll(`.pa-memnums[data-memfor="${k.id}"] .pa-mn-org`); r[r.length - 1]?.focus(); }, 0);
+  }
+});
+// Overview: the numbers to copy when filling out a registration.
+function memNumsCard(a) {
+  const list = (Array.isArray(a.memNums) ? a.memNums : []).filter((m) => m.num);
+  if (!list.length) return "";
+  return `<div class="pa-box pa-side-box"><h2 class="pa-lab">Membership #s</h2>${list.map((m) => `<div class="pa-mnv"><span><b>${esc(m.org)}</b>${m.exp ? `<small>exp ${esc(m.exp)}</small>` : ""}</span><button type="button" class="link-btn" data-copy="${esc(m.num)}" title="Copy">${esc(m.num)} ⧉</button></div>`).join("")}</div>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-copy]"); if (!b) return;
+  navigator.clipboard?.writeText(b.dataset.copy).then(() => { const t = b.textContent; b.textContent = "Copied ✓"; setTimeout(() => { b.textContent = t; }, 1200); }).catch(() => {});
 });

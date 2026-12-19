@@ -38,6 +38,9 @@
     if (!extra) items = items.slice(0, MAX);
     if (!items.length) return empty();
     show();
+    // Families signed in to My Archers on this browser get "+ My tournaments" (adds it to their trip list).
+    var fam = false;
+    try { fam = localStorage.getItem("spx-fam") === "1"; } catch (x) { fam = false; }
     list.innerHTML = items.map(function (e, i) {
       var ok = function (u) { return /^https?:\/\//i.test(u || "") ? u : ""; };
       var safeLink = ok(e.link), safeLink2 = ok(e.link2);
@@ -47,7 +50,8 @@
         (e.notes ? '<div class="event-notes">' + esc(e.notes) + "</div>" : "") + "</div>" +
         (e.org ? '<span class="tag">' + esc(e.org) + "</span>" : "") +
         (safeLink && safeLink2 ? '<span class="event-regs">' + btn(safeLink, e.linkLabel, "Register") + btn(safeLink2, e.link2Label, "Second registration") + "</span>"
-          : safeLink || safeLink2 ? btn(safeLink || safeLink2, safeLink ? e.linkLabel : e.link2Label, "Register") : "") + "</li>";
+          : safeLink || safeLink2 ? btn(safeLink || safeLink2, safeLink ? e.linkLabel : e.link2Label, "Register") : "") +
+        (fam && e.id ? '<a class="more event-mine" href="myarchers.html?trip=' + encodeURIComponent(e.id) + '">+ My tournaments</a>' : "") + "</li>";
     }).join("");
     if (extra > 0) {
       allLink.textContent = "Show all " + items.length + " upcoming ↓";

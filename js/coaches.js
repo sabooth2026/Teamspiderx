@@ -2770,6 +2770,11 @@ async function loadEvents() {
     const snap = await getDoc(doc(db, "site", "events"));
     events = snap.exists() ? JSON.parse(snap.data().json || "[]") : [];
   } catch (e) { events = []; }
+  // Families who marked a tournament Registered in My Archers → My tournaments (names only; travel stays private).
+  try {
+    evRegs = new Map();
+    for (const d of (await getDocs(collection(db, "tripregs"))).docs) { const r = d.data(); evRegs.set(r.key, [...(evRegs.get(r.key) || []), ...(r.names || [])]); }
+  } catch { evRegs = new Map(); }
   renderEvents();
   loadEventReqs().catch(() => {});
 }
@@ -2821,6 +2826,7 @@ function evDateText(e) {
   if (a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth()) return `${a.toLocaleDateString("en-US", { month: "short" })} ${a.getDate()}–${b.getDate()}, ${a.getFullYear()}`;
   return `${fmtDate(a, a.getFullYear() !== b.getFullYear())} – ${fmtDate(b)}`;
 }
+let evRegs = new Map();
 function renderEvents() {
   const today = ymd(new Date());
   const sorted = [...events].sort((x, y) => x.start.localeCompare(y.start));
@@ -2830,7 +2836,7 @@ function renderEvents() {
     const old = evEnd(e) < today;
     return `<tr class="${old ? "ev-past" : ""}">
       <td style="white-space:nowrap">${esc(evDateText(e))}${old ? ` <span class="muted-s">· past</span>` : ""}</td>
-      <td><strong>${esc(e.name)}</strong>${e.notes ? `<div class="muted-s">${esc(e.notes)}</div>` : ""}${e.link ? `<div class="muted-s"><a href="${esc(e.link)}" target="_blank" rel="noopener">${esc(e.linkLabel || "Registration link")} ↗</a></div>` : ""}${e.link2 ? `<div class="muted-s"><a href="${esc(e.link2)}" target="_blank" rel="noopener">${esc(e.link2Label || "Second registration")} ↗</a></div>` : ""}</td>
+      <td><strong>${esc(e.name)}</strong>${(evRegs.get(e.id) || []).length ? `<div class="ev-regs">✓ Registered: ${esc([...new Set(evRegs.get(e.id))].join(", "))}</div>` : ""}${e.notes ? `<div class="muted-s">${esc(e.notes)}</div>` : ""}${e.link ? `<div class="muted-s"><a href="${esc(e.link)}" target="_blank" rel="noopener">${esc(e.linkLabel || "Registration link")} ↗</a></div>` : ""}${e.link2 ? `<div class="muted-s"><a href="${esc(e.link2)}" target="_blank" rel="noopener">${esc(e.link2Label || "Second registration")} ↗</a></div>` : ""}</td>
       <td>${esc(e.place || "")}</td>
       <td>${e.org ? `<span class="tag">${esc(e.org)}</span>` : ""}</td>
       <td><span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${e.show !== false}" data-ev-show="${esc(e.id)}" aria-label="Show ${esc(e.name)} on the website"><span></span></button>${e.show !== false ? (old ? "Ended" : "Shown") : "Hidden"}</span></td>
