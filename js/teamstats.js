@@ -41,7 +41,7 @@ const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 function nationalFinishes(pubs) {
   const list = [];
   for (const p of pubs) {
-    if (!/national/i.test(p.name || "")) continue;
+    if (!/\bnationals?\b/i.test(p.name || "")) continue; // whole word: not "International"
     const best = new Map();
     for (const s of p.sections) for (const r of s.rows) {
       const pl = +(r.finish || r.rank) || 0;
