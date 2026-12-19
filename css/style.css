@@ -2103,3 +2103,5 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .acc-auto-row input[name^=ti]:disabled { opacity: .45; text-decoration: line-through; }
 .acc-auto-rm { display: inline-flex; gap: 5px; align-items: center; font-size: 13px; color: var(--text-muted); white-space: nowrap; }
 .acc-req-ti li { color: #FCD34D; }
+.acc-auto-row input[type=text], .acc-auto-row input:not([type]) { width: 100%; min-width: 0; background: var(--black); border: 1px solid #404040; color: var(--white); font: 15px var(--body); padding: 8px 10px; min-height: 40px; box-sizing: border-box; border-radius: 6px; }
+.acc-auto-row input:not([type]):focus { outline: 2px solid var(--red); outline-offset: 0; border-color: transparent; }
