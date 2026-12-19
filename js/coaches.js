@@ -4332,6 +4332,7 @@ function tpProgram(p, row) {
   const n = `${p.name || ""} ${p.source === "tfaa" ? "tfaa" : ""}`;
   if (p.venue === "indoor" || p.venue === "outdoor") return p.venue;
   if (tpOrg(p) === "hlsr") return "indoor";
+  if (p.source === "s3da" && /vegas|indoor/i.test(p.name || "")) return "indoor";
   if (p.org === "hlsr3d" || p.source === "asa" || /\basa\b|3-?d/i.test(n)) return "outdoor";
   if (/indoor|vegas|tfaa|lancaster|ringer|sywab/i.test(n) || p.org === "sywab") return "indoor";
   if (/outdoor|target|field|3-?d|usat|720|gator cup|showdown|buckeye/i.test(n)) return "outdoor";

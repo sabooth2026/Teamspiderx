@@ -379,6 +379,8 @@ function programOf(p, row) {
   if (p.venue === "indoor" || p.venue === "outdoor") return p.venue;
   // HLSR Target is shot indoors (NRG Center), even though it's held in October.
   if (orgOf(p) === "hlsr") return "indoor";
+  // S3DA Vegas / indoor events: "S3DA" would otherwise read as a 3D shoot.
+  if (orgOf(p) === "s3da" && /vegas|indoor/i.test(p.name || "")) return "indoor";
   if (p.org === "hlsr3d" || p.source === "asa" || /\basa\b|3-?d/i.test(n)) return "outdoor";
   // Texas Ringer is always an indoor round (60 arrows, out of 420), even in August.
   if (/indoor|vegas|tfaa|lancaster|ringer|sywab/i.test(n) || p.org === "sywab") return "indoor";
