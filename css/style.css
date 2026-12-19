@@ -2144,3 +2144,19 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
   .pa-fcell small { width: auto; margin-right: 6px; }
   .pa-frow-edit { padding-left: 0; }
 }
+/* My Archers · Family: prices and message the coaches */
+.pa-links .link-btn { font-size: inherit; }
+.pa-prices, .pa-msg { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); display: grid; gap: 10px; max-width: 560px; }
+.pa-ptable { border-collapse: collapse; width: 100%; font-size: 15px; }
+.pa-ptable th, .pa-ptable td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+.pa-ptable thead th { font: 700 12px/1.2 var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); }
+.pa-ptable td { font: 700 20px/1 var(--display); }
+.pa-msg-lab { display: grid; gap: 6px; font: 700 12px/1.2 var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); }
+.pa-msg select, .pa-msg textarea { background: var(--black); border: 1px solid #404040; color: var(--white); font: 16px var(--body); padding: 9px 12px; border-radius: 6px; text-transform: none; letter-spacing: 0; }
+.pa-msg textarea { resize: vertical; min-height: 96px; }
+/* Coaches · Inbox: messages from families */
+.msg-box { margin-top: 22px; display: grid; gap: 10px; }
+.msg-list { display: grid; gap: 10px; }
+.msg-item { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; background: #111; display: grid; gap: 8px; }
+.msg-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.msg-text { margin: 0; white-space: pre-wrap; font-size: 15px; line-height: 1.5; }
