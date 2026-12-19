@@ -36,12 +36,11 @@
   <div class="wrap">
     <a class="logo" href="index.html"><span class="logo-text">Team SPIDER<span>x</span></span></a>
     <nav class="nav" aria-label="Main">
-      <a href="index.html#results">Results</a>
+      <a href="results.html">Results</a>
       <a href="team.html">Our Team</a>
       <a href="corner.html">Coaches Corner</a>
       <a href="awards.html">Pins &amp; Jerseys</a>
       <a href="index.html#programs">Youth Program</a>
-      <a href="events.html">Tournaments</a>
       <a href="archemon.html">Archémon Cards</a>
       <a href="about.html">About</a>
       <a href="myarchers.html" class="nav-parents">My Archers</a>
@@ -69,7 +68,7 @@
   <section class="wrap section section-events" id="events" hidden>
     <div class="section-head">
       <div><p class="eyebrow">On the calendar</p><h2 class="h2">Upcoming tournaments</h2></div>
-      <a class="more" href="events.html" id="events-all" hidden>See all tournaments →</a>
+      <button type="button" class="more link-btn" id="events-all" aria-expanded="false" aria-controls="events-list" hidden>Show all upcoming ↓</button>
     </div>
     <ul class="events" id="events-list" data-max="3" data-hide-empty aria-live="polite"></ul>
   </section>
@@ -154,7 +153,7 @@
   </div>
 </footer>
 <script src="js/photos.js?v=2" defer></script>
-<script src="js/events.js?v=4" defer></script>
+<script src="js/events.js?v=5" defer></script>
 <script type="module" src="js/results-public.js?v=20"></script>
 <script>try { if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } catch (e) {}</script>
 </body>
