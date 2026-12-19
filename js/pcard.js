@@ -83,7 +83,7 @@ function topLines(a) {
   const lines = [
     ...rec.filter((r) => r.lv === "world").map(recLine), ...ti.filter((x) => x.k === "world").map(tiLine),
     ...rec.filter((r) => r.lv !== "world").map(recLine), ...ti.filter((x) => x.k === "national").map(tiLine),
-    ...ti.filter((x) => x.k === "hlsr").map(tiLine), ...ti.filter((x) => x.k === "state").map(tiLine), ...acc.map((t) => ({ ic: "◆", b: "", t }))
+    ...ti.filter((x) => x.k === "hlsr").map(tiLine), ...ti.filter((x) => x.k === "state").map(tiLine), ...ti.filter((x) => x.k === "aggie").map(tiLine), ...acc.map((t) => ({ ic: "◆", b: "", t }))
   ].slice(0, 3);
   return `<ul class="pcard-acc pcard-titles">${lines.map((l) => `<li><span class="pcard-ic${l.ic === "◆" ? " pcard-dia" : ""}" aria-hidden="true">${l.ic}</span><span>${l.b ? `<b>${esc(l.b)}</b>${l.t ? " · " : ""}` : ""}${esc(l.t.slice(0, 60))}</span></li>`).join("")}</ul>`;
 }
