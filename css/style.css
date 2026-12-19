@@ -2097,3 +2097,9 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .pa-acc-auto li { color: #fff; }
 .pa-acc-off { color: #6B6B6B; text-decoration: line-through; }
 .pa-acc-off .muted-s { text-decoration: none; display: inline-block; }
+/* My Archers: edit / remove automatic titles */
+.acc-auto { display: grid; gap: 8px; margin-bottom: 6px; }
+.acc-auto-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+.acc-auto-row input[name^=ti]:disabled { opacity: .45; text-decoration: line-through; }
+.acc-auto-rm { display: inline-flex; gap: 5px; align-items: center; font-size: 13px; color: var(--text-muted); white-space: nowrap; }
+.acc-req-ti li { color: #FCD34D; }
