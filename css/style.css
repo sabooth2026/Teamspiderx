@@ -2086,3 +2086,9 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
   .pa-orow-pr::before { width: 100%; margin-bottom: 0; }
   .pa-orow-chev { position: absolute; right: 6px; top: 16px; }
 }
+/* Player card: titles from results (World / National / HLSR) under the name */
+.pcard-titles li::before { content: none; }
+.pcard-titles li { gap: 5px; }
+.pcard-titles b { color: #fff; font-weight: 700; }
+.pcard-ic { flex: none; font-size: 11px; line-height: 1; }
+.pcard-dia { color: var(--pe); font-size: 9px; }
