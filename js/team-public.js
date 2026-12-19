@@ -29,7 +29,7 @@ async function main() {
     return { ...a, top, team, elite: team !== "maroon" };
   }).sort((x, y) => RANK[x.team] - RANK[y.team] || y.top - x.top || x.name.localeCompare(y.name));
   if (!archers.length) {
-    root.innerHTML = `<p class="eyebrow">Our team</p><h1 class="h2">Meet Team SPIDERx</h1><p class="muted">The team list is coming soon.</p><a class="team-photo-link" href="photo.html">📷 Parents: send your archer's photo →</a>`;
+    root.innerHTML = `<p class="eyebrow">Our team</p><h1 class="h2">Meet Team SPIDERx</h1><p class="muted">The team list is coming soon.</p>`;
     return;
   }
   const uploaded = {};
@@ -62,8 +62,7 @@ async function main() {
   root.innerHTML = `
     <div class="team-head">
       <div><p class="eyebrow">Our team</p><h1 class="h2">Meet Team SPIDERx</h1>
-        <p class="muted">Every archer shooting with Team SPIDERx this season${showPins ? ", with their pins" : ""}. Platinum, Gold and Elite Team archers come first.</p>
-        <a class="team-photo-link" href="photo.html">📷 Parents: send your archer's photo →</a></div>
+        <p class="muted">Every archer shooting with Team SPIDERx this season${showPins ? ", with their pins" : ""}. Platinum, Gold and Elite Team archers come first.</p></div>
     </div>
     <section class="team-stats" id="team-stats" aria-label="Season stats" hidden></section>
     <div class="team-tools">
