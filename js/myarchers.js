@@ -2033,29 +2033,47 @@ function render() {
   const mine = inProg.filter((h) => seasonSel === "all" || h.season === seasonSel);
   const scored = mine.filter((h) => h.perRound != null).slice().reverse();
   const scale = program === "outdoor" ? 360 : 300;
-  const orgCards = ORGS.filter((o) => scored.some((h) => h.org === o.id)).map((o) => {
+  // By organization: one row per org shot in this program (any season). Season best + average follow the season
+  // filter; the personal record is all-time. Orgs not shot in the chosen season stay listed, dimmed, with their PR.
+  const orgRow = (o) => {
+    const ever = inProg.filter((h) => h.org === o.id), everScored = ever.filter((h) => h.bestRound != null);
     const list = scored.filter((h) => h.org === o.id);
-    const n = mine.filter((h) => h.org === o.id).length;
-    if (!list.length) return `<div class="pa-org pa-org-empty" style="--oc:${o.color}"><span class="pa-org-name">${esc(o.name)}</span><span class="pa-big">—</span><span class="muted-s">${n ? `${n} tournament${n > 1 ? "s" : ""}, no score yet` : "No tournaments yet"}</span></div>`;
-    // Season best = the best single round; average = every round shot this season.
-    const best = list.reduce((m, h) => (h.bestRound > m.bestRound ? h : m), list[0]);
-    const totalRounds = list.reduce((t, h) => t + h.rounds, 0);
-    const avg = one(list.reduce((t, h) => t + h.perRound * h.rounds, 0) / totalRounds);
-    const max = best.rmax;
-    const guessed = list.some((h) => !h.exact);
-    // NFAA, TFAA and Vegas count X's: show the season total.
-    const xsList = list.filter((h) => h.xs != null && h.xs !== "");
-    const xsTotal = ["nfaa", "tfaa", "sywab", "vegas", "s3da", "asa", "4h", "hlsr", "hlsr3d"].includes(o.id) && xsList.length ? xsList.reduce((t, h) => t + (+h.xs || 0), 0) : null;
-    return `<button type="button" class="pa-org pa-org-btn${orgOpen === o.id ? " is-open" : ""}" style="--oc:${o.color}" data-org="${o.id}" aria-expanded="${orgOpen === o.id}" aria-controls="pa-orgpanel"><span class="pa-org-name">${esc(o.name)}</span>
-      <div class="pa-org-row"><div><span class="pa-lab">Season best</span><span class="pa-big">${best.bestRound}</span></div>
-        <div><span class="pa-lab">Average</span><span class="pa-big pa-big-s">${avg}</span></div>${xsTotal != null ? `
-        <div><span class="pa-lab">${o.id === "asa" || o.id === "hlsr3d" ? "Total 12s" : "Total X's"}</span><span class="pa-big pa-big-s">${xsTotal}</span></div>` : ""}</div>
-      <span class="muted-s">${o.id === "hlsr3d" ? "Qualifying plus finals, so totals can go past 240" : `Out of ${max} per round`} · best round at ${esc(best.name)} · ${totalRounds} round${totalRounds > 1 ? "s" : ""} in ${n} tournament${n > 1 ? "s" : ""}${guessed ? " · *some events only list a total, so it's split evenly" : ""}</span>
-      <span class="pa-org-more">${orgOpen === o.id ? "Hide tournaments ▲" : "View tournaments ▼"}</span></button>`;
-  }).join("");
+    const pr = everScored.length ? everScored.reduce((m, h) => (h.bestRound > m.bestRound || (h.bestRound === m.bestRound && (+h.xs || 0) > (+m.xs || 0)) ? h : m), everScored[0]) : null;
+    const prXs = pr && pr.rounds === 1 && pr.xs ? ` · ${pr.xs}${o.id === "asa" || o.id === "hlsr3d" ? " 12s" : "X"}` : "";
+    const last = ever.reduce((m, h) => (String(h.date) > m ? String(h.date) : m), "");
+    const lastTxt = last ? parseYmd(last).toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "";
+    const open = orgOpen === o.id;
+    let best = null, avg = null, sub = "", guessed = false;
+    if (list.length) {
+      const b = list.reduce((m, h) => (h.bestRound > m.bestRound ? h : m), list[0]);
+      const totalRounds = list.reduce((t, h) => t + h.rounds, 0);
+      best = b.bestRound; avg = one(list.reduce((t, h) => t + h.perRound * h.rounds, 0) / totalRounds);
+      guessed = list.some((h) => !h.exact);
+      const xsList = list.filter((h) => h.xs != null && h.xs !== "");
+      const xsTotal = ["nfaa", "tfaa", "sywab", "vegas", "s3da", "asa", "4h", "hlsr", "hlsr3d"].includes(o.id) && xsList.length ? xsList.reduce((t, h) => t + (+h.xs || 0), 0) : null;
+      sub = `${o.id === "hlsr3d" ? "Qualifying + finals" : `Out of ${b.rmax}`}${xsTotal != null ? ` · ${xsTotal} ${o.id === "asa" || o.id === "hlsr3d" ? "12s" : "X's"}` : ""}${guessed ? " · *total split evenly" : ""}`;
+    } else sub = lastTxt ? `Last shot ${lastTxt}` : "No scores yet";
+    return `<div class="pa-orow${list.length ? "" : " is-dim"}${open ? " is-open" : ""}" style="--oc:${o.color}">
+      <button type="button" class="pa-orow-btn" data-org="${o.id}" aria-expanded="${open}" aria-controls="pa-orgpanel">
+        <span class="pa-orow-name"><i class="pa-odot"></i><span><b>${esc(o.name)}</b><small>${esc(sub)}</small></span></span>
+        <span class="pa-orow-n" data-l="Season best">${best ?? "—"}</span>
+        <span class="pa-orow-n" data-l="Average">${avg ?? "—"}</span>
+        <span class="pa-orow-pr" data-l="Personal record">${pr ? `<b>${pr.bestRound}</b><small>${esc(pr.name)}${prXs} · ${esc(fmtDate(parseYmd(pr.date)))}${isRecent(pr.date) ? ` <span class="pa-newpr">New PR</span>` : ""}</small>` : "—"}</span>
+        <span class="pa-orow-n pa-orow-ev" data-l="Events">${ever.length}</span>
+        <span class="pa-orow-chev" aria-hidden="true">${open ? "▴" : "▾"}</span>
+      </button></div>`;
+  };
+  const orgsHere = ORGS.filter((o) => inProg.some((h) => h.org === o.id));
+  const activeOrgs = orgsHere.filter((o) => scored.some((h) => h.org === o.id));
+  const idleOrgs = orgsHere.filter((o) => !activeOrgs.includes(o));
+  const panelAfter = (o) => orgOpen === o.id ? orgPanel(o, inProg.filter((h) => h.org === o.id && (orgAll || seasonSel === "all" || h.season === seasonSel || !scored.some((x) => x.org === o.id))), seasonSel === "all" ? "all seasons" : `the ${seasonSel} season`) : "";
+  const orgTable = orgsHere.length ? `<div class="pa-otable">
+      <div class="pa-orow pa-orow-hd" aria-hidden="true"><span>Organization</span><span>Season best</span><span>Average</span><span>Personal record (all time)</span><span>Events</span><span></span></div>
+      ${activeOrgs.map((o) => orgRow(o) + panelAfter(o)).join("")}
+      ${idleOrgs.length ? `<div class="pa-orow-sep">${seasonSel === "all" ? "No score yet" : "Not shot this season"}</div>${idleOrgs.map((o) => orgRow(o) + panelAfter(o)).join("")}` : ""}
+    </div>` : "";
   const podiums = mine.filter((h) => h.podium).length;
-  if (orgOpen && orgOpen !== "practice" && orgOpen !== "league" && !ORGS.some((o) => o.id === orgOpen && scored.some((h) => h.org === o.id))) orgOpen = "";
-  const openList = orgOpen ? inProg.filter((h) => h.org === orgOpen && (orgAll || seasonSel === "all" || h.season === seasonSel)) : [];
+  if (orgOpen && orgOpen !== "practice" && orgOpen !== "league" && !orgsHere.some((o) => o.id === orgOpen)) orgOpen = "";
   const stat = (lab, big, small, cls = "") => `<div class="pa-stat"><span class="pa-lab">${lab}</span><span class="pa-big">${big ?? "—"}</span><span class="muted-s ${cls}">${small}</span></div>`;
   const pre = (page) => `data-go="${page}"`;
 
@@ -2112,21 +2130,21 @@ function render() {
         ${goalsBlock(a, hist)}
         ${challengesBlock(a)}
       </section>
-      <section class="pa-sec" data-pt="scores" aria-labelledby="pa-rec-h">
-        <div class="pa-sec-h"><h2 class="pa-h2" id="pa-rec-h">Personal records</h2></div>
-        ${recordsBlock(a, hist)}
-      </section>
-
       <section class="pa-sec" data-pt="scores" aria-labelledby="pa-scores-h">
-        <div class="pa-sec-h"><h2 class="pa-h2" id="pa-scores-h">Scores</h2><span class="muted-s">These filters apply to everything in Scores.</span></div>
+        <div class="pa-sec-h"><h2 class="pa-h2" id="pa-scores-h">Scores</h2><span class="muted-s">These filters apply to everything below.</span></div>
         <div class="pa-filterbar">
           <div class="pa-seg" role="group" aria-label="Indoor or outdoor">${progs.map((p) => `<button type="button" aria-pressed="${p === program}" data-prog="${p}">${p === "indoor" ? "Indoor" : "Outdoor"}<small>${hist.filter((h) => h.program === p).length}</small></button>`).join("")}</div>
           ${seasons.length ? `<div class="pa-chips" role="group" aria-label="Season">${[...seasons, "all"].map((x) => `<button type="button" aria-pressed="${x === seasonSel}" data-season="${x}">${x === "all" ? "All seasons" : `${x} season`}</button>`).join("")}</div>` : ""}
         </div>
         <p class="muted-s pa-summary">${mine.length} ${program} tournament${mine.length === 1 ? "" : "s"} · ${podiums} podium${podiums === 1 ? "" : "s"} (top 3). Scores are per round, so a 2-round (600) or 4-round (1200) event compares with a single 300.</p>
-        ${orgCards ? "" : `<p class="muted">No ${program} tournament scores${seasonSel === "all" ? "" : " this season"} yet.</p>`}
-        <div class="pa-orgs">${orgCards}${practiceCard(a)}${leagueCard(a)}</div>
-        ${orgOpen === "practice" ? practicePanel(a) : orgOpen === "league" ? leaguePanel(a) : orgOpen ? orgPanel(ORG[orgOpen], openList, seasonSel === "all" ? "all seasons" : `the ${seasonSel} season`) : ""}
+        <div class="pa-box pa-obox">
+          <div class="pa-chart-head"><h3 class="pa-h3">By organization · ${program}</h3><span class="muted-s">Per round · tap a row for its tournaments</span></div>
+          ${orgTable || `<p class="muted">No ${program} tournament scores yet.</p>`}
+          <p class="muted-s">Season best and average follow the season you pick. Personal record is the best single round ever, and Events counts every season.${PR_DAYS ? ` “New PR” stays for ${PR_DAYS} days.` : ""}</p>
+        </div>
+        <h3 class="pa-h3 pa-pl-h">Practice &amp; league · ${program}</h3>
+        <div class="pa-orgs">${practiceCard(a)}${leagueCard(a)}</div>
+        ${orgOpen === "practice" ? practicePanel(a) : orgOpen === "league" ? leaguePanel(a) : ""}
 
         <div class="pa-box">
           <div class="pa-chart-head"><h3 class="pa-h3">${tableAll ? "All" : "Latest"} ${program} tournaments</h3>
