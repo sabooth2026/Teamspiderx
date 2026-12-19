@@ -1928,7 +1928,7 @@ function accBox(a) {
   const recN = hasRec ? a.records.length : 0;
   const spots = ti.length ? Math.max(0, 3 - recN - ti.length) : (hasRec ? 0 : 3);
   const auto = ti.length ? `<p class="pa-lab pa-acc-sub">From results · automatic</p>
-    <ul class="pa-acc-list pa-acc-auto">${ti.slice(0, Math.max(0, 3 - recN)).map((t) => `<li><span aria-hidden="true">🥇</span> ${esc(t.t)}</li>`).join("")}</ul>` : "";
+    <ul class="pa-acc-list pa-acc-auto">${ti.slice(0, Math.max(0, 3 - recN)).map((t) => `<li>${esc(t.t)}</li>`).join("")}</ul>` : "";
   const typed = live.length ? `${ti.length ? `<p class="pa-lab pa-acc-sub">Typed by you</p>` : ""}<ul class="pa-acc-list">${live.map((t, i) => `<li class="${i < spots ? "" : "pa-acc-off"}">${esc(t)}${i < spots ? "" : ` <span class="muted-s">(not shown)</span>`}</li>`).join("")}</ul>` : "";
   const note = recN && !ti.length ? `${esc(a.firstName)}'s records fill the card while ${esc(a.firstName)} holds them.`
     : spots === 0 ? `The card is full with ${recN ? "records and " : ""}titles, so typed lines don't show right now.`
