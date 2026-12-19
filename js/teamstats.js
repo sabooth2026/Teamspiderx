@@ -6,7 +6,7 @@ const MONTH_FULL = ["January", "February", "March", "April", "May", "June", "Jul
 const fmt = (n) => Math.round(n).toLocaleString("en-US");
 
 function blank() {
-  return { t: 0, starts: 0, arch: new Set(), g: 0, s: 0, b: 0, top5: 0, top10: 0, pts: 0, podT: 0, pctSum: 0, pctN: 0, per: {}, months: Array(12).fill(0) };
+  return { t: 0, starts: 0, arch: new Set(), g: 0, s: 0, b: 0, top5: 0, top10: 0, pts: 0, podT: 0, pctSum: 0, pctN: 0, per: {}, med: {}, months: Array(12).fill(0) };
 }
 function add(o, p) {
   o.t++;
@@ -20,6 +20,11 @@ function add(o, p) {
     const mr = main.rows.find((r) => r.name === n) || allRows.find((r) => r.name === n);
     const rk = (bro && bro.rank) || (mr && mr.rank) || null, of = mr && mr.of;
     if (rk === 1) o.g++; else if (rk === 2) o.s++; else if (rk === 3) o.b++;
+    // Per archer, for the Top 10 archers table.
+    const m = o.med[n] || (o.med[n] = { name: n, g: 0, s: 0, b: 0, t10: 0, t: 0 });
+    m.t++;
+    if (rk === 1) m.g++; else if (rk === 2) m.s++; else if (rk === 3) m.b++;
+    if (rk && rk <= 10) m.t10++;
     if (rk && rk <= 3) pod = true;
     if (rk && rk <= 5) o.top5++;
     if (rk && rk <= 10) o.top10++;
@@ -31,7 +36,10 @@ function add(o, p) {
 }
 function summary(o) {
   return { tournaments: o.t, points: o.pts, archers: o.arch.size, starts: o.starts, gold: o.g, silver: o.s, bronze: o.b, podiums: o.g + o.s + o.b,
-    top5: o.top5, top10: o.top10, podT: o.podT, most: Math.max(0, ...Object.values(o.per)), beat: o.pctN ? Math.round(o.pctSum / o.pctN * 100) : 0, months: o.months };
+    top5: o.top5, top10: o.top10, podT: o.podT, most: Math.max(0, ...Object.values(o.per)), beat: o.pctN ? Math.round(o.pctSum / o.pctN * 100) : 0, months: o.months,
+    // Most golds, then silvers, then bronzes, then top-10 finishes (like an Olympic medal table).
+    leaders: Object.values(o.med).filter((m) => m.g + m.s + m.b + m.t10 > 0)
+      .sort((x, y) => y.g - x.g || y.s - x.s || y.b - x.b || y.t10 - x.t10 || y.t - x.t || x.name.localeCompare(y.name)) };
 }
 
 
@@ -81,7 +89,14 @@ function nationalBlock(list) {
     </div></div>`;
 }
 
-export async function renderTeamStats(el) {
+function topTenBlock(list, Y) {
+  if (!list.length) return "";
+  const row = (m, i) => `<div class="tt-row"><span class="nf-i">${i + 1}</span><span class="tt-name">${esc(m.name)}</span><b class="tt-g">${m.g}</b><b>${m.s}</b><b>${m.b}</b><b>${m.t10}</b><b class="tt-ev">${m.t}</b></div>`;
+  return `<div class="ts-card tt"><div class="ts-card-head"><h3 class="ts-h3">Top 10 archers · ${Y}</h3><span class="ts-vs">Most golds, then silvers, then bronzes</span></div>
+    <div class="tt-row tt-hd"><span>#</span><span>Archer</span><span>🥇</span><span>🥈</span><span>🥉</span><span>Top 10</span><span class="tt-ev">Events</span></div>
+    ${list.slice(0, 10).map(row).join("")}</div>`;
+}
+export async function renderTeamStats(el, opts = {}) {
   if (!el) return;
   let docs;
   try {
@@ -133,7 +148,7 @@ export async function renderTeamStats(el) {
   el.innerHTML = `
     <div class="ts-head">
       <div><p class="eyebrow">Season stats</p><h2 class="ts-title">${Y} by the numbers</h2>
-        <p class="ts-note">Every tournament on our <a href="results.html">Results</a> page, updated as results come in.${yearDone ? "" : ` Changes compare with ${L} up to the same date.`}</p></div>
+        <p class="ts-note">${opts.onResults ? "Every tournament on this page" : `Every tournament on our <a href="results.html">Results</a> page`}, updated as results come in.${yearDone ? "" : ` Changes compare with ${L} up to the same date.`}</p></div>
       <div class="ts-pill" aria-label="${Y} compared with ${L}"><span class="on">${Y}</span><span>vs</span><span class="last">${L}</span></div>
     </div>
     <div class="ts-tiles">${tile("Tournaments", "tournaments", true)}${tile("Points scored", "points")}${tile("Archers competed", "archers")}${tile("Times on the line", "starts")}</div>
@@ -152,6 +167,7 @@ export async function renderTeamStats(el) {
       <div class="ts-card"><span class="ts-mid">${c.beat}%</span><div class="ts-vs">of their division, beaten on average</div></div>
       <div class="ts-card"><span class="ts-mid">${c.tournaments ? MONTH_FULL[busiest] : "—"}</span><div class="ts-vs">${c.tournaments ? `busiest month: ${c.months[busiest]} tournament${c.months[busiest] === 1 ? "" : "s"}` : "no tournaments yet this year"}</div></div>
     </div>
+    ${topTenBlock(c.leaders, Y)}
     ${nationalBlock(nationalFinishes(pubs))}
-    <a class="ts-more" href="results.html">See every result →</a>`;
+    <a class="ts-more" href="${opts.onResults ? "#every" : "results.html"}">See every result ${opts.onResults ? "↓" : "→"}</a>`;
 }

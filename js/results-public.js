@@ -1,5 +1,6 @@
 // Team SPIDERx: public results, on the homepage (#latest-root) and the Results page (#results-page-root).
 // Reads the public copies coaches publish from the Coaches page, and refreshes live tournaments every 15 seconds.
+import { renderTeamStats } from "./teamstats.js?v=5";
 import { computeResults, publicRows } from "./results-core.js?v=10";
 
 const LIST_URL = "https://firestore.googleapis.com/v1/projects/teamspiderx-e6648/databases/(default)/documents/results?pageSize=300";
@@ -390,11 +391,14 @@ function everyTournament(root, all) {
   const chip = (k, label, on) => `<button type="button" class="chip" data-filter="${k}" aria-pressed="${on}">${label}</button>`;
   const chips = chip("all", "All", true) + (kinds.includes("usa") ? chip("usa", "USA Archery") : "") + (kinds.includes("tfaa") ? chip("tfaa", "TFAA league") : "") + (others.length ? chip("other", "Other") : "");
   root.innerHTML = `
-    <p class="eyebrow">Results</p><h1 class="h2">Every tournament</h1>
+    <p class="eyebrow">Team SPIDERx</p><h1 class="h2">Results</h1>
+    <section class="team-stats" id="res-stats" aria-label="Season stats" hidden></section>
+    <h2 class="h2 res-every-h" id="every">Every tournament</h2>
     <div class="chips" role="group" aria-label="Show">${chips}</div>
     ${cards}
     ${others.length ? `<section class="season-other" data-kind="other"><p class="latest-label">Other events</p>
       <div class="recent-grid">${others.sort((a, b) => (b.startDate || "").localeCompare(a.startDate || "")).map(recentCard).join("")}</div></section>` : ""}`;
+  renderTeamStats(document.getElementById("res-stats"), { onResults: true }).catch(() => {});
   root.addEventListener("click", (e) => {
     const t = e.target.closest("[data-toggle]");
     if (t) { const body = document.getElementById(t.dataset.toggle); const open = body.hidden; body.hidden = !open; t.setAttribute("aria-expanded", open); t.textContent = t.textContent.replace(/^(Hide|Show)/, open ? "Hide" : "Show"); }
