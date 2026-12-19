@@ -393,6 +393,7 @@ const ORGS = [
   { id: "tsaa", name: "TSAA", color: "#E879F9" },
   { id: "nfaa", name: "NFAA", color: "#F5B942" },
   { id: "vegas", name: "Vegas", color: "#F472B6" },
+  { id: "s3da", name: "S3DA", color: "#A3E635" },
   { id: "lancaster", name: "Lancaster", color: "#4ADE80" },
   { id: "ringer", name: "Texas Ringer", color: "#FF5A5A" },
   { id: "tfaa", name: "TFAA", color: "#A78BFA" },
@@ -409,6 +410,8 @@ function orgOf(p) {
   if (/\bhlsr\b|houston livestock|rodeo/i.test(n)) return /3-?d/i.test(n) ? "hlsr3d" : "hlsr";
   if (/\b4-?h\b/i.test(n)) return "4h";
   if (p.source === "asa" || /\basa\b/i.test(n)) return "asa";
+  // S3DA: Scholastic 3D Archery (their Vegas National Championship shoots a Vegas 3-spot, out of 300).
+  if (p.org === "s3da" || p.source === "s3da" || /\bs3da\b|scholastic 3-?d/i.test(n)) return "s3da";
   if (/vegas/i.test(n)) return "vegas";
   if (/lancaster/i.test(n)) return "lancaster";
   if (/ringer/i.test(n)) return "ringer";
@@ -821,7 +824,7 @@ const CH_SCORE = new Set(["avg", "best", "dhigh", "ou"]);
 const chSealed = (c, rid, me) => !coachView && rid !== me && c.end >= todayYmd();
 const chLog = (c, rid, me) => ((c.log || {})[rid] || []).filter((e) => e.d >= c.start && e.d <= c.end && !(chSealed(c, rid, me) && e.d >= todayYmd()));
 // Season average on a target face (practice logged on the site + tournament rounds), for Over / Under.
-const OU_ORGS = { nfaa5: ["nfaa", "tfaa", "sywab"], fita18: ["usa", "tsaa", "hlsr", "4h"], vegas: ["vegas"], ringer: ["ringer"], lancaster: ["lancaster"], fita: ["usa", "tsaa"], otarget: ["usa", "tsaa"] };
+const OU_ORGS = { nfaa5: ["nfaa", "tfaa", "sywab"], fita18: ["usa", "tsaa", "hlsr", "4h"], vegas: ["vegas", "s3da"], ringer: ["ringer"], lancaster: ["lancaster"], fita: ["usa", "tsaa"], otarget: ["usa", "tsaa"] };
 function seasonAvg(a, faceId) {
   const f = FACE[faceId];
   if (!f) return { avg: null, n: 0 };
@@ -1442,7 +1445,7 @@ function goalsBlock(a, hist) {
 }
 
 // Practice average vs tournament average on the same target face, as points per round.
-const FACE_ORGS = { vegas: ["vegas"], nfaa5: ["nfaa", "tfaa", "sywab"], fita18: ["usa", "tsaa", "hlsr", "4h"], ringer: ["ringer"], lancaster: ["lancaster"], fita: ["usa", "tsaa"], nfaa: ["nfaa", "tfaa"], otarget: ["usa", "tsaa"], ofield: ["nfaa", "tfaa"] };
+const FACE_ORGS = { vegas: ["vegas", "s3da"], nfaa5: ["nfaa", "tfaa", "sywab"], fita18: ["usa", "tsaa", "hlsr", "4h"], ringer: ["ringer"], lancaster: ["lancaster"], fita: ["usa", "tsaa"], nfaa: ["nfaa", "tfaa"], otarget: ["usa", "tsaa"], ofield: ["nfaa", "tfaa"] };
 const faceRound = (f) => f.out > 420 ? f.out / 2 : f.out;
 function gapBlock(a, hist) {
   const inSeason = (d) => seasonSel === "all" || seasonOf(d) === seasonSel;
@@ -1641,16 +1644,17 @@ const ARROWS_PER_ROUND = (org, prog) => prog === "outdoor" ? 36 : org === "asa" 
 // Ringer 7s, 3D 12s); 5-spot 5s (TFAA, NFAA, SYWAB) and Vegas 10s are estimated from the score as the fewest the
 // archer could have hit (score − 4 × arrows, or score − 9 × arrows), never fewer than the X's listed.
 // Which face needs a family count: 5-spot 5s (TFAA, NFAA, SYWAB indoor) or Vegas 10s.
+const VEGAS_FACE = new Set(["vegas", "s3da"]); // shot on a Vegas 3-spot, 30 arrows, out of 300
 const midFace = (h) => h.score && h.program !== "outdoor" && ["tfaa", "nfaa", "sywab"].includes(h.org) && !(+h.tens > 0) ? { ring: 5, label: "5s" }
-  : h.score && h.org === "vegas" && !(+h.tens > 0) ? { ring: 10, label: "10s" } : null;
-const midArrows = (h) => (h.rounds || 1) * (h.org === "vegas" ? 30 : 60);
+  : h.score && VEGAS_FACE.has(h.org) && !(+h.tens > 0) ? { ring: 10, label: "10s" } : null;
+const midArrows = (h) => (h.rounds || 1) * (VEGAS_FACE.has(h.org) ? 30 : 60);
 function middleOf(h) {
   const x = +h.xs || 0, t = +h.tens || 0, n = h.rounds || 1;
-  if (h.midFam && midFace(h)) return { n: h.midFam.n, kind: h.org === "vegas" ? "10s · Vegas" : `5s · ${h.org.toUpperCase()}`, est: false };
+  if (h.midFam && midFace(h)) return { n: h.midFam.n, kind: VEGAS_FACE.has(h.org) ? "10s · Vegas" : `5s · ${h.org.toUpperCase()}`, est: false };
   if ((h.org === "asa" || h.org === "hlsr3d") && x > 0) return { n: x, kind: "12s · 3D", est: false };
   if (t > 0) return h.org === "ringer" ? { n: t, kind: "7s · Ringer", est: false } : { n: t, kind: `10s · ${(ORGS.find((o) => o.id === h.org) || {}).name || "10-ring"}`, est: false };
   if (h.score && h.program !== "outdoor" && ["tfaa", "nfaa", "sywab"].includes(h.org)) return { n: Math.max(x, h.score - 4 * 60 * n), kind: `5s · ${h.org.toUpperCase()}`, est: true };
-  if (h.score && h.org === "vegas") return { n: Math.max(x, h.score - 9 * 30 * n), kind: "10s · Vegas", est: true };
+  if (h.score && VEGAS_FACE.has(h.org)) return { n: Math.max(x, h.score - 9 * 30 * n), kind: "10s · Vegas", est: true };
   if (x > 0) return { n: x, kind: "X's", est: false };
   return null;
 }
@@ -2039,7 +2043,7 @@ function render() {
     const guessed = list.some((h) => !h.exact);
     // NFAA, TFAA and Vegas count X's: show the season total.
     const xsList = list.filter((h) => h.xs != null && h.xs !== "");
-    const xsTotal = ["nfaa", "tfaa", "sywab", "vegas", "asa", "4h", "hlsr", "hlsr3d"].includes(o.id) && xsList.length ? xsList.reduce((t, h) => t + (+h.xs || 0), 0) : null;
+    const xsTotal = ["nfaa", "tfaa", "sywab", "vegas", "s3da", "asa", "4h", "hlsr", "hlsr3d"].includes(o.id) && xsList.length ? xsList.reduce((t, h) => t + (+h.xs || 0), 0) : null;
     return `<button type="button" class="pa-org pa-org-btn${orgOpen === o.id ? " is-open" : ""}" style="--oc:${o.color}" data-org="${o.id}" aria-expanded="${orgOpen === o.id}" aria-controls="pa-orgpanel"><span class="pa-org-name">${esc(o.name)}</span>
       <div class="pa-org-row"><div><span class="pa-lab">Season best</span><span class="pa-big">${best.bestRound}</span></div>
         <div><span class="pa-lab">Average</span><span class="pa-big pa-big-s">${avg}</span></div>${xsTotal != null ? `

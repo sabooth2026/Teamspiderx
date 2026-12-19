@@ -4387,6 +4387,7 @@ async function autoTournamentPins() {
       const best = {};
       for (const p of pubs) {
         if (String(p.id).startsWith("fam-") || p.status === "live" || seen.has(p.id)) continue;
+        if (p.source === "s3da") continue; // S3DA results: not counted toward Team SPIDERx pins (yet)
         const sec = p.sections.find((x) => !x.bracket && x.rows.some((r) => nameKey(r.name, "") === key));
         const q = sec && sec.rows.find((r) => nameKey(r.name, "") === key);
         if (!q || !q.total) continue;
