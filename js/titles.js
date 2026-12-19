@@ -2,7 +2,8 @@
    - World: "World" or "Pan Am" in the tournament name. National: "National" or "Nationals" as a whole word
      (not "International"). HLSR: Houston Livestock Show and Rodeo (Target and 3D).
    - The place is the final place when there are elimination brackets, otherwise the qualifying place.
-   - A 1st of 1 (the only archer in the division) doesn't count.
+   - 1st, 2nd and 3rd places count (2nd / 3rd show after every title). A place with nobody behind it doesn't
+     count (1st of 1, 2nd of 2, 3rd of 3).
    - The same title won more than once becomes one line: "2× National Champion · S3DA".
    - State titles (TSAA Texas State Indoor/Outdoor, 4-H State) only show for archers with no world or national title.
    - Aggie Invitational titles come last, so they only show when there's a spot left.
@@ -51,27 +52,36 @@ export function titleIndex(pubs) {
       if (!b || (br && !b.br) || (br === b.br && pl < b.pl)) best.set(k, { pl, of: +r.of || 0, br });
     }
     for (const [k, b] of best) {
-      if (b.pl !== 1 || b.of === 1) continue;
-      const label = labelOf(p, tier), id = tier + "|" + label;
+      // 1st, 2nd or 3rd, and at least one archer behind them (no 1st of 1, 2nd of 2, 3rd of 3).
+      if (b.pl > 3 || (b.of && b.pl >= b.of)) continue;
+      const label = labelOf(p, tier), id = b.pl === 1 ? tier + "|" + label : `${tier}|${label}|${b.pl}`;
       const m = won.get(k) || new Map();
-      const t = m.get(id) || { tier, label, n: 0, years: [], last: "" };
+      const t = m.get(id) || { tier, label, pl: b.pl, id, n: 0, years: [], last: "" };
       t.n++; t.years.push(yearOf(p));
       if (String(p.startDate || "") > t.last) t.last = String(p.startDate || "");
       m.set(id, t); won.set(k, m);
     }
   }
+  const ORD = { 2: "2nd", 3: "3rd" };
+  // Event name for a 2nd / 3rd line: "S3DA Nationals", "HLSR 3D", "Texas Indoor State", "Aggie Invitational".
+  const evName = (t) => t.tier === "national" ? `${t.label} Nationals` : t.tier === "state" ? (t.label === "4-H" ? "4-H State" : `${t.label} State`) : t.label;
   const out = new Map();
   for (const [k, m] of won) {
-    const lines = [...m.values()].sort((x, y) => TIER_ORDER[x.tier] - TIER_ORDER[y.tier] || y.last.localeCompare(x.last)).map((t) => {
-      const champ = t.tier === "hlsr" || t.tier === "aggie" ? `${t.label} Champion` : t.tier === "world" ? "World Champion" : t.tier === "state" ? "State Champion" : "National Champion";
+    // Titles first (by level), then 2nd / 3rd places (by level, then place); newest first.
+    const lines = [...m.values()].sort((x, y) => (x.pl === 1 ? 0 : 1) - (y.pl === 1 ? 0 : 1) || TIER_ORDER[x.tier] - TIER_ORDER[y.tier] || x.pl - y.pl || y.last.localeCompare(x.last)).map((t) => {
       const yr = t.years.filter(Boolean).sort().reverse()[0] || "";
-      const own = t.tier === "hlsr" || t.tier === "aggie"; // the event is already in "… Champion"
-      const text = t.n > 1 ? (own ? `${t.n}× ${champ}` : `${t.n}× ${champ} · ${t.label}`)
-        : (own ? `${champ} · ${yr}` : `${champ} · ${t.label}${yr ? " " + yr : ""}`);
-      return { k: t.tier, t: text.trim(), id: `${t.tier}|${t.label}` };
+      let text;
+      if (t.pl === 1) {
+        const champ = t.tier === "hlsr" || t.tier === "aggie" ? `${t.label} Champion` : t.tier === "world" ? "World Champion" : t.tier === "state" ? "State Champion" : "National Champion";
+        const own = t.tier === "hlsr" || t.tier === "aggie"; // the event is already in "… Champion"
+        text = t.n > 1 ? (own ? `${t.n}× ${champ}` : `${t.n}× ${champ} · ${t.label}`) : (own ? `${champ} · ${yr}` : `${champ} · ${t.label}${yr ? " " + yr : ""}`);
+      } else {
+        text = t.n > 1 ? `${t.n}× ${ORD[t.pl]} · ${evName(t)}` : `${ORD[t.pl]} · ${evName(t)}${yr ? " " + yr : ""}`;
+      }
+      return { k: t.tier, t: text.trim(), id: t.id, p: t.pl };
     });
-    // State titles only for archers without a world or national title.
-    out.set(k, lines.some((l) => l.k === "world" || l.k === "national") ? lines.filter((l) => l.k !== "state") : lines);
+    // State results only for archers without a world or national title.
+    out.set(k, lines.some((l) => (l.k === "world" || l.k === "national") && l.p === 1) ? lines.filter((l) => l.k !== "state") : lines);
   }
   return out;
 }
