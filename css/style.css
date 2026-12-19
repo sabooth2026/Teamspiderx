@@ -2105,3 +2105,18 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .acc-req-ti li { color: #FCD34D; }
 .acc-auto-row input[type=text], .acc-auto-row input:not([type]) { width: 100%; min-width: 0; background: var(--black); border: 1px solid #404040; color: var(--white); font: 15px var(--body); padding: 8px 10px; min-height: 40px; box-sizing: border-box; border-radius: 6px; }
 .acc-auto-row input:not([type]):focus { outline: 2px solid var(--red); outline-offset: 0; border-color: transparent; }
+/* Results page: Top 10 archers of the year */
+.tt-row { display: grid; grid-template-columns: 28px minmax(120px, 1fr) repeat(4, 56px) 64px; gap: 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); font-size: 16px; }
+.tt-row b { text-align: right; font-family: var(--display); font-weight: 700; font-size: 22px; }
+.tt-row .tt-g { color: #F5C542; }
+.tt-row.tt-hd { border-top: 0; padding-top: 0; font-family: var(--display); font-weight: 700; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); }
+.tt-row.tt-hd span:nth-child(n+3) { text-align: right; }
+.tt-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-ev { color: var(--text-muted); }
+.res-every-h { margin: 12px 0 0; }
+.results-page .team-stats { margin-top: 4px; }
+@media (max-width: 720px) {
+  .tt-row { grid-template-columns: 20px minmax(0, 1fr) repeat(3, 30px) 42px; font-size: 14px; }
+  .tt-row b { font-size: 18px; }
+  .tt-row .tt-ev, .tt-row.tt-hd .tt-ev { display: none; }
+}
