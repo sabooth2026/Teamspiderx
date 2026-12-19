@@ -1285,6 +1285,36 @@ let myInvites = [], invForm = false, invMsg = "", rfamOpen = "";
 // Archémon card orders sent with this login's email (cardorders, status shown on archemon.html?order=…).
 let cardOrders = [];
 const CARD_ST = { new: "Ordered · checking payment", paid: "Card being designed", change: "Updating your card", proof: "Versions ready: please pick one", approved: "Approved · going to print", printing: "Printing", shipped: "Shipped", ready: "Ready to pick up at Texas Archery", done: "Done" };
+// Family tab: every archer in one list. Edit opens that archer's own settings (divisions, state, logins, photo).
+function familyArchers() {
+  const row = (k, i) => {
+    const st = stateCode(k.state), open = famEdit === i;
+    const ph = k.photoUrl ? `<img src="${esc((k.photoUrl && (k.cutUrl || cutMap[k.photoUrl])) || k.photoUrl)}" alt="" loading="lazy">` : `<span>${esc((k.firstName || "?")[0])}</span>`;
+    const dv = divisionsOf(k);
+    return `<div class="pa-frow${open ? " is-open" : ""}">
+      <div class="pa-frow-main">
+        <span class="pa-fav">${ph}</span>
+        <div class="pa-fname"><b>${esc(k.firstName)}</b><small>${esc([k.division || k.bow, isAdultRec(k) ? "adult" : ""].filter(Boolean).join(" · "))}</small></div>
+        <div class="pa-fcell"><small>Division</small>${dv ? esc(["50+", "60+", "70+"].includes(dv.usa) ? `${dv.usa} or Senior` : dv.usa) : "—"}</div>
+        <div class="pa-fcell"><small>State</small>${st ? `${esc(stateName(st))} ${flagImg(st)}` : `<span class="pa-warn">Not set</span>`}</div>
+        <div class="pa-fcell"><small>Card photo</small>${k.photoUrl ? "✓ On file" : `<span class="pa-warn">None yet</span>`}</div>
+        <button type="button" class="link-btn" data-famedit="${i}" aria-expanded="${open}">${open ? "Done" : "Edit"}</button>
+      </div>
+      ${open ? `<div class="pa-frow-edit">${divisionsPanel(k)}${stateBox(k)}${accessBox(k)}
+        ${coachView ? "" : `<div><button type="button" class="btn btn-outline btn-sm" data-go="photo">Send a new photo of ${esc(k.firstName)}</button></div>`}</div>` : ""}
+    </div>`;
+  };
+  return `<section class="pa-box pa-family" aria-labelledby="pa-fam-h"><div class="pa-chart-head"><h2 class="pa-h2" id="pa-fam-h">Your archers</h2><span class="muted-s">Edit changes one archer's details</span></div>
+    ${kids.map(row).join("")}</section>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-famedit]");
+  if (!b) return;
+  const i = +b.dataset.famedit;
+  famEdit = famEdit === i ? -1 : i;
+  if (famEdit >= 0) cur = famEdit; // the archer's own settings work on the selected archer
+  render();
+});
 function cardOrdersBlock() {
   if (selfView || !cardOrders.length) return "";
   return `<section class="pa-box pa-member"><h2 class="pa-h3">Archémon card orders</h2><ul class="pa-orders" style="margin:8px 0 0;padding-left:18px;display:grid;gap:6px">${cardOrders.map((o) =>
@@ -1612,8 +1642,10 @@ function cardFor(a) {
 }
 /* ---------- Tabs: Overview · Scores · Goals · Family (remembered per browser) ----------
    Every block is tagged data-pt with the tab(s) it belongs to; CSS hides the rest. Notices and open forms show on every tab. */
-const PA_TABS = [["overview", "Overview"], ["scores", "Scores"], ["goals", "Goals"], ["family", "Family"]];
-let paTab = (() => { try { const t = localStorage.getItem("pa-tab"); return PA_TABS.some(([id]) => id === t) ? t : "overview"; } catch { return "overview"; } })();
+// Family is its own tab next to the kids (not under one kid): membership, every archer, logins. Kids have Overview · Scores · Goals.
+const PA_TABS = [["overview", "Overview"], ["scores", "Scores"], ["goals", "Goals"]];
+let famEdit = -1; // Family tab: which archer's settings are open
+let paTab = (() => { try { const t = localStorage.getItem("pa-tab"); return t === "family" || PA_TABS.some(([id]) => id === t) ? t : "overview"; } catch { return "overview"; } })();
 const tabBar = () => `<nav class="pa-tabbar" role="tablist" aria-label="Sections">${PA_TABS.map(([id, name]) => `<button type="button" role="tab" data-patab="${id}" aria-selected="${id === paTab}">${name}</button>`).join("")}</nav>`;
 function setTab(t) {
   paTab = t;
@@ -1625,7 +1657,7 @@ function setTab(t) {
 }
 root.addEventListener("click", (e) => {
   const b = e.target.closest("[data-patab]");
-  if (b && (b.closest(".pa-tabbar") || b.closest(".pa-expalert"))) setTab(b.dataset.patab);
+  if (b && (b.closest(".pa-tabbar") || b.closest(".pa-expalert") || b.closest(".pa-tabs"))) { if (b.closest(".pa-tabs") || (b.dataset.patab === "family") !== (paTab === "family")) { setTab(b.dataset.patab); render(); } else setTab(b.dataset.patab); }
   if (b && b.closest(".pa-expalert")) {
     // Scroll to the Membership box, below the sticky site header.
     const m = document.getElementById("pa-member"), hd = document.querySelector(".site-header");
@@ -2128,7 +2160,7 @@ function render() {
   <div class="pa-top">
     <div><p class="eyebrow">${coachView ? "Coach preview · what this parent sees" : "Parents"}</p><h1 class="h2">My Archers</h1>
       <p class="muted">${coachView ? "" : `Signed in as ${esc(viewer.email)} · `}<button type="button" class="link-btn" data-signout>Sign out</button></p></div>
-    ${kids.length > 1 ? `<div class="pa-tabs" role="tablist" aria-label="Choose archer">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur}" data-kid="${i}">${esc(k.firstName)}${isAdultRec(k) ? " · adult" : ""}${flagImg(k.state)}</button>`).join("")}</div>` : ""}
+    <div class="pa-tabs" role="tablist" aria-label="Choose archer or family">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur && paTab !== "family"}" data-kid="${i}">${esc(k.firstName)}${isAdultRec(k) ? " · adult" : ""}${flagImg(k.state)}</button>`).join("")}<button type="button" role="tab" class="pa-famtab" aria-selected="${paTab === "family"}" data-patab="family"><span aria-hidden="true">👪</span> Family</button></div>
   </div>
   ${expiryAlert()}
   ${tabBar()}
@@ -2141,14 +2173,11 @@ function render() {
   <div data-pt="family">${membershipBlock()}</div>
   <div class="pa-layout">
     <aside class="pa-side" aria-label="About ${esc(a.firstName)}">
-      <div class="pa-card" data-pt="overview family">${cardFor(a)}
+      <div class="pa-card" data-pt="overview">${cardFor(a)}
         <div class="pa-card-acts"><button type="button" class="btn btn-outline btn-sm" ${pre("photo")}>Send a new photo</button></div></div>
       <div data-pt="overview">${accBox(a)}</div>
       <div data-pt="family" class="pa-side-group">
-      ${divisionsPanel(a)}
-      ${stateBox(a)}
       ${whatsappSide(a)}
-      ${accessBox(a)}
       ${parentInvite()}
       </div>
       <div class="pa-box pa-side-box" data-pt="goals">
@@ -2156,7 +2185,7 @@ function render() {
         <ul class="pa-pins">${pinsBlock(a)}</ul>
         ${pickupSide(a)}
       </div>
-      <div class="pa-box pa-side-box pa-addbox" data-pt="scores family">
+      <div class="pa-box pa-side-box pa-addbox" data-pt="scores">
         <h2 class="pa-lab">Add a score</h2>
         ${coachView ? `<p class="muted-s">Families add tournaments, league nights, practice and pin shoot scores here. Tournaments and pins go to you to approve.</p>` : `
         <button type="button" class="btn ${addPanel === "tournament" ? "btn-outline" : "btn-red"}" data-addpanel="tournament" aria-expanded="${addPanel === "tournament"}">+ Tournament</button>
@@ -2170,6 +2199,7 @@ function render() {
     <div class="pa-main">
       ${addPanel === "tournament" ? `<div id="pa-addwrap">${addTournamentBlock(a)}</div>` : addPanel === "practice" ? `<div id="pa-addwrap">${practiceBlock(a)}</div>` : addPanel === "league" ? `<div id="pa-addwrap">${leagueBlock(a)}</div>` : addPanel === "me" ? `<div id="pa-addwrap">${parentForm()}</div>` : addPanel === "pin" ? `<div id="pa-addwrap">${pinPanel(a, hist)}</div>` : addPanel === "pickup" ? `<div id="pa-addwrap">${pickupForm(a)}</div>` : ""}
 
+      <div data-pt="family">${familyArchers()}</div>
       <div data-pt="overview">${yearStatsBlock(a, hist)}${latestBlock(hist)}</div>
       <section class="pa-sec" data-pt="goals" aria-labelledby="pa-glance-h">
         <div class="pa-sec-h"><h2 class="pa-h2" id="pa-glance-h">Goals &amp; challenges</h2></div>
@@ -2761,7 +2791,7 @@ root.addEventListener("click", (e) => {
     render(); return;
   }
   if (ym) { yoyMode = ym.dataset.yoymode; render(); return; }
-  if (k) { cur = +k.dataset.kid; program = ""; seasonSel = ""; orgOpen = ""; yoyPick = null; render(); }
+  if (k) { cur = +k.dataset.kid; program = ""; seasonSel = ""; orgOpen = ""; yoyPick = null; if (paTab === "family") { paTab = "overview"; try { localStorage.setItem("pa-tab", "overview"); } catch { /* */ } } render(); }
   else if (p) { program = p.dataset.prog; seasonSel = ""; orgOpen = ""; render(); }
   else if (r) { seasonSel = r.dataset.season; render(); }
   else if (g) {
