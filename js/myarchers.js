@@ -3156,7 +3156,8 @@ root.addEventListener("change", (e) => {
    who's going, a Registered box, and the same travel checklist: hotel, flights, rental car. Trips are private to the
    family emails in `owners` (trips/{id}); only "registered" goes to coaches (tripregs/{id}, no travel details). */
 const tYmd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-let teamEvents = [], trips = [], tripOpen = "", tripSec = -1, calMonth = "", calPick = "";
+let teamEvents = [], trips = [], tripOpen = "", tripSec = -1, calMonth = "", calPick = "", tripNew = null;
+const isOwnKey = (k) => String(k || "").startsWith("own-");
 const TRIP_TYPES = {
   hotel: { ic: "🏨", name: "Hotel", f: [["a", "Check-in", "date"], ["b", "Check-out", "date"], ["c", "Hotel name", "", 2], ["d", "Address", "", 2], ["e", "Confirmation #", "", 2]] },
   flight: { ic: "✈️", name: "Flight", f: [["a", "Date", "date"], ["b", "Airline"], ["c", "Flight #"], ["e", "Confirmation #"], ["d", "Departs (airport · time)", "", 2], ["g", "Arrives (airport · time)", "", 2]] },
@@ -3190,7 +3191,7 @@ async function addTrip(e) {
   if (have) return have;
   const data = { owners: famEmails(), key: evKey(e), name: String(e.name || "").slice(0, 160), start: e.start, end: e.end || e.start, place: String(e.place || "").slice(0, 160),
     link: /^https?:\/\//i.test(e.link || "") ? e.link : "", org: String(e.org || "").slice(0, 40), archers: kids.filter((k) => !k.parentArcher).map((k) => k.id).slice(0, 10),
-    registered: false, items: tripDefaults(), notes: "", createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
+    registered: false, items: tripDefaults(), notes: "", ...(e.shared ? { shared: true } : {}), createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
   const ref = await addDoc(collection(db, "trips"), data);
   const t = { id: ref.id, ...data };
   trips.push(t); trips.sort((a, b) => String(a.start).localeCompare(String(b.start)));
@@ -3233,7 +3234,8 @@ function tripDetail(t) {
     <button type="button" class="link-btn pt-back" data-topen="">‹ My tournaments</button>
     <div class="pt-dh"><div><span class="pa-lab">${esc(fmtRange(t.start, t.end))}</span><h2 class="pa-h2">${esc(t.name)}</h2>
       <div class="pt-meta">${t.place ? `<span>📍 ${esc(t.place)}</span>` : ""}${t.org ? `<span>${esc(t.org)}</span>` : ""}${t.link ? `<a href="${esc(t.link)}" target="_blank" rel="noopener">Tournament site ↗</a>` : ""}</div></div>
-      <button type="button" class="link-btn danger" data-tremove>Remove</button></div>
+      <span class="pt-dacts">${isOwnKey(t.key) && !onTeam(t) ? `<button type="button" class="link-btn" data-tedit>Edit</button>` : ""}<button type="button" class="link-btn danger" data-tremove>Remove</button></span></div>
+    ${isOwnKey(t.key) ? ownStatus(t) : ""}
     <div class="pt-going"><span class="pa-lab">Who's going</span>${kids.map((k) => `<button type="button" class="pt-chip" aria-pressed="${t.archers.includes(k.id)}" data-tarch="${esc(k.id)}">${t.archers.includes(k.id) ? "✓ " : "+ "}${esc(k.firstName)}</button>`).join("")}</div>
     <label class="pt-reg${t.registered ? " is-on" : ""}"><span class="pt-cb"><input type="checkbox" data-treg${t.registered ? " checked" : ""}><span></span></span>
       <span><b>Registered</b><small>${t.registered ? `Coaches can see ${going.length ? esc(going.map((k) => k.firstName).join(" & ")) + " is" : "you're"} registered.` : "Tick this once you've signed up on the tournament site."} Travel details stay private 🔒</small></span></label>
@@ -3243,6 +3245,69 @@ function tripDetail(t) {
     <label class="pt-f w2 pt-notes"><span>Notes</span><textarea data-tnotes maxlength="2000" rows="3" placeholder="Practice times, packing list, who's driving…">${esc(t.notes || "")}</textarea></label>
   </div>`;
 }
+const onTeam = (t) => teamEvents.some((e) => evKey(e) === t.key);
+function ownStatus(t) {
+  if (onTeam(t)) return `<div class="pt-own is-ok">✓ <b>On the team calendar.</b> A coach approved it, so every family can see it and add it.</div>`;
+  if (t.shared) return `<div class="pt-own">⏳ <b>Sent to the coaches.</b> Once a coach approves it, it shows on the team calendar and the homepage.</div>`;
+  return `<div class="pt-own">🔒 <b>Only your family sees this.</b> <button type="button" class="link-btn" data-tshare>Share with the team →</button></div>`;
+}
+const OWN_ORGS = ["USA Archery", "TSAA", "TFAA", "NFAA", "S3DA", "ASA", "Vegas", "Lancaster", "Texas Ringer", "4-H", "HLSR Target", "HLSR 3D", "Other"];
+// Add (tripNew = {start}) or edit (tripNew = {id}) a tournament that isn't on the team list.
+function tripForm(n) {
+  const t = n.id ? trips.find((x) => x.id === n.id) : null, v = t || n;
+  return `<form class="pt-detail pa-box pt-new" id="pt-new" novalidate>
+    <button type="button" class="link-btn pt-back" data-tcancel>‹ My tournaments</button>
+    <h2 class="pa-h2">${t ? "Edit tournament" : "Add your own tournament"}</h2>
+    <p class="muted-s">For a tournament that isn't on the team calendar yet. It goes in your My tournaments with the same Registered box and travel checklist.</p>
+    <div class="pt-fields pt-newf">
+      <label class="pt-f w4"><span>Tournament name</span><input name="name" required maxlength="120" value="${esc(v.name || "")}"></label>
+      <label class="pt-f"><span>Start date</span><input name="start" type="date" required value="${esc(v.start || "")}"></label>
+      <label class="pt-f"><span>End date (optional)</span><input name="end" type="date" value="${esc(v.end && v.end !== v.start ? v.end : "")}"></label>
+      <label class="pt-f w2"><span>Location</span><input name="place" maxlength="120" placeholder="Range, city" value="${esc(v.place || "")}"></label>
+      <label class="pt-f w2"><span>Organization</span><select name="org">${OWN_ORGS.map((o) => `<option${o === (v.org || "USA Archery") ? " selected" : ""}>${o}</option>`).join("")}</select></label>
+      <label class="pt-f w2"><span>Sign-up / registration link</span><input name="link" type="url" maxlength="500" placeholder="https://…" value="${esc(v.link || "")}"></label>
+    </div>
+    ${t && t.shared ? "" : `<label class="pt-reg pt-share"><span class="pt-cb"><input type="checkbox" name="share"><span></span></span>
+      <span><b>Share with the team</b><small>A coach checks it, then it shows on the team calendar and the homepage so other families can sign up and add it. Needs the sign-up link. Your hotel, flights and notes stay private 🔒</small></span></label>
+    <label class="pt-f w4 pt-sharenote" hidden><span>Note for the coaches (optional)</span><input name="notes" maxlength="300" placeholder="Divisions, deadlines, anything useful"></label>`}
+    <p class="join-error" id="pt-new-err" role="alert" hidden></p>
+    <div class="pt-newacts"><button class="btn btn-red" type="submit">${t ? "Save" : "Add to My tournaments"}</button><button type="button" class="link-btn" data-tcancel>Cancel</button></div>
+  </form>`;
+}
+const newKey = () => "own-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+async function shareTrip(t, notes = "") {
+  const rid = (kids.find((k) => !k.parentArcher) || kids[0] || {}).id;
+  if (!rid) throw new Error("No archer on this account.");
+  await setDoc(doc(db, "eventreqs", t.key), { name: t.name.slice(0, 120), start: t.start, end: t.end && t.end !== t.start ? t.end : "", place: String(t.place || "").slice(0, 120),
+    org: String(t.org || "").slice(0, 40), link: t.link, notes: String(notes || "").slice(0, 300), rosterId: rid, email: String(viewer.email).toLowerCase(), status: "pending", createdAt: serverTimestamp() });
+  await saveTrip(t, { shared: true });
+}
+document.addEventListener("change", (e) => {
+  if (e.target.matches('#pt-new [name="share"]')) { const n = document.querySelector(".pt-sharenote"); if (n) n.hidden = !e.target.checked; e.target.closest(".pt-reg")?.classList.toggle("is-on", e.target.checked); }
+});
+document.addEventListener("submit", async (e) => {
+  if (e.target.id !== "pt-new") return;
+  e.preventDefault();
+  const f = e.target.elements, err = document.getElementById("pt-new-err");
+  const bad = (m) => { err.textContent = m; err.hidden = false; };
+  const name = f.name.value.trim(), start = f.start.value, end = f.end.value || start, link = f.link.value.trim(), share = f.share && f.share.checked;
+  if (!name) return bad("Please enter the tournament name.");
+  if (!start) return bad("Please enter the start date.");
+  if (end < start) return bad("The end date is before the start date.");
+  if (link && !/^https:\/\/[^\s]+\.[^\s]+/i.test(link)) return bad("The link should start with https://");
+  if (share && !link) return bad("To share with the team, paste the sign-up link so other families can register.");
+  const info = { name, start, end, place: f.place.value.trim().slice(0, 160), org: f.org.value, link };
+  const btn = e.target.querySelector('[type="submit"]'); btn.disabled = true;
+  try {
+    let t = tripNew && tripNew.id ? trips.find((x) => x.id === tripNew.id) : null;
+    if (t) await saveTrip(t, info);
+    else t = await addTrip({ id: newKey(), ...info });
+    if (share) await shareTrip(t, f.notes ? f.notes.value.trim() : "");
+    trips.sort((a, b) => String(a.start).localeCompare(String(b.start)));
+    tripNew = null; tripOpen = t.id; tripSec = -1; calMonth = start.slice(0, 7); calPick = "";
+    render(); document.querySelector(".pt-right")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (ex) { btn.disabled = false; bad("Couldn't save: " + (ex.message || ex)); }
+});
 function tripCal() {
   const today = tYmd(new Date());
   if (!calMonth) { const nx = [...trips, ...teamEvents].map((e) => evEndD(e)).filter((d) => d >= today).sort()[0]; calMonth = (nx || today).slice(0, 7); }
@@ -3255,14 +3320,14 @@ function tripCal() {
   for (let d = 1; d <= days; d++) {
     const ds = `${calMonth}-${String(d).padStart(2, "0")}`;
     const on = evs.filter(({ e }) => e.start <= ds && evEndD(e) >= ds);
-    cells.push(`<div class="pt-d${ds === today ? " is-today" : ""}"><span class="pt-dn">${d}</span>${on.map(({ e, mine }) => `<button type="button" class="pt-ev ${mine ? "is-mine" : ""}" data-tcal="${esc(evKey(e))}" title="${esc(e.name)}"><span>${esc(String(e.name).replace(/^(20\d\d)\s+|\s+(20\d\d)$/g, "").replace(/^(Indoor|Outdoor)\s+/i, ""))}</span></button>`).join("")}</div>`);
+    cells.push(`<div class="pt-d${ds === today ? " is-today" : ""}" data-tday="${ds}" title="Add a tournament on this day"><span class="pt-dn">${d}</span>${on.map(({ e, mine }) => `<button type="button" class="pt-ev ${mine ? "is-mine" : ""}" data-tcal="${esc(evKey(e))}" title="${esc(e.name)}"><span>${esc(String(e.name).replace(/^(20\d\d)\s+|\s+(20\d\d)$/g, "").replace(/^(Indoor|Outdoor)\s+/i, ""))}</span></button>`).join("")}</div>`);
   }
   const mName = first.toLocaleDateString("en-US", { month: "long", year: "numeric" });
   const pick = calPick && evs.find(({ e }) => evKey(e) === calPick);
   return `<div class="pa-box pt-calbox">
     <div class="pt-mh"><button type="button" class="link-btn" data-tmon="-1" aria-label="Previous month">‹</button><b>${esc(mName)}</b><button type="button" class="link-btn" data-tmon="1" aria-label="Next month">›</button></div>
     <div class="pt-cal">${["S", "M", "T", "W", "T", "F", "S"].map((x) => `<span class="pt-dw">${x}</span>`).join("")}${cells.join("")}</div>
-    <div class="pt-lg"><span><i class="pt-sw is-mine"></i>In My tournaments</span><span><i class="pt-sw"></i>Other team tournaments</span></div>
+    <div class="pt-lg"><span><i class="pt-sw is-mine"></i>In My tournaments</span><span><i class="pt-sw"></i>Other team tournaments</span><button type="button" class="link-btn pt-lg-add" data-tnew>+ Add your own</button></div>
     ${pick && !pick.mine ? `<div class="pt-pick"><div><b>${esc(pick.e.name)}</b><small>${esc(fmtRange(pick.e.start, pick.e.end))}${pick.e.place ? " · " + esc(pick.e.place) : ""}</small></div>
       ${pick.e.link ? `<a class="btn btn-outline btn-sm" href="${esc(pick.e.link)}" target="_blank" rel="noopener">Register ↗</a>` : ""}<button type="button" class="btn btn-red btn-sm" data-tadd-ev="${esc(calPick)}">+ Add to My tournaments</button></div>` : ""}
   </div>`;
@@ -3281,19 +3346,19 @@ function tripsBlock() {
   const mine = trips.filter((t) => (t.end || t.start) >= today), past = trips.filter((t) => (t.end || t.start) < today).reverse();
   const more = teamEvents.filter((e) => evEndD(e) >= today && !tripFor(evKey(e))).sort((x, y) => x.start.localeCompare(y.start));
   const open = trips.find((t) => t.id === tripOpen);
-  return `<div class="pt-wrap${open ? " has-open" : ""}">
+  return `<div class="pt-wrap${open || tripNew ? " has-open" : ""}">
     <div class="pt-left">
       ${tripCal()}
-      <section class="pa-box"><div class="pa-chart-head"><h2 class="pa-h2">My tournaments</h2><span class="muted-s">${mine.length} coming up</span></div>
+      <section class="pa-box"><div class="pa-chart-head"><h2 class="pa-h2">My tournaments</h2><span class="muted-s">${mine.length} coming up · <button type="button" class="link-btn" data-tnew>+ Add your own</button></span></div>
         ${mine.length ? mine.map(tripRow).join("") : `<p class="muted">Nothing yet. Add a tournament from the calendar or the list below.</p>`}
         ${past.length ? `<details class="pt-past"><summary>Past (${past.length})</summary>${past.map(tripRow).join("")}</details>` : ""}
         ${more.length ? `<p class="pa-lab pt-more-h">More team tournaments</p>${more.slice(0, 12).map((e) => {
           const a = parseYmd(e.start);
-          return `<div class="pt-row is-more"><span class="pt-dt"><small>${a.toLocaleDateString("en-US", { month: "short" }).toUpperCase()}</small>${a.getDate()}</span><span class="pt-rn"><b>${esc(e.name)}</b><small>${esc(e.place || "")}</small></span><button type="button" class="btn btn-red btn-sm" data-tadd-ev="${esc(evKey(e))}">+ Add</button></div>`;
+          return `<div class="pt-row is-more"><span class="pt-dt"><small>${a.toLocaleDateString("en-US", { month: "short" }).toUpperCase()}</small>${a.getDate()}</span><span class="pt-rn"><b>${esc(e.name)}</b><small>${esc(e.place || "")}${e.link ? ` · <a href="${esc(e.link)}" target="_blank" rel="noopener">Sign up ↗</a>` : ""}</small></span><button type="button" class="btn btn-red btn-sm" data-tadd-ev="${esc(evKey(e))}">+ Add</button></div>`;
         }).join("")}` : ""}
       </section>
     </div>
-    <div class="pt-right">${open ? tripDetail(open) : `<div class="pa-box pt-empty"><p class="muted">Pick a tournament to see its info, mark it Registered and fill in hotel, flights and rental car.</p></div>`}</div>
+    <div class="pt-right">${tripNew ? tripForm(tripNew) : open ? tripDetail(open) : `<div class="pa-box pt-empty"><p class="muted">Pick a tournament to see its info, mark it Registered and fill in hotel, flights and rental car.</p></div>`}</div>
   </div>`;
 }
 async function tripAct(fn, okMsg) {
@@ -3303,14 +3368,23 @@ document.addEventListener("click", async (e) => {
   const t = trips.find((x) => x.id === tripOpen);
   let b;
   if ((b = e.target.closest("[data-tmon]"))) { const [Y, M] = calMonth.split("-").map(Number); const d = new Date(Y, M - 1 + Number(b.dataset.tmon), 1); calMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; calPick = ""; render(); return; }
+  if ((b = e.target.closest("[data-tnew]"))) { tripNew = { start: "" }; tripOpen = ""; render(); document.querySelector(".pt-right")?.scrollIntoView({ behavior: "smooth", block: "start" }); setTimeout(() => document.querySelector('#pt-new [name="name"]')?.focus({ preventScroll: true }), 0); return; }
+  if ((b = e.target.closest("[data-tcancel]"))) { tripNew = null; render(); return; }
+  if (!e.target.closest("[data-tcal]") && (b = e.target.closest("[data-tday]"))) { tripNew = { start: b.dataset.tday }; tripOpen = ""; calPick = ""; render(); document.querySelector(".pt-right")?.scrollIntoView({ behavior: "smooth", block: "start" }); setTimeout(() => document.querySelector('#pt-new [name="name"]')?.focus({ preventScroll: true }), 0); return; }
   if ((b = e.target.closest("[data-tcal]"))) { const tr = tripFor(b.dataset.tcal); if (tr) { tripOpen = tr.id; tripSec = -1; calPick = ""; } else calPick = calPick === b.dataset.tcal ? "" : b.dataset.tcal; render(); if (tr) document.querySelector(".pt-right")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
   if ((b = e.target.closest("[data-tadd-ev]"))) {
     const ev = teamEvents.find((x) => evKey(x) === b.dataset.taddEv); if (!ev) return;
     b.disabled = true;
-    return tripAct(async () => { const tr = await addTrip(ev); tripOpen = tr.id; tripSec = -1; calPick = ""; });
+    return tripAct(async () => { const tr = await addTrip(ev); tripNew = null; tripOpen = tr.id; tripSec = -1; calPick = ""; });
   }
-  if ((b = e.target.closest("[data-topen]"))) { tripOpen = b.dataset.topen; tripSec = -1; render(); if (tripOpen) document.querySelector(".pt-right")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+  if ((b = e.target.closest("[data-topen]"))) { tripNew = null; tripOpen = b.dataset.topen; tripSec = -1; render(); if (tripOpen) document.querySelector(".pt-right")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
   if (!t) return;
+  if (e.target.closest("[data-tedit]")) { tripNew = { id: t.id }; render(); return; }
+  if (e.target.closest("[data-tshare]")) {
+    if (!t.link) { tripNew = { id: t.id }; render(); setTimeout(() => { const c = document.querySelector('#pt-new [name="share"]'); if (c) { c.checked = true; c.dispatchEvent(new Event("change", { bubbles: true })); } document.querySelector('#pt-new [name="link"]')?.focus(); }, 0); return; }
+    if (!confirm(`Send ${t.name} to the coaches? Once approved it shows on the team calendar and the homepage. Your travel details stay private.`)) return;
+    return tripAct(() => shareTrip(t));
+  }
   if ((b = e.target.closest("[data-tsec]"))) { const i = +b.dataset.tsec; tripSec = tripSec === i ? -1 : i; render(); return; }
   if ((b = e.target.closest("[data-tarch]"))) { const id = b.dataset.tarch; const arch = t.archers.includes(id) ? t.archers.filter((x) => x !== id) : [...t.archers, id]; return tripAct(async () => { await saveTrip(t, { archers: arch }); if (t.registered) await syncReg(t); }); }
   if ((b = e.target.closest("[data-tadd]"))) { const items = [...t.items, { t: b.dataset.tadd, done: false }]; tripSec = items.length - 1; return tripAct(() => saveTrip(t, { items })); }

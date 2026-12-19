@@ -2789,7 +2789,7 @@ async function loadEventReqs() {
   $("#evreq-list").innerHTML = eventReqs.map((r) => `<li>
     <div><strong>${esc(r.name)}</strong> <span class="muted-s">${esc(evDateText(r))}${r.place ? " · " + esc(r.place) : ""}${r.org ? " · " + esc(r.org) : ""}</span>
       ${r.link ? `<div class="muted-s"><a href="${esc(r.link)}" target="_blank" rel="noopener">Registration link ↗</a></div>` : ""}
-      ${r.notes ? `<div class="muted-s">${esc(r.notes)}</div>` : ""}<div class="muted-s">From ${esc(r.email || "a parent")}</div></div>
+      ${r.notes ? `<div class="muted-s">${esc(r.notes)}</div>` : ""}<div class="muted-s">From ${esc(r.email || "a parent")}${String(r.id).startsWith("own-") ? " · shared from their My tournaments" : ""}</div></div>
     <div class="row-actions"><button class="btn btn-red btn-sm" data-evr-ok="${esc(r.id)}">Approve</button><button class="link-btn" data-evr-edit="${esc(r.id)}">Edit, then approve</button><button class="link-btn danger" data-evr-no="${esc(r.id)}">Decline</button></div></li>`).join("");
 }
 const reqToEvent = (r) => ({ name: r.name, start: r.start, end: r.end && r.end !== r.start ? r.end : "", place: r.place || "", org: r.org || "", link: r.link || "", notes: r.notes || "", show: true });
@@ -2804,7 +2804,8 @@ $("#evreq-list").addEventListener("click", async (ev) => {
       await setDoc(doc(db, "eventreqs", r.id), { status: "declined", doneAt: serverTimestamp(), doneBy: auth.currentUser.email }, { merge: true });
       flash(`Declined ${r.name}.`);
     } else if (ok) {
-      events = [...events, { id: "ev-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...reqToEvent(r) }];
+      // Same id as the request: a family that shared it from My tournaments stays linked to the team event.
+      if (!events.some((x) => x.id === r.id)) events = [...events, { id: r.id, ...reqToEvent(r) }];
       await saveEvents(`Approved: ${r.name} is on the website.`);
       await setDoc(doc(db, "eventreqs", r.id), { status: "approved", doneAt: serverTimestamp(), doneBy: auth.currentUser.email }, { merge: true });
     } else {
@@ -2898,7 +2899,7 @@ $("#event-form").addEventListener("submit", async (ev) => {
   };
   const before = events;
   if (editingEvent) events = events.map((x) => x.id === editingEvent.id ? { ...x, ...data } : x);
-  else events = [...events, { id: "ev-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...data }];
+  else events = [...events, { id: approvingReq && !events.some((x) => x.id === approvingReq.id) ? approvingReq.id : "ev-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...data }];
   try {
     await saveEvents(`Saved: ${data.name}${data.show ? " (on the homepage)" : " (hidden from the website)"}.`);
     if (approvingReq) {
