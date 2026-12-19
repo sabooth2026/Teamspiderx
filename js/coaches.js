@@ -10,7 +10,7 @@ import {
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
 import { pcardHTML } from "./pcard.js?v=12";
-import { titleIndex, titleKey } from "./titles.js?v=2";
+import { titleIndex, titleKey, applyTitleTweaks } from "./titles.js?v=3";
 import { stateCode, stateOptions } from "./states.js?v=1";
 import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor, INDOOR_DISTANCES, indoorDistLabel, isTenYards, TEN_YARD_MAX, SIXTY_ROUND, SIXTY_MAX, sixtyBow } from "./pins-core.js?v=6";
 import { fourhPdfFromLink, parseFourhPdf, fourhRank, fourhCat } from "./fourh.js?v=2";
@@ -1208,7 +1208,7 @@ async function teamArchers() {
     if (a.usaTeam) o.usa = { y: a.usaYear || "", d: a.usaDivision || "" };
     if (Array.isArray(a.records) && a.records.length) o.rec = a.records;
     if (Array.isArray(a.accomp) && a.accomp.length) o.acc = a.accomp.slice(0, 3);
-    const ti = tmap.get(titleKey(a.firstName, a.lastName));
+    const ti = applyTitleTweaks(tmap.get(titleKey(a.firstName, a.lastName)) || [], a.tiHide, a.tiEdit);
     if (ti && ti.length) o.ti = ti;
     if (teamSettings.detail === "full") o.division = a.division || "";
     if (stateCode(a.state)) o.st = stateCode(a.state);
@@ -1572,7 +1572,8 @@ $("#archer-form").addEventListener("submit", async (e) => {
     btn.disabled = false; btn.textContent = label;
     pendingPhoto = null;
   }
-  await setDoc(doc(db, "roster", id), { ...data, updatedAt: serverTimestamp() }, { merge: true });
+  const accRq = accmReqs.find((r) => r.id === id);
+  await setDoc(doc(db, "roster", id), { ...data, ...tiFields(accRq), updatedAt: serverTimestamp() }, { merge: true });
   $("#archer-dialog").close();
   flash(`${data.firstName} ${data.lastName} saved.`);
   if (accmReqs.some((r) => r.id === id)) {
@@ -3901,27 +3902,43 @@ async function loadAccReqs() {
     const has = a && Array.isArray(a.records) && a.records.length;
     return `<li class="evreq-item"><div><strong>${a ? esc(`${a.firstName} ${a.lastName}`) : esc(r.id)}</strong>
       <div class="muted-s">Sent by ${esc(r.email || "a parent")}${has ? " · this archer has records, so the card shows those instead" : ""}</div>
-      ${lines.length ? `<ul class="acc-req-lines">${lines.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<div class="muted-s">Asked to remove all accomplishments.</div>`}</div>
+      ${lines.length ? `<ul class="acc-req-lines">${lines.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<div class="muted-s">${tiChangeText(r) ? "No typed lines." : "Asked to remove all accomplishments."}</div>`}
+      ${tiChangeText(r)}</div>
       <div class="row-actions"><button class="btn btn-red btn-sm" type="button" data-accm-ok="${esc(r.id)}">Approve</button>
       <button class="btn btn-outline btn-sm" type="button" data-accm-edit="${esc(r.id)}">Edit first</button>
       <button class="link-btn danger" type="button" data-accm-no="${esc(r.id)}">Decline</button></div></li>`;
   }).join("");
 }
+// Changes the family asked for to the automatic titles (hide / reword).
+function tiChangeText(r) {
+  const hide = Array.isArray(r.hide) ? r.hide : [], edit = r.edit && typeof r.edit === "object" ? r.edit : {};
+  const nice = (id) => esc(String(id).split("|").slice(1).join(" ") + " (" + String(id).split("|")[0] + ")");
+  const parts = [...hide.map((id) => `<li>Remove automatic title: ${nice(id)}</li>`), ...Object.entries(edit).map(([id, t]) => `<li>Reword ${nice(id)} to “${esc(t)}”</li>`)];
+  return parts.length ? `<ul class="acc-req-lines acc-req-ti">${parts.join("")}</ul>` : "";
+}
 function accReqBox(a) {
   const el = $("#a-accreq"); if (!el) return;
   const r = a && accmReqs.find((x) => x.id === a.id);
   el.hidden = !r;
-  el.innerHTML = r ? `<strong>Parent sent new lines</strong><ul>${(r.lines || []).map((t) => `<li>${esc(t)}</li>`).join("") || "<li>Remove all</li>"}</ul>
+  el.innerHTML = r ? `<strong>Parent sent new lines</strong><ul>${(r.lines || []).map((t) => `<li>${esc(t)}</li>`).join("") || "<li>Remove all</li>"}</ul>${tiChangeText(r)}
     <button type="button" class="btn btn-outline btn-sm" data-accm-fill="${esc(r.id)}">Put these in the boxes</button>
     <span class="muted-s">Saving the archer approves what's in the boxes.</span>` : "";
 }
-async function accApprove(id, lines) {
+// The family's title changes, ready to save on the roster (only when the request has them).
+function tiFields(r) {
+  if (!r || (!Array.isArray(r.hide) && !r.edit)) return {};
+  const edit = {};
+  for (const [k, v] of Object.entries(r.edit || {})) if (typeof v === "string" && v.trim()) edit[k] = v.trim().slice(0, 44);
+  return { tiHide: (r.hide || []).filter((x) => typeof x === "string").slice(0, 12), tiEdit: edit };
+}
+async function accApprove(id, lines, r) {
   const accomp = (lines || []).map((t) => String(t).trim().slice(0, 40)).filter(Boolean).slice(0, 3);
   const batch = writeBatch(db);
-  batch.set(doc(db, "roster", id), { accomp, updatedAt: serverTimestamp() }, { merge: true });
+  const ti = tiFields(r);
+  batch.set(doc(db, "roster", id), { accomp, ...ti, updatedAt: serverTimestamp() }, { merge: true });
   batch.set(doc(db, "accreqs", id), { status: "ok", doneBy: auth.currentUser.email, doneAt: serverTimestamp() }, { merge: true });
   await batch.commit();
-  const a = roster.find((x) => x.id === id); if (a) a.accomp = accomp;
+  const a = roster.find((x) => x.id === id); if (a) Object.assign(a, { accomp }, ti);
   await publishTeam();
 }
 document.addEventListener("click", async (ev) => {
@@ -3940,7 +3957,7 @@ document.addEventListener("click", async (ev) => {
     return;
   }
   try {
-    if (ok) { await accApprove(id, r.lines); flash("Approved. It's on the player card."); }
+    if (ok) { await accApprove(id, r.lines, r); flash("Approved. It's on the player card."); }
     else { await setDoc(doc(db, "accreqs", id), { status: "declined", doneBy: auth.currentUser.email, doneAt: serverTimestamp() }, { merge: true }); flash("Declined. The family will see it wasn't approved."); }
   } catch (err) { return flash("Couldn't save: " + err.message, "err"); }
   loadAccReqs().catch(() => {});

@@ -15,7 +15,7 @@ import {
 import { getFirestore, collection, query, where, getDocs, getDoc, doc, addDoc, setDoc, deleteDoc, updateDoc, arrayUnion, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
 import { pcardHTML } from "./pcard.js?v=12";
-import { titleIndex, titleKey } from "./titles.js?v=2";
+import { titleIndex, titleKey, applyTitleTweaks } from "./titles.js?v=3";
 import { stateCode, stateName, flagImg, stateOptions } from "./states.js?v=1";
 import { PINS, mergeChart, needText, columnFor, SIXTY_ROUND, sixtyBow } from "./pins-core.js?v=6";
 import { BE_API, eosGet } from "./results-core.js?v=10";
@@ -1386,6 +1386,8 @@ const isRecent = (d) => { const x = parseYmd(d); return x && Date.now() - x.getT
 const kidPractice = (a) => logs.filter((l) => l.type === "practice" && l.rosterId === a.id);
 let pubIds = new Set(); // tournaments on the public Results page
 let titleMap = new Map(); // archer name key -> title lines for the player card (titles.js)
+const rawTitles = (a) => titleMap.get(titleKey(a.firstName, a.lastName)) || [];
+const kidTitles = (a) => applyTitleTweaks(rawTitles(a), a.tiHide, a.tiEdit); // after the family's approved hides / edits
 function recordsBlock(a, hist) {
   const cards = [];
   for (const o of ORGS) for (const prog of ["indoor", "outdoor"]) {
@@ -1604,7 +1606,7 @@ function nextNeed(a, prog, i) {
 function cardFor(a) {
   const cut = (a.photoUrl && (a.cutUrl || cutMap[a.photoUrl])) || cutMap[(window.DEFAULT_PHOTOS || {})["elite-" + `${a.firstName} ${a.lastName}`.toLowerCase().replace(/ /g, "-")]] || "";
   return pcardHTML({ tag: "div", name: `${a.firstName} ${a.lastName}`.trim(), sub: a.division || a.bow || "", pi: lvl(a.pinIndoor), po: lvl(a.pinOutdoor),
-    badge: a.badge, usa: a.usaTeam ? { y: a.usaYear || "" } : null, rec: a.records, acc: a.accomp, ti: titleMap.get(titleKey(a.firstName, a.lastName)), cut, fit: a.cardFit, st: stateCode(a.state) });
+    badge: a.badge, usa: a.usaTeam ? { y: a.usaYear || "" } : null, rec: a.records, acc: a.accomp, ti: kidTitles(a), cut, fit: a.cardFit, st: stateCode(a.state) });
 }
 /* ---------- Tabs: Overview · Scores · Goals · Family (remembered per browser) ----------
    Every block is tagged data-pt with the tab(s) it belongs to; CSS hides the rest. Notices and open forms show on every tab. */
@@ -1908,6 +1910,22 @@ async function loadAccReqs() {
   accReqs = {};
   await Promise.all(kids.map((k) => getDoc(doc(db, "accreqs", k.id)).then((s) => { if (s.exists()) accReqs[k.id] = s.data(); }).catch(() => {})));
 }
+// In the edit form: each automatic title can be reworded or removed (a coach approves, like typed lines).
+function accAutoRows(a, r) {
+  const raw = rawTitles(a);
+  if (!raw.length) return "";
+  const pend = r && r.status === "new";
+  const hide = new Set(pend && Array.isArray(r.hide) ? r.hide : a.tiHide || []), edit = (pend && r.edit) || a.tiEdit || {};
+  return `<p class="pa-lab pa-acc-sub">From results · automatic</p>
+    <div class="acc-auto">${raw.map((t, i) => `<div class="acc-auto-row" data-tid="${esc(t.id)}" data-orig="${esc(t.t)}">
+      <input name="ti${i}" maxlength="44" value="${esc(edit[t.id] || t.t)}" aria-label="Automatic line ${i + 1}"${hide.has(t.id) ? " disabled" : ""}>
+      <label class="acc-auto-rm"><input type="checkbox" name="tih${i}"${hide.has(t.id) ? " checked" : ""}> Remove</label></div>`).join("")}</div>
+    <p class="pa-lab pa-acc-sub">Your own lines</p>`;
+}
+document.addEventListener("change", (e) => {
+  const c = e.target.closest(".acc-auto-rm input");
+  if (c) { const inp = c.closest(".acc-auto-row").querySelector("input[name^=ti]"); inp.disabled = c.checked; }
+});
 function accBox(a) {
   if (isAdultRec(a)) return "";
   const live = Array.isArray(a.accomp) ? a.accomp.filter(Boolean) : [];
@@ -1918,13 +1936,14 @@ function accBox(a) {
     const v = r && r.status === "new" && Array.isArray(r.lines) ? r.lines : live;
     return `<form class="pa-box pa-side-box" id="pa-acc" data-rid="${esc(a.id)}" novalidate><h2 class="pa-lab">Card accomplishments</h2>
       <p class="muted-s">Up to 3 short lines under ${esc(a.firstName)}'s name on the player card. Titles from results come first; your lines fill any spots left. A coach checks them before they show.</p>
+      ${accAutoRows(a, r)}
       <div class="acc-lines">${[0, 1, 2].map((i) => `<input name="acc${i}" maxlength="40" value="${esc(v[i] || "")}" placeholder="${["e.g. 2026 TFAA State Champion", "e.g. Vegas Shoot · 4th place", "e.g. 3 perfect 300s this season"][i]}" aria-label="Accomplishment ${i + 1}">`).join("")}</div>
       <p class="muted-s">40 characters each.${hasRec ? ` ${esc(a.firstName)}'s records show on the card instead while ${esc(a.firstName)} holds them.` : ""}</p>
       <div class="pa-bday-acts"><button class="btn btn-red btn-sm" type="submit">Send to coach</button><button type="button" class="link-btn" data-accx>Cancel</button></div>
       <p class="join-error" id="pa-acc-err" role="alert" hidden></p></form>`;
   }
   // What the card shows: titles from results (and records) come first; typed lines fill what's left of the 3 spots.
-  const ti = titleMap.get(titleKey(a.firstName, a.lastName)) || [];
+  const ti = kidTitles(a), hiddenN = rawTitles(a).length - ti.length;
   const recN = hasRec ? a.records.length : 0;
   const spots = ti.length ? Math.max(0, 3 - recN - ti.length) : (hasRec ? 0 : 3);
   const auto = ti.length ? `<p class="pa-lab pa-acc-sub">From results · automatic</p>
@@ -1935,9 +1954,9 @@ function accBox(a) {
     : ti.length ? `${spots} spot${spots === 1 ? "" : "s"} left for your own lines.` : `Add up to 3 things ${esc(a.firstName)} is proud of. They show under the name on the player card.`;
   return `<div class="pa-box pa-side-box pa-accbox"><h2 class="pa-lab">Card accomplishments</h2>
     ${auto}${typed}
-    <p class="muted-s">${coachView && !live.length && !ti.length ? "None yet." : note}${ti.length ? " National, HLSR and state titles are added from results." : ""}</p>
+    <p class="muted-s">${coachView && !live.length && !ti.length ? "None yet." : note}${ti.length || hiddenN ? " National, HLSR and state titles are added from results; you can reword or remove them." : ""}${hiddenN ? ` ${hiddenN} removed.` : ""}</p>
     ${state}
-    ${coachView ? "" : `<div><button type="button" class="link-btn" data-accedit="${esc(a.id)}">${live.length || (r && r.status === "new") ? "Edit my lines" : "+ Add accomplishments"}</button></div>`}</div>`;
+    ${coachView ? "" : `<div><button type="button" class="link-btn" data-accedit="${esc(a.id)}">${live.length || rawTitles(a).length || (r && r.status === "new") ? "Edit accomplishments" : "+ Add accomplishments"}</button></div>`}</div>`;
 }
 document.addEventListener("click", (e) => {
   const ed = e.target.closest("[data-accedit]");
@@ -1951,6 +1970,18 @@ document.addEventListener("submit", async (e) => {
   const lines = [0, 1, 2].map((i) => f.elements["acc" + i].value.trim().slice(0, 40)).filter(Boolean);
   const btn = f.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = "Sending…";
   const data = { lines, email: String(viewer.email || "").toLowerCase(), status: "new", createdAt: serverTimestamp() };
+  // Automatic titles: which to remove and which were reworded (only the ones that changed).
+  const rows = [...f.querySelectorAll(".acc-auto-row")];
+  if (rows.length) {
+    const hide = [], edit = {};
+    for (const row of rows) {
+      const id = row.dataset.tid, inp = row.querySelector("input[name^=ti]"), rm = row.querySelector(".acc-auto-rm input");
+      if (rm.checked) { hide.push(id); continue; }
+      const v = inp.value.trim().slice(0, 44);
+      if (v && v !== row.dataset.orig) edit[id] = v;
+    }
+    data.hide = hide; data.edit = edit;
+  }
   try {
     await setDoc(doc(db, "accreqs", rid), data);
     accReqs[rid] = { ...data };

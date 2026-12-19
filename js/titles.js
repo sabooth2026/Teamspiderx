@@ -64,7 +64,7 @@ export function titleIndex(pubs) {
       const yr = t.years.filter(Boolean).sort().reverse()[0] || "";
       const text = t.n > 1 ? (t.tier === "hlsr" ? `${t.n}× ${champ}` : `${t.n}× ${champ} · ${t.label}`)
         : (t.tier === "hlsr" ? `${champ} · ${yr}` : `${champ} · ${t.label}${yr ? " " + yr : ""}`);
-      return { k: t.tier, t: text.trim() };
+      return { k: t.tier, t: text.trim(), id: `${t.tier}|${t.label}` };
     });
     // State titles only for archers without a world or national title.
     out.set(k, lines.some((l) => l.k === "world" || l.k === "national") ? lines.filter((l) => l.k !== "state") : lines);
@@ -72,3 +72,9 @@ export function titleIndex(pubs) {
   return out;
 }
 export const titleKey = (first, last) => nk(`${first ?? ""}${last ?? ""}`);
+
+// The family's changes, once a coach approves them (roster tiHide: [id], tiEdit: {id: text}): hide a title or reword it.
+export function applyTitleTweaks(lines, hide, edit) {
+  const h = new Set(Array.isArray(hide) ? hide : []), e = edit && typeof edit === "object" ? edit : {};
+  return (lines || []).filter((l) => !h.has(l.id)).map((l) => (e[l.id] ? { ...l, t: String(e[l.id]).slice(0, 44), edited: true } : l));
+}
