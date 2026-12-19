@@ -2029,3 +2029,24 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .pa-lgpin > span { display: flex; flex-direction: column; gap: 4px; }
 .pa-pinshoot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 16px; padding: 14px 16px; border: 1px solid #333; border-radius: 12px; background: #121212; margin-top: 10px; }
 .pa-pinshoot > div { display: flex; flex-direction: column; gap: 4px; flex: 1 1 260px; }
+/* Our Team: National finishes, all time */
+.nf { display: flex; flex-direction: column; gap: 16px; margin-top: 8px; padding-top: 28px; border-top: 1px solid var(--line); }
+.nf-note { margin-top: 0; }
+.nf-gold { color: #F5C542; }
+.nf .ts-tile .ts-label { order: 2; }
+.nf-lb { display: grid; grid-template-columns: 28px 1fr 64px 64px 64px; gap: 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); font-size: 16px; }
+.nf-lb b { text-align: right; font-family: var(--display); font-weight: 700; font-size: 22px; }
+.nf-lb.nf-hd { border-top: 0; padding-top: 0; font-family: var(--display); font-weight: 700; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-muted); }
+.nf-lb.nf-hd span:nth-child(n+3) { text-align: right; }
+.nf-i { color: var(--text-muted); }
+.nf-all summary { cursor: pointer; padding: 10px 0 0; color: var(--text-muted); font-size: 14px; }
+.nf-all[open] summary { padding-bottom: 6px; }
+.nf-title { display: flex; gap: 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
+.nf-title:first-of-type { border-top: 0; }
+.nf-title:hover b { color: var(--red); }
+.nf-title small { display: block; color: var(--text-muted); font-size: 13px; margin-top: 2px; }
+.nf-disc { width: 44px; height: 44px; font-size: 20px; color: #0A0A0A; }
+@media (max-width: 720px) {
+  .nf-lb { grid-template-columns: 22px 1fr 46px 50px 42px; font-size: 15px; }
+  .nf-lb.nf-hd { font-size: 11px; letter-spacing: .08em; }
+}
