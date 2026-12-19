@@ -3255,7 +3255,7 @@ function tripCal() {
   for (let d = 1; d <= days; d++) {
     const ds = `${calMonth}-${String(d).padStart(2, "0")}`;
     const on = evs.filter(({ e }) => e.start <= ds && evEndD(e) >= ds);
-    cells.push(`<div class="pt-d${ds === today ? " is-today" : ""}"><span class="pt-dn">${d}</span>${on.map(({ e, mine }) => `<button type="button" class="pt-ev ${mine ? "is-mine" : ""}" data-tcal="${esc(evKey(e))}" title="${esc(e.name)}"><span>${esc(e.name)}</span></button>`).join("")}</div>`);
+    cells.push(`<div class="pt-d${ds === today ? " is-today" : ""}"><span class="pt-dn">${d}</span>${on.map(({ e, mine }) => `<button type="button" class="pt-ev ${mine ? "is-mine" : ""}" data-tcal="${esc(evKey(e))}" title="${esc(e.name)}"><span>${esc(String(e.name).replace(/^(20\d\d)\s+|\s+(20\d\d)$/g, "").replace(/^(Indoor|Outdoor)\s+/i, ""))}</span></button>`).join("")}</div>`);
   }
   const mName = first.toLocaleDateString("en-US", { month: "long", year: "numeric" });
   const pick = calPick && evs.find(({ e }) => evKey(e) === calPick);
