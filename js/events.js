@@ -32,20 +32,31 @@
     var t = today();
     var items = all.filter(function (e) { return e.show !== false && e.start && (e.end || e.start) >= t; })
       .sort(function (x, y) { return x.start < y.start ? -1 : x.start > y.start ? 1 : 0; });
+    // Homepage: the next few, and "Show all upcoming" opens the rest right here.
+    var extra = allLink && allLink.tagName === "BUTTON" ? items.length - MAX : 0;
     if (allLink) allLink.hidden = items.length <= MAX;
-    items = items.slice(0, MAX);
+    if (!extra) items = items.slice(0, MAX);
     if (!items.length) return empty();
     show();
-    list.innerHTML = items.map(function (e) {
+    list.innerHTML = items.map(function (e, i) {
       var ok = function (u) { return /^https?:\/\//i.test(u || "") ? u : ""; };
       var safeLink = ok(e.link), safeLink2 = ok(e.link2);
       var btn = function (u, label, dflt) { return '<a class="more" href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(label || dflt) + ' →</a>'; };
-      return '<li class="event"><div class="event-date">' + dateHtml(e) + '</div><div class="event-info"><div class="event-name">' + esc(e.name) + "</div>" +
+      return '<li class="event' + (i >= MAX ? ' event-more" hidden' : '"') + '><div class="event-date">' + dateHtml(e) + '</div><div class="event-info"><div class="event-name">' + esc(e.name) + "</div>" +
         (e.place ? '<div class="event-place">' + esc(e.place) + "</div>" : "") +
         (e.notes ? '<div class="event-notes">' + esc(e.notes) + "</div>" : "") + "</div>" +
         (e.org ? '<span class="tag">' + esc(e.org) + "</span>" : "") +
         (safeLink && safeLink2 ? '<span class="event-regs">' + btn(safeLink, e.linkLabel, "Register") + btn(safeLink2, e.link2Label, "Second registration") + "</span>"
           : safeLink || safeLink2 ? btn(safeLink || safeLink2, safeLink ? e.linkLabel : e.link2Label, "Register") : "") + "</li>";
     }).join("");
+    if (extra > 0) {
+      allLink.textContent = "Show all " + items.length + " upcoming ↓";
+      allLink.onclick = function () {
+        var open = allLink.getAttribute("aria-expanded") !== "true";
+        list.querySelectorAll(".event-more").forEach(function (li) { li.hidden = !open; });
+        allLink.setAttribute("aria-expanded", open);
+        allLink.textContent = open ? "Show fewer ↑" : "Show all " + items.length + " upcoming ↓";
+      };
+    }
   }).catch(empty);
 })();
