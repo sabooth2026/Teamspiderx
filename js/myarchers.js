@@ -1917,17 +1917,27 @@ function accBox(a) {
   if (accEdit === a.id && !coachView) {
     const v = r && r.status === "new" && Array.isArray(r.lines) ? r.lines : live;
     return `<form class="pa-box pa-side-box" id="pa-acc" data-rid="${esc(a.id)}" novalidate><h2 class="pa-lab">Card accomplishments</h2>
-      <p class="muted-s">Up to 3 short lines under ${esc(a.firstName)}'s name on the Our Team card. A coach checks them before they show.</p>
+      <p class="muted-s">Up to 3 short lines under ${esc(a.firstName)}'s name on the player card. Titles from results come first; your lines fill any spots left. A coach checks them before they show.</p>
       <div class="acc-lines">${[0, 1, 2].map((i) => `<input name="acc${i}" maxlength="40" value="${esc(v[i] || "")}" placeholder="${["e.g. 2026 TFAA State Champion", "e.g. Vegas Shoot · 4th place", "e.g. 3 perfect 300s this season"][i]}" aria-label="Accomplishment ${i + 1}">`).join("")}</div>
       <p class="muted-s">40 characters each.${hasRec ? ` ${esc(a.firstName)}'s records show on the card instead while ${esc(a.firstName)} holds them.` : ""}</p>
       <div class="pa-bday-acts"><button class="btn btn-red btn-sm" type="submit">Send to coach</button><button type="button" class="link-btn" data-accx>Cancel</button></div>
       <p class="join-error" id="pa-acc-err" role="alert" hidden></p></form>`;
   }
-  return `<div class="pa-box pa-side-box"><h2 class="pa-lab">Card accomplishments</h2>
-    ${live.length ? `<ul class="pa-acc-list">${live.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p class="muted-s">${coachView ? "None yet." : `Add up to 3 things ${esc(a.firstName)} is proud of. They show under the name on the Our Team card.`}</p>`}
-    ${hasRec && live.length ? `<p class="muted-s">Records show on the card instead while ${esc(a.firstName)} holds them.</p>` : ""}
+  // What the card shows: titles from results (and records) come first; typed lines fill what's left of the 3 spots.
+  const ti = titleMap.get(titleKey(a.firstName, a.lastName)) || [];
+  const recN = hasRec ? a.records.length : 0;
+  const spots = ti.length ? Math.max(0, 3 - recN - ti.length) : (hasRec ? 0 : 3);
+  const auto = ti.length ? `<p class="pa-lab pa-acc-sub">From results · automatic</p>
+    <ul class="pa-acc-list pa-acc-auto">${ti.slice(0, Math.max(0, 3 - recN)).map((t) => `<li><span aria-hidden="true">🥇</span> ${esc(t.t)}</li>`).join("")}</ul>` : "";
+  const typed = live.length ? `${ti.length ? `<p class="pa-lab pa-acc-sub">Typed by you</p>` : ""}<ul class="pa-acc-list">${live.map((t, i) => `<li class="${i < spots ? "" : "pa-acc-off"}">${esc(t)}${i < spots ? "" : ` <span class="muted-s">(not shown)</span>`}</li>`).join("")}</ul>` : "";
+  const note = recN && !ti.length ? `${esc(a.firstName)}'s records fill the card while ${esc(a.firstName)} holds them.`
+    : spots === 0 ? `The card is full with ${recN ? "records and " : ""}titles, so typed lines don't show right now.`
+    : ti.length ? `${spots} spot${spots === 1 ? "" : "s"} left for your own lines.` : `Add up to 3 things ${esc(a.firstName)} is proud of. They show under the name on the player card.`;
+  return `<div class="pa-box pa-side-box pa-accbox"><h2 class="pa-lab">Card accomplishments</h2>
+    ${auto}${typed}
+    <p class="muted-s">${coachView && !live.length && !ti.length ? "None yet." : note}${ti.length ? " National, HLSR and state titles are added from results." : ""}</p>
     ${state}
-    ${coachView ? "" : `<div><button type="button" class="link-btn" data-accedit="${esc(a.id)}">${live.length || (r && r.status === "new") ? "Change" : "+ Add accomplishments"}</button></div>`}</div>`;
+    ${coachView ? "" : `<div><button type="button" class="link-btn" data-accedit="${esc(a.id)}">${live.length || (r && r.status === "new") ? "Edit my lines" : "+ Add accomplishments"}</button></div>`}</div>`;
 }
 document.addEventListener("click", (e) => {
   const ed = e.target.closest("[data-accedit]");
@@ -2100,8 +2110,8 @@ function render() {
     <aside class="pa-side" aria-label="About ${esc(a.firstName)}">
       <div class="pa-card" data-pt="overview family">${cardFor(a)}
         <div class="pa-card-acts"><button type="button" class="btn btn-outline btn-sm" ${pre("photo")}>Send a new photo</button></div></div>
+      <div data-pt="overview">${accBox(a)}</div>
       <div data-pt="family" class="pa-side-group">
-      ${accBox(a)}
       ${divisionsPanel(a)}
       ${stateBox(a)}
       ${whatsappSide(a)}
