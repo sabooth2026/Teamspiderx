@@ -14,8 +14,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, collection, query, where, getDocs, getDoc, doc, addDoc, setDoc, deleteDoc, updateDoc, arrayUnion, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
-import { pcardHTML } from "./pcard.js?v=11";
-import { titleIndex, titleKey } from "./titles.js?v=1";
+import { pcardHTML } from "./pcard.js?v=12";
+import { titleIndex, titleKey } from "./titles.js?v=2";
 import { stateCode, stateName, flagImg, stateOptions } from "./states.js?v=1";
 import { PINS, mergeChart, needText, columnFor, SIXTY_ROUND, sixtyBow } from "./pins-core.js?v=6";
 import { BE_API, eosGet } from "./results-core.js?v=10";

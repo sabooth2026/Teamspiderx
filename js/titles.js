@@ -4,12 +4,16 @@
    - The place is the final place when there are elimination brackets, otherwise the qualifying place.
    - A 1st of 1 (the only archer in the division) doesn't count.
    - The same title won more than once becomes one line: "2× National Champion · S3DA".
-   Returns lines in order: world, national, HLSR; newest first within each. */
+   - State titles (TSAA Texas State Indoor/Outdoor, 4-H State) only show for archers with no world or national title.
+   Returns lines in order: world, national, HLSR, state; newest first within each. */
 const nk = (s) => String(s ?? "").toLowerCase().normalize("NFD").replace(/[^a-z]/g, "");
-const TIER_ORDER = { world: 0, national: 1, hlsr: 2 };
+const TIER_ORDER = { world: 0, national: 1, hlsr: 2, state: 3 };
+// "State" as a word, but not "United States". A state match wins over "Nationals" in the name (4-H State - FITA Nationals).
+export const isStateEvent = (name) => /(?<!united )\bstate\b/i.test(String(name || ""));
 
 function tierOf(name) {
   if (/\bworld\b|\bpan ?am(erican)?\b/i.test(name)) return "world";
+  if (isStateEvent(name)) return "state";
   if (/\bnationals?\b/i.test(name)) return "national";
   if (/\bhlsr\b|houston livestock/i.test(name)) return "hlsr";
   return "";
@@ -17,6 +21,7 @@ function tierOf(name) {
 function labelOf(p, tier) {
   const n = String(p.name || "");
   if (tier === "hlsr") return /3-?d/i.test(n) ? "HLSR 3D" : "HLSR";
+  if (tier === "state") return /\b4-?h\b/i.test(n) ? "4-H" : `${/louisiana|\blfaa\b/i.test(n) ? "Louisiana" : "Texas"}${/outdoor/i.test(n) ? " Outdoor" : /indoor/i.test(n) ? " Indoor" : ""}`;
   if (p.source === "s3da" || /\bs3da\b/i.test(n)) return "S3DA";
   if (/\bjoad\b/i.test(n)) return /indoor/i.test(n) ? "JOAD Indoor" : "JOAD Target";
   if (/\bnfaa\b/i.test(n)) return /indoor/i.test(n) ? "NFAA Indoor" : "NFAA";
@@ -55,13 +60,14 @@ export function titleIndex(pubs) {
   const out = new Map();
   for (const [k, m] of won) {
     const lines = [...m.values()].sort((x, y) => TIER_ORDER[x.tier] - TIER_ORDER[y.tier] || y.last.localeCompare(x.last)).map((t) => {
-      const champ = t.tier === "hlsr" ? `${t.label} Champion` : t.tier === "world" ? "World Champion" : "National Champion";
+      const champ = t.tier === "hlsr" ? `${t.label} Champion` : t.tier === "world" ? "World Champion" : t.tier === "state" ? "State Champion" : "National Champion";
       const yr = t.years.filter(Boolean).sort().reverse()[0] || "";
       const text = t.n > 1 ? (t.tier === "hlsr" ? `${t.n}× ${champ}` : `${t.n}× ${champ} · ${t.label}`)
         : (t.tier === "hlsr" ? `${champ} · ${yr}` : `${champ} · ${t.label}${yr ? " " + yr : ""}`);
       return { k: t.tier, t: text.trim() };
     });
-    out.set(k, lines);
+    // State titles only for archers without a world or national title.
+    out.set(k, lines.some((l) => l.k === "world" || l.k === "national") ? lines.filter((l) => l.k !== "state") : lines);
   }
   return out;
 }

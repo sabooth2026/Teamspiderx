@@ -41,7 +41,7 @@ const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 function nationalFinishes(pubs) {
   const list = [];
   for (const p of pubs) {
-    if (!/\bnationals?\b/i.test(p.name || "")) continue; // whole word: not "International"
+    if (!/\bnationals?\b/i.test(p.name || "") || /(?<!united )\bstate\b/i.test(p.name || "")) continue; // whole word: not "International"; a state match ("4H State - FITA Nationals") isn't a national
     const best = new Map();
     for (const s of p.sections) for (const r of s.rows) {
       const pl = +(r.finish || r.rank) || 0;

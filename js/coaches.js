@@ -9,8 +9,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
-import { pcardHTML } from "./pcard.js?v=11";
-import { titleIndex, titleKey } from "./titles.js?v=1";
+import { pcardHTML } from "./pcard.js?v=12";
+import { titleIndex, titleKey } from "./titles.js?v=2";
 import { stateCode, stateOptions } from "./states.js?v=1";
 import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor, INDOOR_DISTANCES, indoorDistLabel, isTenYards, TEN_YARD_MAX, SIXTY_ROUND, SIXTY_MAX, sixtyBow } from "./pins-core.js?v=6";
 import { fourhPdfFromLink, parseFourhPdf, fourhRank, fourhCat } from "./fourh.js?v=2";
