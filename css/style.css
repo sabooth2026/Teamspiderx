@@ -1811,7 +1811,8 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 #pa-root[data-patab="overview"] [data-pt]:not([data-pt~="overview"]),
 #pa-root[data-patab="scores"] [data-pt]:not([data-pt~="scores"]),
 #pa-root[data-patab="goals"] [data-pt]:not([data-pt~="goals"]),
-#pa-root[data-patab="family"] [data-pt]:not([data-pt~="family"]) { display: none !important; }
+#pa-root[data-patab="family"] [data-pt]:not([data-pt~="family"]),
+#pa-root[data-patab="trips"] [data-pt]:not([data-pt~="trips"]) { display: none !important; }
 .pa-side-group { display: contents; }
 .pa-latest { display: grid; gap: 8px; margin-top: 16px; }
 .pa-latest-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
@@ -2165,7 +2166,7 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 #pa-root[data-patab="trips"] .pa-layout { grid-template-columns: 1fr; }
 #pa-root[data-patab="trips"] .pa-side { display: none; }
 .pa-tabs .pa-triptab { position: relative; }
-.pt-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 20px; align-items: start; }
+.pt-wrap { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .pt-left { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .pt-right { min-width: 0; }
 .pt-mh { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
