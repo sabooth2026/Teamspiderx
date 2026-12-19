@@ -83,8 +83,8 @@ function nationalBlock(list) {
     <div class="ts-two">
       <div class="ts-card"><h3 class="ts-h3">Most national top 10s</h3>
         <div class="nf-lb nf-hd"><span>#</span><span>Archer</span><span>Top 10</span><span>Podium</span><span>Titles</span></div>
-        ${people.slice(0, 5).map(row).join("")}
-        ${people.length > 5 ? `<details class="nf-all"><summary>See all ${people.length}</summary>${people.slice(5).map((a, i) => row(a, i + 5)).join("")}</details>` : ""}</div>
+        ${people.slice(0, 10).map(row).join("")}
+        ${people.length > 10 ? `<details class="nf-all"><summary>See all ${people.length}</summary>${people.slice(10).map((a, i) => row(a, i + 10)).join("")}</details>` : ""}</div>
       <div class="ts-card"><h3 class="ts-h3">Latest national titles</h3>${titles || `<p class="ts-vs">No national titles yet.</p>`}</div>
     </div></div>`;
 }
