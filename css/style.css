@@ -2092,3 +2092,8 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .pcard-titles b { color: #fff; font-weight: 700; }
 .pcard-ic { flex: none; font-size: 11px; line-height: 1; }
 .pcard-dia { color: var(--pe); font-size: 9px; }
+/* My Archers · Overview: card accomplishments under the player card */
+.pa-accbox .pa-acc-sub { margin: 6px 0 2px; font-size: 12px; color: var(--text-muted); }
+.pa-acc-auto li { color: #fff; }
+.pa-acc-off { color: #6B6B6B; text-decoration: line-through; }
+.pa-acc-off .muted-s { text-decoration: none; display: inline-block; }
