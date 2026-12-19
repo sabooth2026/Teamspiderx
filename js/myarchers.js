@@ -3160,7 +3160,8 @@ let teamEvents = [], trips = [], tripOpen = "", tripSec = -1, calMonth = "", cal
 const isOwnKey = (k) => String(k || "").startsWith("own-");
 const TRIP_TYPES = {
   hotel: { ic: "🏨", name: "Hotel", f: [["a", "Check-in", "date"], ["b", "Check-out", "date"], ["c", "Hotel name", "", 2], ["d", "Address", "", 2], ["e", "Confirmation #", "", 2]] },
-  flight: { ic: "✈️", name: "Flight", f: [["a", "Date", "date"], ["b", "Airline"], ["c", "Flight #"], ["e", "Confirmation #"], ["d", "Departs (airport · time)", "", 2], ["g", "Arrives (airport · time)", "", 2]] },
+  flight: { ic: "✈️", name: "Flights", f: [["-", "Going"], ["a", "Departure date", "date"], ["b", "Airline"], ["c", "Flight #"], ["e", "Confirmation #"], ["d", "Departs (airport · time)", "", 2], ["g", "Arrives (airport · time)", "", 2],
+    ["-", "Coming home"], ["h", "Departure date", "date"], ["i", "Airline"], ["j", "Flight #"], ["n", "Confirmation #"], ["k", "Departs (airport · time)", "", 2], ["m", "Arrives (airport · time)", "", 2]] },
   car: { ic: "🚗", name: "Rental car", f: [["a", "Pick up", "date"], ["b", "Return", "date"], ["c", "Company"], ["e", "Confirmation #"]] }
 };
 const famEmails = () => {
@@ -3183,9 +3184,20 @@ async function loadTrips() {
   try {
     trips = (await getDocs(query(collection(db, "trips"), where("owners", "array-contains", String(viewer.email || "").toLowerCase())))).docs.map((d) => ({ id: d.id, ...d.data() }));
   } catch { trips = []; }
+  for (const t of trips) t.items = mergeFlights(t.items);
   trips.sort((a, b) => String(a.start).localeCompare(String(b.start)));
 }
-const tripDefaults = () => [{ t: "hotel", done: false }, { t: "flight", l: "going", done: false }, { t: "flight", l: "coming home", done: false }, { t: "car", done: false }];
+const tripDefaults = () => [{ t: "hotel", done: false }, { t: "flight", done: false }, { t: "car", done: false }];
+// Trips made before flights were one section had "going" and "coming home" flights: show them as one Flights section.
+function mergeFlights(items) {
+  const list = Array.isArray(items) ? items : [];
+  const gi = list.findIndex((x) => x.t === "flight" && /going/i.test(x.l || "")), hi = list.findIndex((x) => x.t === "flight" && /home|return|back/i.test(x.l || ""));
+  if (gi < 0 || hi < 0) return list;
+  const g = list[gi], h = list[hi];
+  const m = { t: "flight", done: !!(g.done && h.done), a: g.a, b: g.b, c: g.c, d: g.d, e: g.e, g: g.g, h: h.a, i: h.b, j: h.c, k: h.d, m: h.g, n: h.e };
+  for (const k of Object.keys(m)) if (m[k] === undefined || m[k] === "") delete m[k];
+  return list.map((x, j) => (j === gi ? m : x)).filter((_, j) => j !== hi);
+}
 async function addTrip(e) {
   const have = tripFor(evKey(e));
   if (have) return have;
@@ -3212,19 +3224,22 @@ async function syncReg(t) {
 const doneN = (t) => (t.items || []).filter((x) => x.done).length;
 function tripSummary(x) {
   if (x.t === "hotel") return [x.c, x.a && x.b ? `${x.a} → ${x.b}` : x.a, x.e && `#${x.e}`].filter(Boolean).join(" · ");
-  if (x.t === "flight") return [x.a, [x.b, x.c].filter(Boolean).join(" "), x.d && x.g ? `${x.d} → ${x.g}` : x.d || x.g].filter(Boolean).join(" · ");
+  if (x.t === "flight") {
+    const leg = (dt, al, no, dep, arr) => [dt, [al, no].filter(Boolean).join(" "), dep && arr ? `${dep} → ${arr}` : dep || arr].filter(Boolean).join(" · ");
+    const go = leg(x.a, x.b, x.c, x.d, x.g), home = leg(x.h, x.i, x.j, x.k, x.m);
+    return [go && `Going: ${go}`, home && `Home: ${home}`].filter(Boolean).join("  ·  ");
+  }
   return [x.c, x.a && x.b ? `${x.a} → ${x.b}` : x.a, x.e && `#${x.e}`].filter(Boolean).join(" · ");
 }
 function tripSection(t, x, i) {
   const T = TRIP_TYPES[x.t] || TRIP_TYPES.hotel, open = tripSec === i, sum = tripSummary(x);
-  const title = x.t === "flight" ? `Flight${x.l ? " · " + x.l : ""}` : T.name;
+  const title = x.t === "flight" ? `Flights${x.l ? " · " + x.l : ""}` : T.name;
   return `<div class="pt-sec${open ? " is-open" : ""}">
     <div class="pt-sech"><label class="pt-cb"><input type="checkbox" data-tdone="${i}"${x.done ? " checked" : ""} aria-label="${esc(title)} done"><span></span></label>
       <span class="pt-ico" aria-hidden="true">${T.ic}</span><b>${esc(title)}</b>
       <button type="button" class="link-btn" data-tsec="${i}">${open ? "Close" : sum ? "Open" : "Add details"}</button></div>
-    ${open ? `<div class="pt-fields">${T.f.map(([k, lab, type, w]) => `<label class="pt-f${w ? " w2" : ""}"><span>${esc(lab)}</span><input ${type === "date" ? 'type="date"' : 'type="text" maxlength="120"'} data-tf="${i}.${k}" value="${esc(x[k] || "")}"></label>`).join("")}
-      ${x.t === "flight" ? `<label class="pt-f w2"><span>Which flight</span><input type="text" maxlength="30" data-tf="${i}.l" value="${esc(x.l || "")}" placeholder="going, coming home…"></label>` : ""}
-      <div class="pt-f w2 pt-rm"><button type="button" class="link-btn danger" data-tdel="${i}">Remove this ${esc(T.name.toLowerCase())}</button></div></div>`
+    ${open ? `<div class="pt-fields">${T.f.map(([k, lab, type, w]) => k === "-" ? `<p class="pt-fh">${esc(lab)}</p>` : `<label class="pt-f${w ? " w2" : ""}"><span>${esc(lab)}</span><input ${type === "date" ? 'type="date"' : 'type="text" maxlength="120"'} data-tf="${i}.${k}" value="${esc(x[k] || "")}"></label>`).join("")}
+      <div class="pt-f w2 pt-rm"><button type="button" class="link-btn danger" data-tdel="${i}">${x.t === "flight" ? "Remove these flights" : `Remove this ${esc(T.name.toLowerCase())}`}</button></div></div>`
       : sum ? `<div class="pt-sum">${esc(sum)}</div>` : ""}
   </div>`;
 }
@@ -3241,7 +3256,7 @@ function tripDetail(t) {
       <span><b>Registered</b><small>${t.registered ? `Coaches can see ${going.length ? esc(going.map((k) => k.firstName).join(" & ")) + " is" : "you're"} registered.` : "Tick this once you've signed up on the tournament site."} Travel details stay private 🔒</small></span></label>
     <p class="pa-lab pt-cl">Travel checklist · ${doneN(t)} of ${(t.items || []).length} done</p>
     ${(t.items || []).map((x, i) => tripSection(t, x, i)).join("")}
-    <div class="pt-adds"><button type="button" class="link-btn" data-tadd="hotel">+ Another hotel</button><button type="button" class="link-btn" data-tadd="flight">+ Another flight</button><button type="button" class="link-btn" data-tadd="car">+ Another rental car</button></div>
+    <div class="pt-adds"><button type="button" class="link-btn" data-tadd="hotel">+ Another hotel</button><button type="button" class="link-btn" data-tadd="flight">+ More flights</button><button type="button" class="link-btn" data-tadd="car">+ Another rental car</button></div>
     <label class="pt-f w2 pt-notes"><span>Notes</span><textarea data-tnotes maxlength="2000" rows="3" placeholder="Practice times, packing list, who's driving…">${esc(t.notes || "")}</textarea></label>
   </div>`;
 }
