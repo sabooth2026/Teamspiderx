@@ -2080,7 +2080,8 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
   .pa-orow-name { grid-column: 1 / -1; }
   .pa-orow-n::before, .pa-orow-pr::before { content: attr(data-l); display: block; font-family: var(--display); font-weight: 700; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 4px; }
   .pa-orow-n { font-size: 26px; }
-  .pa-orow-ev { text-align: left; font-size: 26px; }
+  .pa-orow-ev { text-align: left; font-size: 26px; order: 3; }
+  .pa-orow-pr { order: 4; }
   .pa-orow-pr { grid-column: 1 / -1; flex-wrap: wrap; gap: 4px 10px; padding-right: 0; }
   .pa-orow-pr::before { width: 100%; margin-bottom: 0; }
   .pa-orow-chev { position: absolute; right: 6px; top: 16px; }
