@@ -2050,3 +2050,38 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
   .nf-lb { grid-template-columns: 22px 1fr 46px 50px 42px; font-size: 15px; }
   .nf-lb.nf-hd { font-size: 11px; letter-spacing: .08em; }
 }
+/* My Archers · Scores: one row per organization (season best, average, all-time PR) */
+.pa-obox { display: flex; flex-direction: column; gap: 10px; }
+.pa-otable { display: flex; flex-direction: column; }
+.pa-orow { position: relative; border-top: 1px solid var(--line); }
+.pa-orow-btn, .pa-orow-hd { display: grid; grid-template-columns: minmax(150px, 1.3fr) 96px 96px minmax(200px, 2fr) 64px 22px; gap: 12px; align-items: center; width: 100%; padding: 14px 4px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pa-orow-btn:hover { background: rgba(255,255,255,.03); }
+.pa-orow.is-open .pa-orow-btn { background: rgba(255,255,255,.04); }
+.pa-orow-hd { border-top: 0; cursor: default; padding-top: 0; font-family: var(--display); font-weight: 700; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-muted); }
+.pa-orow-hd span:nth-child(5) { text-align: right; }
+.pa-orow-name { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.pa-orow-name b { display: block; font-family: var(--display); font-weight: 800; font-size: 21px; line-height: 1; text-transform: uppercase; }
+.pa-orow-name small, .pa-orow-pr small { display: block; color: var(--text-muted); font-size: 12px; margin-top: 3px; line-height: 1.35; }
+.pa-odot { flex: none; width: 11px; height: 11px; border-radius: 50%; background: var(--oc); }
+.pa-orow-n { font-family: var(--display); font-weight: 800; font-size: 28px; line-height: 1; }
+.pa-orow-ev { font-size: 22px; text-align: right; }
+.pa-orow-pr { display: flex; gap: 10px; align-items: center; min-width: 0; padding-right: 22px; }
+.pa-orow-pr b { font-family: var(--display); font-weight: 800; font-size: 26px; line-height: 1; color: #F5C542; }
+.pa-orow-pr .pa-newpr { position: static; display: inline-block; margin-left: 4px; }
+.pa-orow-chev { color: var(--text-muted); text-align: right; }
+.pa-orow.is-dim .pa-orow-btn { opacity: .55; }
+.pa-orow.is-dim .pa-orow-btn:hover { opacity: .8; }
+.pa-orow-sep { margin: 14px 0 0; padding: 0 4px 8px; font-family: var(--display); font-weight: 700; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-muted); }
+.pa-otable .pa-orgpanel { margin: 4px 0 12px; }
+.pa-pl-h { margin: 8px 0 0; }
+@media (max-width: 760px) {
+  .pa-orow-hd { display: none; }
+  .pa-orow-btn { grid-template-columns: 1fr 1fr 1fr; gap: 10px 12px; padding: 14px 2px; }
+  .pa-orow-name { grid-column: 1 / -1; }
+  .pa-orow-n::before, .pa-orow-pr::before { content: attr(data-l); display: block; font-family: var(--display); font-weight: 700; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 4px; }
+  .pa-orow-n { font-size: 26px; }
+  .pa-orow-ev { text-align: left; font-size: 26px; }
+  .pa-orow-pr { grid-column: 1 / -1; flex-wrap: wrap; gap: 4px 10px; padding-right: 0; }
+  .pa-orow-pr::before { width: 100%; margin-bottom: 0; }
+  .pa-orow-chev { position: absolute; right: 6px; top: 16px; }
+}
