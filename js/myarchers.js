@@ -1315,6 +1315,49 @@ document.addEventListener("click", (e) => {
   if (famEdit >= 0) cur = famEdit; // the archer's own settings work on the selected archer
   render();
 });
+// Membership box: prices right here, and a message to the coaches (lands in the Coaches page Inbox).
+let pricesOpen = false, msgOpen = false, msgSent = "";
+const RANGE_PRICES = { one: 40, family: 65 };
+function pricesPanel() {
+  const m = RENEW_PRICES.monthly, y = RENEW_PRICES.yearly;
+  return `<div class="pa-prices"><h3 class="pa-mrow-h">Team SPIDERx membership</h3>
+    <table class="pa-ptable"><thead><tr><th></th><th>1 archer</th><th>2 archers</th><th>3+ archers</th></tr></thead><tbody>
+      <tr><th>Monthly</th><td>$${m[0]}</td><td>$${m[1]}</td><td>$${m[2]}</td></tr>
+      <tr><th>Yearly</th><td>$${y[0]}</td><td>$${y[1]}</td><td>$${y[2]}</td></tr></tbody></table>
+    <h3 class="pa-mrow-h">Range membership <span class="muted-s">(optional, monthly)</span></h3>
+    <table class="pa-ptable"><tbody><tr><th>1 archer</th><td>$${RANGE_PRICES.one} a month</td></tr><tr><th>Family</th><td>$${RANGE_PRICES.family} a month</td></tr></tbody></table>
+    <p class="muted-s">Parents who shoot are free. Organization memberships and tournament entry fees aren't included. Pay or renew in OrgMyRange.</p></div>`;
+}
+function msgPanel(fam) {
+  if (msgSent) return `<div class="pa-msg"><p class="pa-sent" role="status">✓ Sent. A coach will reply by email to <strong>${esc(msgSent)}</strong>.</p>
+    <button type="button" class="link-btn" data-msgnew>Send another message</button></div>`;
+  return `<form class="pa-msg" id="pa-msg" novalidate><h3 class="pa-mrow-h">Message the coaches</h3>
+    <label class="pa-msg-lab">About<select name="about">${[...fam.map((k) => k.firstName), "Membership", "Something else"].map((t) => `<option>${esc(t)}</option>`).join("")}</select></label>
+    <label class="pa-msg-lab">Message<textarea name="text" maxlength="1000" rows="4" required placeholder="Questions, schedule changes, anything for the coaches…"></textarea></label>
+    <p class="muted-s">The coaches see it on their Inbox and reply by email to ${esc(String(viewer.email || ""))}.</p>
+    <div class="pa-bday-acts"><button class="btn btn-red btn-sm" type="submit">Send</button><button type="button" class="link-btn" data-msgopen>Cancel</button></div>
+    <p class="join-error" id="pa-msg-err" role="alert" hidden></p></form>`;
+}
+document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-prices]")) { pricesOpen = !pricesOpen; render(); return; }
+  if (e.target.closest("[data-msgopen]")) { msgOpen = !msgOpen; msgSent = ""; render(); if (msgOpen) document.querySelector("#pa-msg textarea")?.focus(); return; }
+  if (e.target.closest("[data-msgnew]")) { msgSent = ""; msgOpen = true; render(); }
+});
+document.addEventListener("submit", async (e) => {
+  if (e.target.id !== "pa-msg") return;
+  e.preventDefault();
+  const f = e.target, text = f.elements.text.value.trim(), err = document.getElementById("pa-msg-err");
+  if (!text) { err.textContent = "Type a message first."; err.hidden = false; return; }
+  const btn = f.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = "Sending…";
+  const email = String(viewer.email || "").toLowerCase();
+  try {
+    await addDoc(collection(db, "msgs"), { email, about: f.elements.about.value.slice(0, 80), text: text.slice(0, 1000), status: "new", createdAt: serverTimestamp() });
+    msgSent = email; msgOpen = false; render();
+  } catch (ex) {
+    err.textContent = "Couldn't send: " + (ex.message || ex) + ". You can also email iamteamspiderx@gmail.com."; err.hidden = false;
+    btn.disabled = false; btn.textContent = "Send";
+  }
+});
 function cardOrdersBlock() {
   if (selfView || !cardOrders.length) return "";
   return `<section class="pa-box pa-member"><h2 class="pa-h3">Archémon card orders</h2><ul class="pa-orders" style="margin:8px 0 0;padding-left:18px;display:grid;gap:6px">${cardOrders.map((o) =>
@@ -2096,7 +2139,8 @@ function membershipBlock() {
       <li>Go to "Gift Cards / Range Time / Memberships / Range Passes".</li>
       <li>Click "Buy a Range Pass or Membership" and choose <strong>"${esc(pkg)}"</strong>${members.length ? " (that's the name OrgMyRange uses for renewals too)" : ""}.</li></ol>
       <p class="muted-s">Once it's paid, a coach marks it here. Questions? Email iamteamspiderx@gmail.com.</p></details>` : ""}
-    <div class="pa-links"><a href="docs/Team-SPIDERx-Registration-2026-2027.pdf" data-packet target="_blank" rel="noopener">Registration packet (PDF)</a><a href="join.html">Membership prices</a><a href="mailto:iamteamspiderx@gmail.com">Contact the coaches</a></div>
+    <div class="pa-links"><a href="docs/Team-SPIDERx-Registration-2026-2027.pdf" data-packet target="_blank" rel="noopener">Registration packet (PDF)</a><button type="button" class="link-btn" data-prices aria-expanded="${pricesOpen}">Membership prices</button><button type="button" class="link-btn" data-msgopen aria-expanded="${msgOpen}">Message the coaches</button></div>
+    ${pricesOpen ? pricesPanel() : ""}${msgOpen || msgSent ? msgPanel(fam) : ""}
   </section>`;
 }
 

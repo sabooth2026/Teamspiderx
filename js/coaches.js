@@ -5,7 +5,7 @@ import {
   sendEmailVerification, sendPasswordResetEmail, signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc, writeBatch, serverTimestamp, orderBy, query, arrayUnion, arrayRemove, where, deleteField
+  getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, orderBy, query, arrayUnion, arrayRemove, where, deleteField
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
@@ -187,6 +187,7 @@ onAuthStateChanged(auth, async (user) => {
   if (canMoney && location.hash !== "#shop") loadShopOrders().catch(() => {});
   if (location.hash !== "#photos") loadPhotoSubs(false).catch(() => {});
   loadAccReqs().catch(() => {});
+  loadMsgs().catch(() => {});
   if (isAdmin() && location.hash !== "#coaches") loadCoachReqs().catch(() => {});
 });
 
@@ -5349,6 +5350,8 @@ function inboxItems() {
     const n = parseInt(b.textContent, 10) || 0;
     if (n) out.push({ n, tab, box, what: INBOX_INFO[id][0], note: INBOX_INFO[id][1], one: (ALERTS.find((x) => x[0] === id) || [])[1], many: (ALERTS.find((x) => x[0] === id) || [])[2] });
   }
+  if (famMsgs.length) out.push({ n: famMsgs.length, tab: "inbox", box: "#msg-box", what: "Messages",
+    title: `${famMsgs.length} message${famMsgs.length === 1 ? "" : "s"} from families`, note: famMsgs.slice(0, 2).map((m) => `${msgWho(m)}: “${String(m.text).slice(0, 60)}${String(m.text).length > 60 ? "…" : ""}”`).join(" · ") });
   if (roster.length) {
     const m = memberState();
     if (m.ending.length) out.push({ n: m.ending.length, tab: "members", box: "#mem-ending", what: "Memberships", warn: true,
@@ -5369,6 +5372,42 @@ function renderInbox() {
       <button type="button" class="btn ${x.warn ? "btn-outline" : "btn-red"} btn-sm" data-alert-tab="${x.tab}" data-alert-box="${esc(x.box || "")}">Open</button></div>`).join("")
     : `<div class="inbox-empty"><strong>You're all caught up ✓</strong><span class="muted-s">Nothing is waiting for a coach right now.</span></div>`;
 }
+/* ---------- Messages from families (My Archers → Family → Message the coaches; msgs/{id}) ---------- */
+let famMsgs = [];
+function msgWho(m) {
+  const e = String(m.email || "").toLowerCase();
+  const kids = roster.filter((a) => [a.email, a.loginEmail, a.parentEmail].some((x) => String(x || "").toLowerCase() === e));
+  return kids.length ? `${kids[0].lastName || ""} family (${kids.map((a) => a.firstName).join(", ")})` : e;
+}
+async function loadMsgs() {
+  const snap = await getDocs(query(collection(db, "msgs"), where("status", "==", "new")));
+  famMsgs = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((x, y) => ((y.createdAt && y.createdAt.seconds) || 0) - ((x.createdAt && x.createdAt.seconds) || 0));
+  renderMsgs();
+}
+function renderMsgs() {
+  const box = $("#msg-box"); if (!box) return;
+  box.hidden = !famMsgs.length;
+  $("#msg-n").textContent = famMsgs.length ? `· ${famMsgs.length}` : "";
+  $("#msg-list").innerHTML = famMsgs.map((m) => {
+    const when = m.createdAt && m.createdAt.seconds ? new Date(m.createdAt.seconds * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+    const subj = encodeURIComponent(`Team SPIDERx: ${m.about || "your message"}`);
+    return `<div class="msg-item"><div class="msg-head"><strong>${esc(msgWho(m))}</strong><span class="muted-s">${esc(m.email)} · about ${esc(m.about || "—")} · ${esc(when)}</span></div>
+      <p class="msg-text">${esc(m.text)}</p>
+      <div class="row-actions"><a class="btn btn-red btn-sm" href="mailto:${esc(m.email)}?subject=${subj}">Reply by email</a><button type="button" class="link-btn" data-msg-done="${esc(m.id)}">Mark done</button></div></div>`;
+  }).join("");
+  if (typeof renderInbox === "function" && $("#inbox-list")) { try { renderInbox(); groupState(); } catch { /* */ } }
+}
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-msg-done]");
+  if (!b) return;
+  b.disabled = true;
+  try {
+    await setDoc(doc(db, "msgs", b.dataset.msgDone), { status: "done", doneBy: auth.currentUser.email, doneAt: serverTimestamp() }, { merge: true });
+    famMsgs = famMsgs.filter((m) => m.id !== b.dataset.msgDone);
+    renderMsgs();
+    flash("Marked done.");
+  } catch (err) { b.disabled = false; flash("Couldn't save: " + err.message, "err"); }
+});
 async function loadInbox() {
   renderInbox();
   if (!roster.length) { try { await loadRoster(); } catch { /* */ } }
