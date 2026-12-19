@@ -383,7 +383,9 @@ function programOf(p, row) {
   if (orgOf(p) === "hlsr") return "indoor";
   // S3DA Vegas / indoor events: "S3DA" would otherwise read as a 3D shoot.
   if (orgOf(p) === "s3da" && /vegas|indoor/i.test(p.name || "")) return "indoor";
-  if (p.org === "hlsr3d" || p.source === "asa" || /\basa\b|3-?d/i.test(n)) return "outdoor";
+  // HLSR 3D is shot indoors (NRG Center), like HLSR Target.
+  if (orgOf(p) === "hlsr3d") return "indoor";
+  if (p.source === "asa" || /\basa\b|3-?d/i.test(n)) return "outdoor";
   // Texas Ringer is always an indoor round (60 arrows, out of 420), even in August.
   if (/indoor|vegas|tfaa|lancaster|ringer|sywab/i.test(n) || p.org === "sywab") return "indoor";
   if (/outdoor|target|field|3-?d|usat|720|gator cup|showdown|buckeye/i.test(n)) return "outdoor";
