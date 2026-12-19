@@ -14,7 +14,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, collection, query, where, getDocs, getDoc, doc, addDoc, setDoc, deleteDoc, updateDoc, arrayUnion, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
-import { pcardHTML } from "./pcard.js?v=9";
+import { pcardHTML } from "./pcard.js?v=10";
+import { titleIndex, titleKey } from "./titles.js?v=1";
 import { stateCode, stateName, flagImg, stateOptions } from "./states.js?v=1";
 import { PINS, mergeChart, needText, columnFor, SIXTY_ROUND, sixtyBow } from "./pins-core.js?v=6";
 import { BE_API, eosGet } from "./results-core.js?v=10";
@@ -363,6 +364,7 @@ onAuthStateChanged(auth, async (user) => {
   logs = lg;
   // Adults' scores are public now; old private copies only fill in a tournament that isn't on the public page.
   { pubIds = new Set(res.map((p) => p.id)); results = [...res, ...priv.filter((p) => !pubIds.has(p.id))]; }
+  try { titleMap = titleIndex(res); } catch { titleMap = new Map(); }
   try { chart = mergeChart(pc.json ? JSON.parse(pc.json) : null); } catch { chart = mergeChart(null); }
   try { cutMap = cm.data ? JSON.parse(cm.data) : {}; } catch { cutMap = {}; }
   cur = 0; program = ""; seasonSel = "";
@@ -1383,6 +1385,7 @@ const PR_DAYS = 30;
 const isRecent = (d) => { const x = parseYmd(d); return x && Date.now() - x.getTime() < PR_DAYS * 864e5; };
 const kidPractice = (a) => logs.filter((l) => l.type === "practice" && l.rosterId === a.id);
 let pubIds = new Set(); // tournaments on the public Results page
+let titleMap = new Map(); // archer name key -> title lines for the player card (titles.js)
 function recordsBlock(a, hist) {
   const cards = [];
   for (const o of ORGS) for (const prog of ["indoor", "outdoor"]) {
@@ -1601,7 +1604,7 @@ function nextNeed(a, prog, i) {
 function cardFor(a) {
   const cut = (a.photoUrl && (a.cutUrl || cutMap[a.photoUrl])) || cutMap[(window.DEFAULT_PHOTOS || {})["elite-" + `${a.firstName} ${a.lastName}`.toLowerCase().replace(/ /g, "-")]] || "";
   return pcardHTML({ tag: "div", name: `${a.firstName} ${a.lastName}`.trim(), sub: a.division || a.bow || "", pi: lvl(a.pinIndoor), po: lvl(a.pinOutdoor),
-    badge: a.badge, usa: a.usaTeam ? { y: a.usaYear || "" } : null, rec: a.records, acc: a.accomp, cut, fit: a.cardFit, st: stateCode(a.state) });
+    badge: a.badge, usa: a.usaTeam ? { y: a.usaYear || "" } : null, rec: a.records, acc: a.accomp, ti: titleMap.get(titleKey(a.firstName, a.lastName)), cut, fit: a.cardFit, st: stateCode(a.state) });
 }
 /* ---------- Tabs: Overview · Scores · Goals · Family (remembered per browser) ----------
    Every block is tagged data-pt with the tab(s) it belongs to; CSS hides the rest. Notices and open forms show on every tab. */

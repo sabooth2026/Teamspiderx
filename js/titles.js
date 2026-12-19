@@ -1,0 +1,68 @@
+/* Titles for the player card: 1st places at World, National and HLSR tournaments, from the public results.
+   - World: "World" or "Pan Am" in the tournament name. National: "National" or "Nationals" as a whole word
+     (not "International"). HLSR: Houston Livestock Show and Rodeo (Target and 3D).
+   - The place is the final place when there are elimination brackets, otherwise the qualifying place.
+   - A 1st of 1 (the only archer in the division) doesn't count.
+   - The same title won more than once becomes one line: "2× National Champion · S3DA".
+   Returns lines in order: world, national, HLSR; newest first within each. */
+const nk = (s) => String(s ?? "").toLowerCase().normalize("NFD").replace(/[^a-z]/g, "");
+const TIER_ORDER = { world: 0, national: 1, hlsr: 2 };
+
+function tierOf(name) {
+  if (/\bworld\b|\bpan ?am(erican)?\b/i.test(name)) return "world";
+  if (/\bnationals?\b/i.test(name)) return "national";
+  if (/\bhlsr\b|houston livestock/i.test(name)) return "hlsr";
+  return "";
+}
+function labelOf(p, tier) {
+  const n = String(p.name || "");
+  if (tier === "hlsr") return /3-?d/i.test(n) ? "HLSR 3D" : "HLSR";
+  if (p.source === "s3da" || /\bs3da\b/i.test(n)) return "S3DA";
+  if (/\bjoad\b/i.test(n)) return /indoor/i.test(n) ? "JOAD Indoor" : "JOAD Target";
+  if (/\bnfaa\b/i.test(n)) return /indoor/i.test(n) ? "NFAA Indoor" : "NFAA";
+  if (/indoor nationals/i.test(n)) return "USA Archery Indoor";
+  if (/target nationals/i.test(n)) return "USA Archery Target";
+  const short = n.replace(/\b(19|20)\d\d\b|\d+(st|nd|rd|th)\b|-\s*combined results/gi, "").replace(/\s+/g, " ").trim();
+  return short.length > 24 ? short.slice(0, 23).trim() + "…" : short;
+}
+const yearOf = (p) => ((String(p.name || "").match(/\b(20\d\d)\b/) || [])[1]) || String(p.startDate || "").slice(0, 4);
+
+// Every title, by archer (name key = first + last, letters only).
+export function titleIndex(pubs) {
+  const won = new Map(); // key -> Map(tier|label -> {tier, label, n, years, last})
+  for (const p of pubs || []) {
+    if (!p || !Array.isArray(p.sections) || p.state === "live" || p.status === "live") continue;
+    const tier = tierOf(p.name || "");
+    if (!tier) continue;
+    const best = new Map(); // archer key -> {pl, of, br}
+    for (const s of p.sections) for (const r of s.rows || []) {
+      const pl = +(r.finish || r.rank) || 0;
+      if (!pl) continue;
+      const k = nk(r.name), b = best.get(k), br = !!s.bracket;
+      // A bracket (final) place wins over a qualifying place.
+      if (!b || (br && !b.br) || (br === b.br && pl < b.pl)) best.set(k, { pl, of: +r.of || 0, br });
+    }
+    for (const [k, b] of best) {
+      if (b.pl !== 1 || b.of === 1) continue;
+      const label = labelOf(p, tier), id = tier + "|" + label;
+      const m = won.get(k) || new Map();
+      const t = m.get(id) || { tier, label, n: 0, years: [], last: "" };
+      t.n++; t.years.push(yearOf(p));
+      if (String(p.startDate || "") > t.last) t.last = String(p.startDate || "");
+      m.set(id, t); won.set(k, m);
+    }
+  }
+  const out = new Map();
+  for (const [k, m] of won) {
+    const lines = [...m.values()].sort((x, y) => TIER_ORDER[x.tier] - TIER_ORDER[y.tier] || y.last.localeCompare(x.last)).map((t) => {
+      const champ = t.tier === "hlsr" ? `${t.label} Champion` : t.tier === "world" ? "World Champion" : "National Champion";
+      const yr = t.years.filter(Boolean).sort().reverse()[0] || "";
+      const text = t.n > 1 ? (t.tier === "hlsr" ? `${t.n}× ${champ}` : `${t.n}× ${champ} · ${t.label}`)
+        : (t.tier === "hlsr" ? `${champ} · ${yr}` : `${champ} · ${t.label}${yr ? " " + yr : ""}`);
+      return { k: t.tier, t: text.trim() };
+    });
+    out.set(k, lines);
+  }
+  return out;
+}
+export const titleKey = (first, last) => nk(`${first ?? ""}${last ?? ""}`);

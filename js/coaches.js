@@ -9,7 +9,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
-import { pcardHTML } from "./pcard.js?v=9";
+import { pcardHTML } from "./pcard.js?v=10";
+import { titleIndex, titleKey } from "./titles.js?v=1";
 import { stateCode, stateOptions } from "./states.js?v=1";
 import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor, INDOOR_DISTANCES, indoorDistLabel, isTenYards, TEN_YARD_MAX, SIXTY_ROUND, SIXTY_MAX, sixtyBow } from "./pins-core.js?v=6";
 import { fourhPdfFromLink, parseFourhPdf, fourhRank, fourhCat } from "./fourh.js?v=2";
@@ -1189,8 +1190,16 @@ function archerPhoto(a) {
 }
 // Public page order: Platinum, Gold, Elite, then archers with no badge; alphabetical within each.
 const PUBLIC_RANK = { Platinum: 0, Gold: 1, Elite: 2 };
-async function publishTeam() {
-  const archers = roster.filter((a) => a.publicShow === true && !isAdultRec(a)).map((a) => {
+// Titles for the player cards (World / National / HLSR 1st places), from the public results.
+async function loadTitleMap() {
+  try {
+    const pubs = (await getDocs(collection(db, "results"))).docs.map((d) => { try { return JSON.parse(d.data().data); } catch { return null; } }).filter(Boolean);
+    return titleIndex(pubs);
+  } catch { return new Map(); }
+}
+async function teamArchers() {
+  const tmap = await loadTitleMap();
+  return roster.filter((a) => a.publicShow === true && !isAdultRec(a)).map((a) => {
     const noPhoto = a.photoRelease === false; // no photo release: the public page shows the spider logo
     const o = { name: publicName(a), badge: BADGES.includes(a.badge) ? a.badge : "", photo: noPhoto ? "" : a.photoUrl || "", photoKey: noPhoto ? "" : "elite-" + slug(`${a.firstName} ${a.lastName}`) };
     if (noPhoto) o.noPhoto = true;
@@ -1198,7 +1207,9 @@ async function publishTeam() {
     if (!noPhoto && a.cardFit) o.fit = a.cardFit;
     if (a.usaTeam) o.usa = { y: a.usaYear || "", d: a.usaDivision || "" };
     if (Array.isArray(a.records) && a.records.length) o.rec = a.records;
-    else if (Array.isArray(a.accomp) && a.accomp.length) o.acc = a.accomp.slice(0, 3);
+    if (Array.isArray(a.accomp) && a.accomp.length) o.acc = a.accomp.slice(0, 3);
+    const ti = tmap.get(titleKey(a.firstName, a.lastName));
+    if (ti && ti.length) o.ti = ti;
     if (teamSettings.detail === "full") o.division = a.division || "";
     if (stateCode(a.state)) o.st = stateCode(a.state);
     // Pins (only when a coach switches "Show archers' pins on the website" on)
@@ -1210,6 +1221,9 @@ async function publishTeam() {
     }
     return o;
   }).sort((x, y) => (PUBLIC_RANK[x.badge] ?? 3) - (PUBLIC_RANK[y.badge] ?? 3) || x.name.localeCompare(y.name));
+}
+async function publishTeam(archers) {
+  if (!Array.isArray(archers)) archers = await teamArchers();
   await setDoc(doc(db, "site", "team"), {
     settings: teamSettings,
     data: JSON.stringify({ v: 1, settings: teamSettings, archers, updated: new Date().toISOString() }),
@@ -5379,7 +5393,8 @@ $("#members-body").addEventListener("click", (e) => {
 async function syncPublicStates() {
   const sn = await getDoc(doc(db, "site", "team"));
   const pub = sn.exists() ? (JSON.parse(sn.data().data || "{}").archers || []) : [];
-  const want = roster.filter((a) => a.publicShow === true && !isAdultRec(a)).map((a) => `${publicName(a)}|${stateCode(a.state)}`).sort().join(",");
-  const have = pub.map((p) => `${p.name}|${p.st || ""}`).sort().join(",");
-  if (want !== have) await publishTeam();
+  // States and card titles: republish when what the public page shows is out of date.
+  const archers = await teamArchers();
+  const sig = (list) => list.map((p) => `${p.name}|${p.st || ""}|${JSON.stringify(p.ti || [])}|${JSON.stringify(p.acc || [])}`).sort().join(",");
+  if (sig(archers) !== sig(pub)) await publishTeam(archers);
 }

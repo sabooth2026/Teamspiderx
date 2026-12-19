@@ -60,7 +60,8 @@ export function fitStyle(fit) {
 /* a: { name, sub (bow/division), pi, po (pin index or -1), badge, usa (bool or {y}), cut (archer cut-out URL), fit ({z,x,y} coach framing),
         full (a whole photo used when there's no cut-out), tag: "li" | "div",
         rec ([{lv: "world" | "national", t: "18m Round · Recurve U18 · 596", y: "2025"}] records the archer holds),
-        acc (up to 3 short accomplishment lines; hidden when the archer has records) } */
+        acc (up to 3 short accomplishment lines; hidden when the archer has records),
+        ti (titles from results, see titles.js: when present, records + titles + acc share the 3 lines) } */
 // Record lines under the name: world records first.
 function recHTML(rec) {
   const list = (Array.isArray(rec) ? rec : []).filter((r) => r && r.t).sort((x, y) => (x.lv === "world" ? 0 : 1) - (y.lv === "world" ? 0 : 1));
@@ -68,6 +69,23 @@ function recHTML(rec) {
   const w = list.filter((r) => r.lv === "world").length, n = list.length - w;
   const tags = [w ? `<span class="pcard-rtag pcard-rtag-w">🌎 World record${w > 1 ? ` ×${w}` : ""}</span>` : "", n ? `<span class="pcard-rtag pcard-rtag-n">★ National record${n > 1 ? ` ×${n}` : ""}</span>` : ""].join("");
   return `<div class="pcard-recs">${tags}<ul>${list.map((r) => `<li><b>${r.lv === "world" ? "World" : "USA"}</b> ${esc(r.t)}${r.y ? ` <i>${esc(r.y)}</i>` : ""}</li>`).join("")}</ul></div>`;
+}
+// Titles (ti: [{k: "world" | "national" | "hlsr", t}]) from results. When an archer has any, the 3 lines under the
+// name are the most important things, in order: world records, world titles, national records, national titles,
+// HLSR titles, then the lines a coach typed. Never more than 3.
+function topLines(a) {
+  const ti = (Array.isArray(a.ti) ? a.ti : []).filter((x) => x && x.t);
+  if (!ti.length) return "";
+  const rec = (Array.isArray(a.rec) ? a.rec : []).filter((r) => r && r.t);
+  const recLine = (r) => ({ ic: r.lv === "world" ? "🌎" : "★", b: r.lv === "world" ? "World Record" : "National Record", t: `${r.t}${r.y ? " · " + r.y : ""}` });
+  const tiLine = (x) => { const i = x.t.indexOf(" · "); return { ic: x.k === "world" ? "🌎" : "🥇", b: i > 0 ? x.t.slice(0, i) : x.t, t: i > 0 ? x.t.slice(i + 3) : "" }; };
+  const acc = (Array.isArray(a.acc) ? a.acc : []).map((t) => String(t || "").trim()).filter(Boolean);
+  const lines = [
+    ...rec.filter((r) => r.lv === "world").map(recLine), ...ti.filter((x) => x.k === "world").map(tiLine),
+    ...rec.filter((r) => r.lv !== "world").map(recLine), ...ti.filter((x) => x.k === "national").map(tiLine),
+    ...ti.filter((x) => x.k === "hlsr").map(tiLine), ...acc.map((t) => ({ ic: "◆", b: "", t }))
+  ].slice(0, 3);
+  return `<ul class="pcard-acc pcard-titles">${lines.map((l) => `<li><span class="pcard-ic${l.ic === "◆" ? " pcard-dia" : ""}" aria-hidden="true">${l.ic}</span><span>${l.b ? `<b>${esc(l.b)}</b>${l.t ? " · " : ""}` : ""}${esc(l.t.slice(0, 44))}</span></li>`).join("")}</ul>`;
 }
 // Up to 3 short accomplishment lines under the name. Record holders show their records here instead.
 function accHTML(acc) {
@@ -106,6 +124,6 @@ export function pcardHTML(a) {
   return `<${tag} class="pcard" style="--pc:${c};--pe:${e}">
     <div class="pcard-in">
       <div class="pcard-photo pcard-${team}">${smokeSVG(team, a.name)}${photo}${band}${chips ? `<span class="pcard-chips">${chips}</span>` : ""}${a.usa ? `<img class="pcard-star" src="images/team-usa-star.webp" alt="Team USA${usaYear}" title="Team USA${usaYear}">` : ""}${a.st ? flagImg(a.st, "pcard-flag") : ""}</div>
-      <div class="pcard-plate"><h2 class="pcard-name">${esc(a.name)}${a.st ? flagImg(a.st, "pcard-flag-sm") : ""}</h2>${sub ? `<p>${sub}</p>` : ""}${recHTML(a.rec) || accHTML(a.acc)}${pins ? `<span class="sr-only">Pins: ${pins}</span>` : ""}</div>
+      <div class="pcard-plate"><h2 class="pcard-name">${esc(a.name)}${a.st ? flagImg(a.st, "pcard-flag-sm") : ""}</h2>${sub ? `<p>${sub}</p>` : ""}${topLines(a) || recHTML(a.rec) || accHTML(a.acc)}${pins ? `<span class="sr-only">Pins: ${pins}</span>` : ""}</div>
     </div></${tag}>`;
 }
