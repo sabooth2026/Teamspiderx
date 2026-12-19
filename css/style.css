@@ -2276,3 +2276,5 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .pt-newacts { display: flex; gap: 16px; align-items: center; margin-top: 16px; }
 .pt-rn small a { color: var(--red); font-weight: 600; }
 @media (max-width: 600px) { .pt-f.w2 { grid-column: 1 / -1; } }
+.pt-fh { grid-column: 1 / -1; margin: 6px 0 -2px; font: 800 15px/1 var(--display); letter-spacing: .1em; text-transform: uppercase; color: #E5E5E5; }
+.pt-fh:not(:first-child) { margin-top: 14px; padding-top: 14px; border-top: 1px solid #262626; }
