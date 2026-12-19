@@ -3,7 +3,7 @@
 // the archers coaches switched on, with their name (as coaches chose to show it), division,
 // age class and badge. Photos come from the Elite cards and coach uploads (site/photos).
 import { pcardHTML, teamFor } from "./pcard.js?v=9";
-import { renderTeamStats } from "./teamstats.js?v=1";
+import { renderTeamStats } from "./teamstats.js?v=2";
 const BASE = "https://firestore.googleapis.com/v1/projects/teamspiderx-e6648/databases/(default)/documents/site/";
 // Team levels, same as the player cards: Platinum Team (Gold pin), Gold Team (Silver pin), Elite Team (Black jersey), then everyone else.
 const BADGE_LEVEL = { Elite: 7, Gold: 9, Platinum: 10 };

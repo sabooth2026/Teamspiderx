@@ -34,6 +34,53 @@ function summary(o) {
     top5: o.top5, top10: o.top10, podT: o.podT, most: Math.max(0, ...Object.values(o.per)), beat: o.pctN ? Math.round(o.pctSum / o.pctN * 100) : 0, months: o.months };
 }
 
+
+/* National finishes, all time: any tournament with "National" in its name, 1st-10th in the division
+   (the final place when there are brackets, otherwise the qualifying place), one per archer per tournament. */
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function nationalFinishes(pubs) {
+  const list = [];
+  for (const p of pubs) {
+    if (!/national/i.test(p.name || "")) continue;
+    const best = new Map();
+    for (const s of p.sections) for (const r of s.rows) {
+      const pl = +(r.finish || r.rank) || 0;
+      if (!pl || pl > 10) continue;
+      const b = best.get(r.name);
+      if (!b || pl < b.pl) best.set(r.name, { name: r.name, pl, of: +r.of || 0, cat: r.cat || "", ev: p.name, id: p.id, date: p.startDate || "" });
+    }
+    list.push(...best.values());
+  }
+  return list;
+}
+function nationalBlock(list) {
+  if (!list.length) return "";
+  const by = new Map();
+  for (const f of list) {
+    const a = by.get(f.name) || { name: f.name, n: 0, pod: 0, gold: 0 };
+    a.n++; if (f.pl <= 3) a.pod++; if (f.pl === 1) a.gold++;
+    by.set(f.name, a);
+  }
+  const people = [...by.values()].sort((a, b) => b.n - a.n || b.gold - a.gold || b.pod - a.pod || a.name.localeCompare(b.name));
+  const gold = list.filter((f) => f.pl === 1).length, pod = list.filter((f) => f.pl <= 3).length;
+  const row = (a, i) => `<div class="nf-lb"><span class="nf-i">${i + 1}</span><span>${esc(a.name)}</span><b>${a.n}</b><b>${a.pod}</b><b class="nf-gold">${a.gold}</b></div>`;
+  const latest = list.filter((f) => f.pl === 1).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4);
+  const titles = latest.map((f) => `<a class="nf-title" href="results.html?t=${encodeURIComponent(f.id)}"><span class="ts-disc ts-gold nf-disc">1</span>
+      <span><b>${esc(f.name)}</b><small>${esc(f.ev)}${f.of ? ` · 1st of ${f.of}` : ""}${f.cat ? ` · ${esc(f.cat)}` : ""}</small></span></a>`).join("");
+  const tile = (n, label, cls = "") => `<div class="ts-tile"><span class="ts-big${cls}">${fmt(n)}</span><span class="ts-label">${label}</span></div>`;
+  return `<div class="nf">
+    <div><h3 class="ts-h3">National finishes · all time</h3>
+      <p class="ts-note nf-note">Every top-10 finish at a tournament with "National" in its name: USA Archery and JOAD Nationals, NFAA Indoor Nationals, S3DA Vegas Nationals and more.</p></div>
+    <div class="ts-tiles">${tile(list.length, "Top-10 national finishes")}${tile(gold, "National titles (1st)", " nf-gold")}${tile(pod, "National podiums (top 3)")}${tile(people.length, "Archers with a top 10")}</div>
+    <div class="ts-two">
+      <div class="ts-card"><h3 class="ts-h3">Most national top 10s</h3>
+        <div class="nf-lb nf-hd"><span>#</span><span>Archer</span><span>Top 10</span><span>Podium</span><span>Titles</span></div>
+        ${people.slice(0, 5).map(row).join("")}
+        ${people.length > 5 ? `<details class="nf-all"><summary>See all ${people.length}</summary>${people.slice(5).map((a, i) => row(a, i + 5)).join("")}</details>` : ""}</div>
+      <div class="ts-card"><h3 class="ts-h3">Latest national titles</h3>${titles || `<p class="ts-vs">No national titles yet.</p>`}</div>
+    </div></div>`;
+}
+
 export async function renderTeamStats(el) {
   if (!el) return;
   let docs;
@@ -46,10 +93,12 @@ export async function renderTeamStats(el) {
   const today = `${Y}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const sameDateLast = `${L}${today.slice(4)}`;
   const cur = blank(), last = blank(), lastYtd = blank();
+  const pubs = [];
   for (const d of docs) {
     let p; try { p = JSON.parse(d.fields.data.stringValue); } catch { continue; }
     if (!p || !p.sections || !p.sections.some((s) => s.rows.length) || !/^\d{4}-\d{2}/.test(p.startDate || "")) continue;
     p.sections = p.sections.filter((s) => s.rows.length);
+    pubs.push(p);
     const y = +p.startDate.slice(0, 4);
     if (y === Y && p.startDate.slice(0, 10) <= today) add(cur, p);
     else if (y === L) { add(last, p); if (p.startDate.slice(0, 10) <= sameDateLast) add(lastYtd, p); }
@@ -103,5 +152,6 @@ export async function renderTeamStats(el) {
       <div class="ts-card"><span class="ts-mid">${c.beat}%</span><div class="ts-vs">of their division, beaten on average</div></div>
       <div class="ts-card"><span class="ts-mid">${c.tournaments ? MONTH_FULL[busiest] : "—"}</span><div class="ts-vs">${c.tournaments ? `busiest month: ${c.months[busiest]} tournament${c.months[busiest] === 1 ? "" : "s"}` : "no tournaments yet this year"}</div></div>
     </div>
+    ${nationalBlock(nationalFinishes(pubs))}
     <a class="ts-more" href="results.html">See every result →</a>`;
 }
