@@ -29,7 +29,7 @@
 <meta name="apple-mobile-web-app-title" content="My Archers">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#0A0A0A">
-<link rel="stylesheet" href="css/style.css?v=165">
+<link rel="stylesheet" href="css/style.css?v=166">
 </head>
 <body>
 
@@ -100,6 +100,7 @@
     </nav>
     <div class="ctabs csub" role="tablist">
       <button class="ctab" role="tab" data-group="inbox" data-tab="inbox">Inbox</button>
+      <button class="ctab send-only" role="tab" data-group="inbox" data-tab="sendalert" hidden>📣 Send an alert</button>
       <button class="ctab" role="tab" data-group="archers" data-tab="roster">Roster <span id="accm-badge" class="tab-badge" hidden></span></button>
       <button class="ctab" role="tab" data-group="archers" data-tab="stats">Stats</button>
       <button class="ctab" role="tab" data-group="archers" data-tab="logins">My Archers logins <span id="acc-badge" class="tab-badge" hidden></span></button>
@@ -129,6 +130,7 @@
       </div>
       <div class="toolbar roster-bar">
         <input id="roster-search" type="search" placeholder="Search name, division, club…" aria-label="Search roster">
+        <button type="button" class="btn btn-outline btn-sm" id="loc-autofill" hidden>📍 Fill team locations</button>
         <details class="dd" id="filter-dd">
           <summary class="btn btn-outline">Filter<span id="filter-n"></span> ▾</summary>
           <div class="dd-menu" role="group" aria-label="Filter roster" id="roster-filter">
@@ -150,6 +152,9 @@
             <div class="dd-group">Photo</div>
             <button type="button" class="dd-item" data-rf="photo" aria-pressed="false">Has photo</button>
             <button type="button" class="dd-item" data-rf="nophoto" aria-pressed="false">No photo</button>
+            <div class="dd-group">Team location</div>
+            <button type="button" class="dd-item" data-rf="noloc" aria-pressed="false">📍 Team location not set</button>
+            <div id="rf-locs"></div>
             <div class="dd-group">Families</div>
             <button type="button" class="dd-item" data-rf="family" aria-pressed="false">Families</button>
             <button type="button" class="dd-item" data-rf="siblings" aria-pressed="false" title="Archers who share a parent email, phone or name but aren't linked yet">Sibling suggestions</button>
@@ -194,6 +199,24 @@
           <input id="acc-search" type="search" placeholder="Search a name or email…" aria-label="Search logins"></div>
         <ul id="acc-ok-list" class="evreq-list"></ul>
       </section>
+    </div>
+    <div id="panel-sendalert" class="cpanel" hidden>
+      <div class="panel-head"><div><h2 class="h3">📣 Send an alert</h2><p class="muted-s">A phone alert to families who turned alerts on in My Archers. Only you and coaches with "Can send alerts" see this tab.</p></div></div>
+      <div class="sa-grid">
+        <div class="sa-form">
+          <label class="field"><span>Title</span><input id="sa-title" maxlength="60" placeholder="Range closed Saturday"></label>
+          <label class="field"><span>Message <small class="muted-s" id="sa-n">0 / 180</small></span><textarea id="sa-msg" rows="3" maxlength="180" placeholder="Texas Archery is closed this Saturday. Practice moves to Sunday 2–4 PM."></textarea></label>
+          <div class="field"><span>Send to</span><div class="sa-chips" id="sa-to"></div><div class="sa-pick" id="sa-pick" hidden></div></div>
+          <div class="field"><span>Tapping it opens</span><div class="sa-chips"><button type="button" class="sa-chip on" data-sa-link="home">My Archers</button><button type="button" class="sa-chip" data-sa-link="events">Upcoming tournaments</button><button type="button" class="sa-chip" data-sa-link="url">A link…</button></div>
+            <input id="sa-url" type="url" placeholder="https://…" hidden></div>
+          <div class="field"><span>When</span><div class="sa-when"><select id="sa-when"><option value="now">Now</option><option value="later">Later…</option></select><input id="sa-at" type="datetime-local" step="3600" hidden></div></div>
+          <p class="sa-sum" id="sa-sum">Counting…</p>
+          <button type="button" class="btn btn-red" id="sa-send">Send alert</button>
+          <p class="muted-s">Families choose which alerts they get (📣 Coach announcements) and which locations. Every alert is logged with who sent it.</p>
+        </div>
+        <div><p class="muted-s" style="margin:0 0 6px">Lock-screen preview</p><div class="sa-prev" id="sa-prev"></div>
+          <h3 class="evreq-h" style="margin-top:18px">Sent recently</h3><ul class="sa-log" id="sa-log"></ul></div>
+      </div>
     </div>
     <div id="panel-inbox" class="cpanel" hidden>
       <div class="panel-head"><div><h2 class="h3">Waiting for you <span id="inbox-n" class="muted-s"></span></h2>
@@ -577,7 +600,8 @@
         <label class="field"><span>Birthday</span><input name="birthDate" type="date"></label>
         <label class="field"><span>Birth year</span><input name="birthYear" inputmode="numeric" maxlength="4" placeholder="e.g. 2012"></label>
         <label class="field"><span>Team group</span><input name="group" placeholder="e.g. SPIDERx Texas Archery"></label>
-        <label class="field"><span>Local range / club</span><input name="club"></label>
+        <label class="field"><span>Team location <small class="muted-s">for location alerts</small></span><select name="teamLoc"></select><small class="muted-s" id="a-locnote"></small></label>
+        <label class="field"><span>Local range / club <small class="muted-s">what the family wrote</small></span><input name="club"></label>
         <label class="field"><span>USA Archery #</span><input name="usaNumber"></label>
         <label class="field"><span>Parent / guardian</span><input name="parent"></label>
         <label class="field"><span>Phone</span><input name="phone" type="tel"></label>
@@ -811,7 +835,7 @@
 </footer>
 <script>window.ELITE_ROSTER=["Andrew Xie", "Caelan Shanklin", "Cole Ware", "Connor Goehring", "Ellie Booth", "Hasan El-Abid", "Jacob Goff", "Jewel Blakey", "Joel Bonner", "Joshua Judice", "Josiah Herrington", "Khadijah El-Abid", "Kinley Harris", "Landry Blakey", "Micah Xie", "Milla Shanklin", "Miriam Randall", "Omar El-Abid", "Riley Berger", "Ryleigh Telischak", "Sofia Daily", "Teal Mazzola", "Trustin Nelson", "Vivian Wong"];window.DEFAULT_PHOTOS={"hero": "images/hero.jpg", "program-elite": "images/elite.jpg", "program-youth": "images/program.jpg", "about-hero": "images/hero.jpg", "about-friends": "images/program.jpg", "usa-caelan-shanklin": "images/usa-caelan.webp", "usa-micah-xie": "images/usa-micah.webp", "usa-connor-goehring": "images/usa-connor.webp", "usa-jewel-blakey": "images/usa-jewel.webp", "usa-vivian-wong": "images/usa-vivian.webp", "usa-hasan-el-abid": "images/usa-hasan.webp", "elite-andrew-xie": "images/elite/andrew-xie.webp", "elite-caelan-shanklin": "images/elite/caelan-shanklin.webp", "elite-cole-ware": "images/elite/cole-ware.webp", "elite-connor-goehring": "images/elite/connor-goehring.webp", "elite-ellie-booth": "images/elite/ellie-booth.webp", "elite-hasan-el-abid": "images/elite/hasan-el-abid.webp", "elite-jacob-goff": "images/elite/jacob-goff.webp", "elite-jewel-blakey": "images/elite/jewel-blakey.webp", "elite-joel-bonner": "images/elite/joel-bonner.webp", "elite-joshua-judice": "images/elite/joshua-judice.webp", "elite-josiah-herrington": "images/elite/josiah-herrington.webp", "elite-khadijah-el-abid": "images/elite/khadijah-el-abid.webp", "elite-kinley-harris": "images/elite/kinley-harris.webp", "elite-landry-blakey": "images/elite/landry-blakey.webp", "elite-micah-xie": "images/elite/micah-xie.webp", "elite-milla-shanklin": "images/elite/milla-shanklin.webp", "elite-miriam-randall": "images/elite/miriam-randall.webp", "elite-omar-el-abid": "images/elite/omar-el-abid.webp", "elite-riley-berger": "images/elite/riley-berger.webp", "elite-ryleigh-telischak": "images/elite/ryleigh-telischak.webp", "elite-sofia-daily": "images/elite/sofia-daily.webp", "elite-teal-mazzola": "images/elite/teal-mazzola.webp", "elite-trustin-nelson": "images/elite/trustin-nelson.webp", "elite-vivian-wong": "images/elite/vivian-wong.webp"};</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script type="module" src="js/coaches.js?v=158"></script>
+<script type="module" src="js/coaches.js?v=159"></script>
 <script src="js/socials.js?v=1" defer></script>
 <script>try { if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } catch (e) {}</script>
 </body>
