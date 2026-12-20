@@ -28,7 +28,7 @@
 <meta name="apple-mobile-web-app-title" content="My Archers">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#0A0A0A">
-<link rel="stylesheet" href="css/style.css?v=165">
+<link rel="stylesheet" href="css/style.css?v=166">
 </head>
 <body>
 
@@ -139,6 +139,7 @@
 
         <section class="join-panel" aria-labelledby="jh-plan">
           <h2 id="jh-plan">Membership</h2>
+          <label class="jfield"><span>Which SPIDERx location? <span class="muted-s">(where you'll practice most)</span></span><select name="teamLoc" id="join-loc"><option value="">Choose a location…</option><option>Texas Archery</option><option>Griffin Archery</option><option>Bayou Bowmen Archery</option><option value="">Not sure yet</option></select></label>
           <p id="plan-existing-note" class="muted-s" hidden>Which plan are you paying for now? A coach will look for it in OrgMyRange.</p>
           <div class="join-plans" role="radiogroup" aria-labelledby="jh-plan">
             <label class="join-plan"><input type="radio" name="plan" value="monthly" checked><span><strong>Monthly</strong><span id="price-monthly" class="muted-s"></span></span></label>
@@ -219,7 +220,7 @@
     </div>
   </div>
 </footer>
-<script type="module" src="js/join.js?v=8"></script>
+<script type="module" src="js/join.js?v=9"></script>
 <script src="js/prices.js?v=1" defer></script>
 <script src="js/socials.js?v=1" defer></script>
 <script>try { if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } catch (e) {}</script>
