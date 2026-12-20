@@ -10,7 +10,7 @@ import {
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
 import { pcardHTML } from "./pcard.js?v=15";
-import { titleIndex, titleKey, applyTitleTweaks, bestIndex, bestLines } from "./titles.js?v=6";
+import { titleIndex, titleKey, applyTitleTweaks, bestIndex, bestLines, bowTag } from "./titles.js?v=6";
 import { stateCode, stateOptions } from "./states.js?v=1";
 import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor, INDOOR_DISTANCES, indoorDistLabel, isTenYards, TEN_YARD_MAX, SIXTY_ROUND, SIXTY_MAX, sixtyBow } from "./pins-core.js?v=6";
 import { fourhPdfFromLink, parseFourhPdf, fourhRank, fourhCat } from "./fourh.js?v=2";
@@ -2433,6 +2433,173 @@ async function loadAllRes() {
 }
 const arOrg = (t) => t.source === "asa" ? "ASA" : t.source === "s3da" ? "S3DA" : t.source === "4h" ? "Texas 4-H"
   : (t.source === "tfaa" || t.source === "lfaa" || /\bNFAA|Field Archery/i.test(`${t.organizer || ""} ${t.name || ""}`)) ? "NFAA / field" : /vegas/i.test(t.name || "") ? "Vegas" : "USA Archery";
+let arPeople = new Map();
+/* ---------- Scouting report: one archer's history narrowed to a kind of event, set against each field ---------- */
+const scout = { key: "", q: "all", range: "all", custom: null };
+const SC_USA = (t) => t.source === "be" || /USA Archery|\bUSATS?\b|JOAD|Target Series/i.test(t.name || "");
+// USA Archery season: Sept–Aug, named by the year it ends in. TFAA league season: Jul–Jun.
+const scUsaSeason = (d) => { const y = +String(d || "").slice(0, 4), m = +String(d || "").slice(5, 7); return y ? (m >= 9 ? y + 1 : y) : 0; };
+const scTfaaSeason = (t) => { if (t.season) return String(t.season).replace(/\s*season$/i, ""); const y = +String(t.startDate || "").slice(0, 4), m = +String(t.startDate || "").slice(5, 7); return y ? (m >= 7 ? `${y}–${y + 1}` : `${y - 1}–${y}`) : ""; };
+const scYear = (t) => String(t.startDate || "").slice(0, 4);
+const SC_Q = [
+  ["Seasons", [["usa", "📅 USA Archery season", "Sept–Aug", SC_USA, (t) => { const y = scUsaSeason(t.startDate); return y ? [String(y), `${y} season (Sept ${y - 1} – Aug ${y})`] : null; }],
+    ["tfaas", "🏹 TFAA league season", "Jul–Jun", (t) => t.source === "tfaa", (t) => { const n = scTfaaSeason(t); return n ? [n, `${n} season`] : null; }]]],
+  ["Nationals", [["usain", "🇺🇸 USA Indoor Nationals", "", (t) => /Indoor Nationals/i.test(t.name || "") && SC_USA(t)],
+    ["joad", "🎯 JOAD Target Nationals & U.S. Open", "", (t) => /Target Nationals|U\.?\s?S\.? Open/i.test(t.name || "")],
+    ["usats", "USATS events", "", (t) => /\bUSATS?\b|Target Series/i.test(t.name || "")],
+    ["nat", "🏆 All national events", "", (t) => /national/i.test(t.name || "")]]],
+  ["Big events", [["vegas", "🎰 Vegas Shoot", "", (t) => /vegas shoot/i.test(t.name || "")], ["hlsr", "🐂 HLSR", "indoor + 3D", (t) => /HLSR/i.test(t.name || "")],
+    ["ringer", "💍 Texas Ringer", "", (t) => /ringer/i.test(t.name || "")], ["aggie", "👍 Aggie Invitational", "", (t) => /aggie/i.test(t.name || "")]]],
+  ["Texas", [["tsaa", "⭐ TSAA · Texas State Archery Association", "state indoor + outdoor", (t) => t.source !== "tfaa" && /TSAA|Texas State Archery|Texas State (Indoor|Outdoor)|State (Indoor|Outdoor) Championship/i.test(t.name || "")],
+    ["tfaa", "TFAA shoots", "", (t) => t.source === "tfaa"], ["sywa", "SYWAT / SYWAB", "", (t) => /SYWA[TB]/i.test(t.name || "")]]],
+  ["Youth programs", [["s3da", "S3DA", "our archers only", (t) => t.source === "s3da" || /S3DA/i.test(t.name || "")], ["4h", "Texas 4-H", "our archers only", (t) => t.source === "4h" || /4-H/i.test(t.name || "")]]],
+  ["Shortcuts", [["all", "Everything", "", () => true], ["last5", "Last 5 tournaments", "", () => true], ["podium", "Podiums only", "", () => true], ["svl", "This USA season vs last", "", () => true]]],
+];
+const SC_BY = new Map(SC_Q.flatMap(([, l]) => l.map((x) => [x[0], x])));
+const scType = (t, cap) => /3D/i.test(t.name || "") ? "3D" : /indoor|vegas|ringer|lancaster/i.test(t.name || "") || t.source === "tfaa" ? "Indoor" : /outdoor|target nationals|u\.?s\.? open|field/i.test(t.name || "") || cap > 900 ? "Outdoor" : cap && cap <= 600 ? "Indoor" : "Outdoor";
+const SC_BUCKETS = [150, 240, 300, 330, 360, 420, 600, 660, 720, 900, 1200, 1440];
+// One entry per tournament: the archer's main row, their division's field in that event, and the round it was shot on.
+function scoutEvents(key) {
+  const p = arPeople.get(key);
+  if (!p) return [];
+  const byT = new Map();
+  for (const h of p.rows) { if (!byT.has(h.t.id)) byT.set(h.t.id, []); byT.get(h.t.id).push(h); }
+  return [...byT.values()].map((hits) => {
+    const q = hits.find((h) => !h.s.bracket) || hits[0], b = hits.find((h) => h.s.bracket && h.o.f), t = q.t, me = fatRow(q.o);
+    const field = q.s.rows.filter((o) => (o.c || "") === (q.o.c || "") && o.t > 0).map(fatRow);
+    const cap = Math.max(0, ...q.s.rows.map((o) => o.t || 0));
+    const bucket = SC_BUCKETS.find((x) => cap <= x) || Math.ceil(cap / 100) * 100;
+    const tot = field.map((r) => r.total).sort((x, y) => y - x);
+    const avg = tot.length ? Math.round(tot.reduce((x, y) => x + y, 0) / tot.length) : 0;
+    const top10 = tot.length ? tot[Math.max(0, Math.ceil(tot.length * 0.1) - 1)] : 0;
+    const third = field.find((r) => r.rank === 3);
+    const ours = field.filter((r) => r.key !== me.key).map((r) => { const k = nameKey(r.name, ""); return { r, a: roster.find((a) => nameKey(a.firstName, a.lastName) === k || (a.resAlias || []).includes(k)) }; }).filter((x) => x.a);
+    return { t, me, fin: b ? b.o.f : "", field, avg, top10, third, cap, round: `${bucket} round`, type: scType(t, cap), bow: bowTag(me.cat), ours };
+  }).sort((a, b) => String(b.t.startDate || "").localeCompare(String(a.t.startDate || "")));
+}
+function scoutOpen(key) { Object.assign(scout, { key, q: "all", range: "all", custom: null }); scoutDraw(); $("#ar-out").scrollIntoView({ behavior: "smooth", block: "start" }); }
+function scoutCustomRead() {
+  const v = (id) => ($(id) || {}).value || "";
+  return { name: v("#sc-name").trim(), org: v("#sc-org"), type: v("#sc-type"), bow: v("#sc-bow"), from: v("#sc-from"), to: v("#sc-to") };
+}
+// Which events, and the choices for "last event / a year / all years".
+function scoutPick(all) {
+  const Q = SC_BY.get(scout.q);
+  let evs = all, title = "Everything", years = [];
+  if (scout.q === "custom" && scout.custom) {
+    const c = scout.custom, w = norm(c.name).split(" ").filter(Boolean);
+    evs = all.filter((e) => (!w.length || w.every((x) => norm(e.t.name).includes(x))) && (!c.org || arOrg(e.t) === c.org) && (!c.type || e.type === c.type) && (!c.bow || e.bow === c.bow)
+      && (!c.from || String(e.t.startDate || "") >= c.from) && (!c.to || String(e.t.startDate || "") <= c.to));
+    title = [c.name && `"${c.name}"`, c.org, c.type, c.bow, (c.from || c.to) && `${c.from || "…"} to ${c.to || "…"}`].filter(Boolean).join(" · ") || "Everything";
+    return { evs, title, years };
+  }
+  if (!Q) return { evs, title, years };
+  title = Q[1].replace(/^\p{Extended_Pictographic}\S*\s/u, "");
+  if (scout.q === "last5") return { evs: all.slice(0, 5), title, years };
+  if (scout.q === "podium") return { evs: all.filter((e) => e.me.rank && e.me.rank <= 3), title, years };
+  if (scout.q === "svl") return { evs: all.filter((e) => SC_USA(e.t)), title, years, svl: true };
+  evs = all.filter((e) => Q[3](e.t));
+  const yk = Q[4] || ((t) => { const y = scYear(t); return y ? [y, y] : null; });
+  const ym = new Map(); for (const e of evs) { const y = yk(e.t); if (y) ym.set(y[0], y[1]); }
+  years = [...ym.entries()].sort((a, b) => String(b[0]).localeCompare(String(a[0])));
+  if (scout.range === "last") evs = evs.slice(0, 1);
+  else if (scout.range !== "all") { evs = evs.filter((e) => { const y = yk(e.t); return y && y[0] === scout.range; }); title += " · " + (ym.get(scout.range) || scout.range); }
+  return { evs, title, years };
+}
+function scoutSummary(evs) {
+  // Averages only within one round: a 300 NFAA round and a 900 Vegas round are never mixed.
+  const by = new Map();
+  for (const e of evs) { if (!e.me.total) continue; const k = e.round + " · " + (e.bow || "bow"); if (!by.has(k)) by.set(k, []); by.get(k).push(e); }
+  return [...by.entries()].sort((a, b) => b[1].length - a[1].length).map(([k, l]) => {
+    const tot = l.map((e) => e.me.total), avg = Math.round(tot.reduce((x, y) => x + y, 0) / tot.length);
+    const best = l.reduce((m, e) => (e.me.total > m.me.total || (e.me.total === m.me.total && (e.me.inner || 0) > (m.me.inner || 0)) ? e : m), l[0]);
+    const chron = [...l].sort((a, b) => String(a.t.startDate || "").localeCompare(String(b.t.startDate || "")));
+    const trend = l.length > 1 ? chron[chron.length - 1].me.total - chron[0].me.total : null;
+    const pc = l.filter((e) => e.me.rank && e.me.of > 1).map((e) => e.me.rank / e.me.of);
+    const pct = pc.length ? Math.max(1, Math.round(100 * pc.reduce((x, y) => x + y, 0) / pc.length)) : null;
+    const lastPod = chron.slice().reverse().find((e) => e.third && e.me.rank > 3);
+    return { k, l, avg, best, trend, pct, pods: l.filter((e) => e.me.rank && e.me.rank <= 3).length, gap: lastPod ? lastPod.third.total - lastPod.me.total : null, chron };
+  });
+}
+function scoutH2H(evs, me) {
+  const m = new Map();
+  for (const e of evs) for (const { r, a } of e.ours) {
+    if (!e.me.rank || !r.rank) continue;
+    const x = m.get(a.id) || { a, w: 0, l: 0 };
+    if (e.me.rank < r.rank) x.w++; else if (e.me.rank > r.rank) x.l++;
+    m.set(a.id, x);
+  }
+  return [...m.values()].sort((x, y) => (y.w + y.l) - (x.w + x.l)).slice(0, 6);
+}
+function scoutBlock(sm) {
+  const f = (n) => (n > 0 ? "+" : "") + n;
+  return `<div class="sc-grp"><p class="lab">${esc(sm.k)} · ${sm.l.length} event${sm.l.length === 1 ? "" : "s"}</p><div class="sc-tiles">
+    <div class="sc-t"><b>${sm.avg}</b><span>Average score</span></div>
+    <div class="sc-t"><b>${sm.best.me.total}${sm.best.me.inner ? `<small> · ${sm.best.me.inner}X</small>` : ""}</b><span>Best · ${esc(scYear(sm.best.t))}</span></div>
+    <div class="sc-t"><b class="${sm.trend == null ? "" : sm.trend >= 0 ? "sc-up" : "sc-dn"}">${sm.trend == null ? "–" : f(sm.trend)}</b><span>${sm.trend == null ? "One event" : `${esc(scYear(sm.chron[0].t))} → ${esc(scYear(sm.chron[sm.chron.length - 1].t))}`}</span></div>
+    <div class="sc-t"><b>${sm.pct == null ? "–" : "Top " + sm.pct + "%"}</b><span>Average finish in division</span></div>
+    <div class="sc-t"><b>${sm.pods}</b><span>Podium${sm.pods === 1 ? "" : "s"}${sm.gap != null ? ` · ${sm.gap} pts from 3rd last time off it` : ""}</span></div>
+  </div></div>`;
+}
+function scoutTable(evs) {
+  return `<div class="sc-tbl"><div class="sc-r sc-h"><span>Event</span><span>Division</span><span>Place</span><span>Score</span><span>Rounds</span><span>Field avg</span><span>vs top 10%</span></div>
+    ${evs.map((e) => { const r = e.me, w = e.top10 ? Math.max(4, Math.min(100, Math.round(100 * r.total / e.top10))) : 0;
+      return `<div class="sc-r"><span><b>${esc(e.t.name)}</b><small class="muted-s">${esc(e.t.startDate || "")} · ${esc(e.round)}</small></span><span>${esc(r.cat || "")}</span><span>${r.rank ? `${ordinal(r.rank)}${r.of ? " of " + r.of : ""}` : "–"}${e.fin ? `<small class="muted-s">${esc(e.fin)}</small>` : ""}</span>
+        <span><b>${r.total || "–"}</b>${r.inner ? ` · ${r.inner}X` : ""}</span><span class="muted-s">${Array.isArray(r.rs) && r.rs.length > 1 ? r.rs.map((x) => (Array.isArray(x) ? x[0] : x)).join(" / ") : ""}</span>
+        <span>${e.avg || "–"}${e.field.length > 1 ? `<small class="muted-s">${e.field.length} in division</small>` : ""}</span><span>${w ? `<span class="sc-bar" title="Top 10% shot ${e.top10}+"><i style="width:${w}%"></i></span><small class="muted-s">top 10% ${e.top10}+</small>` : ""}</span></div>`; }).join("")}</div>`;
+}
+function scoutDraw() {
+  const p = arPeople.get(scout.key);
+  if (!p) return;
+  const all = scoutEvents(scout.key), pick = scoutPick(all), evs = pick.evs;
+  const divs = [...new Set(all.map((e) => e.me.cat).filter(Boolean))];
+  const bows = [...new Set(all.map((e) => e.bow).filter(Boolean))], orgs = [...new Set(all.map((e) => arOrg(e.t)))];
+  const c = scout.custom || {};
+  const chipQ = (x) => { const n = x[0] === "last5" || x[0] === "all" || x[0] === "podium" || x[0] === "svl" ? null : all.filter((e) => x[3](e.t)).length;
+    return `<button type="button" class="sc-chip${scout.q === x[0] ? " on" : ""}${n === 0 ? " dim" : ""}" data-sc-q="${x[0]}">${esc(x[1])}${x[2] ? ` <i>${esc(x[2])}</i>` : ""}${n != null ? ` <em>${n}</em>` : ""}</button>`; };
+  let body;
+  if (!evs.length) body = `<p class="muted-s">No events for ${esc(p.name)} in this report.${SC_BY.get(scout.q) && /our archers only/.test(SC_BY.get(scout.q)[2]) ? " These are older saved copies that only kept our archers." : ""}</p>`;
+  else if (pick.svl) {
+    const cur = Math.max(...evs.map((e) => scUsaSeason(e.t.startDate))), a = evs.filter((e) => scUsaSeason(e.t.startDate) === cur), b = evs.filter((e) => scUsaSeason(e.t.startDate) === cur - 1);
+    const side = (l, y) => `<div><h4 class="sc-sub">${y} season · ${l.length} event${l.length === 1 ? "" : "s"}</h4>${l.length ? scoutSummary(l).map(scoutBlock).join("") : `<p class="muted-s">No events.</p>`}</div>`;
+    body = `<div class="sc-two">${side(a, cur)}${side(b, cur - 1)}</div>${scoutTable(evs.filter((e) => scUsaSeason(e.t.startDate) >= cur - 1))}`;
+  } else {
+    const h2h = scoutH2H(evs);
+    body = scoutSummary(evs).map(scoutBlock).join("") + scoutTable(evs)
+      + (h2h.length ? `<div class="sc-card"><p class="lab">Against our archers · same division, same event</p><p>${h2h.map((x) => `<b>${esc(x.a.firstName)} ${esc(x.a.lastName)}</b>: ${esc(String(p.name).split(/\s+/)[0])} ${x.w}–${x.l}`).join(" · ")}</p><p class="muted-s">Wins are finishing ahead in the same division at the same event.</p></div>` : "");
+  }
+  const showRange = pick.years.length > 0 && scout.q !== "custom";
+  $("#ar-out").innerHTML = `<div class="sc">
+    <div class="sc-top"><button type="button" class="btn btn-outline btn-sm" id="sc-back">⬅ Back to search</button><h3 class="sc-nm">${esc(p.name)}</h3><span class="muted-s">${esc(divs.slice(0, 3).join(" · "))} · ${all.length} tournament${all.length === 1 ? "" : "s"}</span></div>
+    <div class="sc-q">${SC_Q.map(([g, l]) => `<div class="sc-qrow"><span class="sc-ql">${esc(g)}</span><div class="sc-chips">${l.map(chipQ).join("")}</div></div>`).join("")}</div>
+    <details class="sc-own"${scout.q === "custom" ? " open" : ""}><summary>Or build your own</summary><div class="sc-form">
+      <input id="sc-name" placeholder="Event name contains…" value="${esc(c.name || "")}">
+      <select id="sc-org"><option value="">Any organization</option>${orgs.map((o) => `<option${c.org === o ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>
+      <select id="sc-type"><option value="">Indoor, outdoor or 3D</option>${["Indoor", "Outdoor", "3D"].map((o) => `<option${c.type === o ? " selected" : ""}>${o}</option>`).join("")}</select>
+      <select id="sc-bow"><option value="">Any bow</option>${bows.map((o) => `<option${c.bow === o ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>
+      <label>From <input type="date" id="sc-from" value="${esc(c.from || "")}"></label><label>To <input type="date" id="sc-to" value="${esc(c.to || "")}"></label>
+      <button type="button" class="btn btn-red btn-sm" id="sc-run">Run</button></div></details>
+    <div class="sc-head"><h3 class="h3">${esc(pick.title)}</h3><span class="muted-s">${evs.length} event${evs.length === 1 ? "" : "s"}</span>
+      ${showRange ? `<select id="sc-range" aria-label="Which events"><option value="all"${scout.range === "all" ? " selected" : ""}>All years</option><option value="last"${scout.range === "last" ? " selected" : ""}>Last event</option>${pick.years.map(([k, l]) => `<option value="${esc(k)}"${scout.range === k ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>` : ""}
+      <span class="sc-sp"></span><button type="button" class="btn btn-outline btn-sm" id="sc-copy">📋 Copy</button><button type="button" class="btn btn-outline btn-sm" id="sc-print">🖨 Print</button></div>
+    <div id="sc-body">${body}</div>
+    <p class="muted-s">Based on the ${all.length} saved tournaments ${esc(String(p.name).split(/\s+/)[0])} appears in. Events we never added aren't counted. Coaches only: never on the website.</p>
+  </div>`;
+}
+function scoutText() {
+  const p = arPeople.get(scout.key), all = scoutEvents(scout.key), pick = scoutPick(all);
+  const lines = [`Scouting report: ${p.name} · ${pick.title} (${pick.evs.length} events)`];
+  for (const sm of scoutSummary(pick.evs)) lines.push(`${sm.k}: average ${sm.avg}, best ${sm.best.me.total}${sm.best.me.inner ? " · " + sm.best.me.inner + "X" : ""} (${scYear(sm.best.t)})${sm.trend != null ? `, trend ${sm.trend >= 0 ? "+" : ""}${sm.trend}` : ""}${sm.pct != null ? `, top ${sm.pct}% on average` : ""}, ${sm.pods} podiums`);
+  for (const e of pick.evs) lines.push(`- ${e.t.startDate || ""} ${e.t.name}: ${e.me.cat || ""}, ${e.me.rank ? ordinal(e.me.rank) + (e.me.of ? " of " + e.me.of : "") : ""}, ${e.me.total || ""}${e.me.inner ? " · " + e.me.inner + "X" : ""} (field avg ${e.avg || "–"})`);
+  return lines.join("\n");
+}
+async function scoutCopy() { try { await navigator.clipboard.writeText(scoutText()); flash("Report copied. Coaches only: please don't post it."); } catch { flash("Couldn't copy here.", "err"); } }
+function scoutPrint() {
+  const w = window.open("", "_blank");
+  if (!w) return flash("Allow pop-ups to print.", "err");
+  w.document.write(`<!doctype html><title>Scouting report</title><style>body{font:13px system-ui;margin:24px;color:#000}pre{white-space:pre-wrap;font:13px/1.5 system-ui}</style><pre>${esc(scoutText())}</pre><p style="color:#666">Team SPIDERx coaches only.</p>`);
+  w.document.close(); w.focus(); w.print();
+}
 async function arSearch(q) {
   const out = $("#ar-out");
   const words = norm(q).split(" ").filter(Boolean);
@@ -2452,6 +2619,7 @@ async function arSearch(q) {
     people.get(k).rows.push({ t, s, o });
   }
   const rank = { exact: 0, part: 1, maybe: 2 };
+  arPeople = people;
   const list = [...people.entries()].sort((a, b) => rank[a[1].kind] - rank[b[1].kind] || new Set(b[1].rows.map((r) => r.t.id)).size - new Set(a[1].rows.map((r) => r.t.id)).size).slice(0, 40);
   if (!list.length) { out.innerHTML = `<p class="muted-s">No one by that name in the saved tournaments.</p>`; return; }
   const more = people.size > list.length ? `<p class="muted-s">Showing 40 of ${people.size} names. Type more of the name to narrow it down.</p>` : "";
@@ -2474,15 +2642,24 @@ function arPerson(k, p, open) {
   const tiles = [...best.entries()].slice(0, 3).map(([org, { r, t }]) => `<div class="ar-bt"><b>${r.total}${r.inner ? " · " + r.inner + "X" : ""}</b><span>Best ${esc(org)}</span><small>${esc(t.name)}</small></div>`).join("")
     + `<div class="ar-bt"><b>${pods}</b><span>Podium${pods === 1 ? "" : "s"}</span><small>${evs.length} tournament${evs.length === 1 ? "" : "s"}</small></div>`;
   const pill = p.kind === "maybe" ? `<span class="past-maybe">maybe · similar spelling</span>` : "";
-  return `<details class="ar-p"${open ? " open" : ""}><summary><span class="ar-nm">${esc(p.name)}</span> ${pill}<span class="rf-n">${evs.length}</span>${onR ? `<span class="spill spill-paid">On roster</span>` : ""}</summary>
+  return `<details class="ar-p"${open ? " open" : ""}><summary><span class="ar-nm">${esc(p.name)}</span> ${pill}<span class="rf-n">${evs.length}</span>${onR ? `<span class="spill spill-paid">On roster</span>` : ""}<button type="button" class="btn btn-red btn-sm" data-ar-scout="${esc(k)}">📊 Scouting report</button></summary>
     <div class="ar-bests">${tiles}</div>
     <div class="ar-r ar-h"><span>Tournament</span><span>Division</span><span>Place · score</span><span>Date</span></div>${lines}
     ${onR ? "" : `<div class="ar-act"><button type="button" class="btn btn-red btn-sm" data-ar-add="${esc(p.name)}">＋ Add ${esc(String(p.name).split(/\s+/)[0])} to the roster</button><span class="muted-s">Opens Add archer with the name filled in. After you save, these results are offered to add.</span></div>`}
   </details>`;
 }
 if ($("#ar-form")) {
+  $("#ar-out").addEventListener("change", (e) => { if (e.target.id === "sc-range") { scout.range = e.target.value; scoutDraw(); } });
   $("#ar-form").addEventListener("submit", (e) => { e.preventDefault(); arSearch($("#ar-q").value).catch((err) => { $("#ar-out").innerHTML = `<p class="muted-s">Couldn't search: ${esc(err.message)}</p>`; }); });
   $("#ar-out").addEventListener("click", (e) => {
+    const sc = e.target.closest("[data-ar-scout]");
+    if (sc) { e.preventDefault(); return scoutOpen(sc.dataset.arScout); }
+    if (e.target.closest("#sc-back")) { e.preventDefault(); return arSearch($("#ar-q").value); }
+    const qb = e.target.closest("[data-sc-q]");
+    if (qb) { scout.q = qb.dataset.scQ; scout.range = "all"; scout.custom = null; return scoutDraw(); }
+    if (e.target.closest("#sc-run")) { scout.q = "custom"; scout.custom = scoutCustomRead(); return scoutDraw(); }
+    if (e.target.closest("#sc-copy")) return scoutCopy();
+    if (e.target.closest("#sc-print")) return scoutPrint();
     const nm = e.target.dataset && e.target.dataset.arAdd;
     if (!nm) return;
     const [f, ...l] = nm.trim().split(/\s+/);
