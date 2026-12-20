@@ -32,7 +32,8 @@ const isAdmin = () => auth.currentUser && auth.currentUser.uid === HEAD_ADMIN_UI
    and coaches with "Can see money" switched on (coaches/{email}.money), plus the archer's own family on My Archers.
    Other coaches see paid / not paid, plans and dates, but no amounts or totals. */
 let canMoney = false;
-let canAll = false; // "Can see all results": the All results tab and the saved full field (coaches/{email}.allres)
+let canAll = false;
+let canSend = false; // "Can send alerts": the Send an alert tab (coaches/{email}.alerts) // "Can see all results": the All results tab and the saved full field (coaches/{email}.allres)
 const MONEY_KEYS = ["teamFee", "rangeFee", "waiveReason"];
 // Merge the money docs into the roster (money people), or make sure no amounts are on screen (everyone else).
 async function mergeMoney() {
@@ -167,18 +168,20 @@ function friendlyAuthError(err) {
 
 onAuthStateChanged(auth, async (user) => {
   if (!user) return showView("login-view");
-  canMoney = isAdmin(); canAll = isAdmin();
+  canMoney = isAdmin(); canAll = isAdmin(); canSend = isAdmin();
   if (!isAdmin()) {
     // A coach is someone on the coach list (only coaches can read it): approved from a request (this exact account),
     // or added by email (that email confirmed). Anyone else sees their access request.
     let coach = false;
-    try { const cs = await getDoc(doc(db, "coaches", user.email.toLowerCase())); coach = cs.exists(); canMoney = !!(coach && cs.data().money === true); canAll = !!(coach && cs.data().allres === true); } catch { coach = false; }
+    try { const cs = await getDoc(doc(db, "coaches", user.email.toLowerCase())); coach = cs.exists(); canMoney = !!(coach && cs.data().money === true); canAll = !!(coach && cs.data().allres === true); canSend = !!(coach && cs.data().alerts === true); } catch { coach = false; }
     if (!coach) return showPending(user);
   }
   $("#who").textContent = user.email + (isAdmin() ? " · Head admin" : "");
   $$(".admin-only").forEach((el) => (el.hidden = !isAdmin()));
   $$(".money-only").forEach((el) => (el.hidden = !canMoney));
   $$(".allres-only").forEach((el) => (el.hidden = !canAll));
+  $$(".send-only").forEach((el) => (el.hidden = !canSend));
+  loadTeamLocs().catch(() => {});
   showView("app-view");
   // This browser belongs to a coach: show the waiting count on the "Coaches" menu link on every page.
   try { localStorage.setItem("spx-coach", "1"); } catch { /* */ }
@@ -204,6 +207,7 @@ function openTab(name) {
   if (name === "coaches" && !isAdmin()) name = "inbox";
   if ((name === "shop" || name === "income") && !canMoney) name = "inbox";
   if (name === "allres" && !canAll) name = "inbox";
+  if (name === "sendalert" && !canSend) name = "inbox";
   const g = groupOf(name);
   $$(".cgroup").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.group === g)));
   $$(".csub .ctab").forEach((b) => { b.classList.toggle("in-group", b.dataset.group === g); b.setAttribute("aria-selected", String(b.dataset.tab === name)); });
@@ -213,7 +217,7 @@ function openTab(name) {
   lastInGroup[g] = name;
   setTimeout(groupState, 0);
   ({ inbox: loadInbox, roster: loadRoster, signups: loadSignups, events: loadEvents, pins: loadPins, tournaments: () => { loadTournaments(); loadRefreshLog(); }, photos: loadPhotos, coaches: loadCoaches, shop: loadShop, corner: loadCorner, logins: loadAccess,
-    teampage: loadRoster, challenges: loadRoster, prices: loadPrices, income: loadRoster, allres: loadAllRes, members: loadMembers, stats: loadStats }[name] || (() => {}))();
+    teampage: loadRoster, challenges: loadRoster, prices: loadPrices, income: loadRoster, allres: loadAllRes, sendalert: loadSendAlert, members: loadMembers, stats: loadStats }[name] || (() => {}))();
 }
 // A group opens the tab you last used in it (or its first tab).
 const lastInGroup = {};
@@ -311,6 +315,7 @@ async function carryPaidOnFile() {
         if (!s.adult) fields.parent = `${s.parentFirst} ${s.parentLast}`;
         if (famId) fields.familyId = famId;
         if (a.bow && !match.division) fields.division = bowToDivision(a.bow);
+        if (s.teamLoc && !match.teamLoc) fields.teamLoc = s.teamLoc;
         batch.set(doc(db, "roster", match.id), fields, { merge: true });
       }
       const m0 = plan[0].match;
@@ -433,12 +438,13 @@ async function markPaid(s) {
       Object.assign(fields, fam);
       firstDone = true;
       if (a.bow && !match.division) fields.division = bowToDivision(a.bow);
+      if (s.teamLoc && !match.teamLoc) fields.teamLoc = s.teamLoc;
       putRoster(batch, match.id, fields);
       ids.push(match.id);
       continue;
     }
     const data = {
-      firstName: a.first, lastName: a.last, division: bowToDivision(a.bow || ""),
+      firstName: a.first, lastName: a.last, division: bowToDivision(a.bow || ""), ...(s.teamLoc ? { teamLoc: s.teamLoc } : {}),
       parent: `${s.parentFirst} ${s.parentLast}`, phone: s.phone, email: s.email,
       notes: `${a.birthYear ? `Born ${a.birthYear}. ` : ""}Signed up online ${when}: ${s.membership}.`,
       photoRelease: !!s.photoOk, publicShow: false, badge: "", signupId: s.id, updatedAt: serverTimestamp(),
@@ -634,16 +640,145 @@ $("#signup-body").addEventListener("click", async (e) => {
 let roster = [];
 const FIELDS = [
   ["firstName", "First name"], ["lastName", "Last name"], ["gender", "Gender"], ["division", "Division"],
-  ["ageClass", "Age class"], ["birthDate", "Birthday"], ["birthYear", "Birth year"], ["group", "Team group"], ["club", "Local range / club"], ["usaNumber", "USA Archery #"],
+  ["ageClass", "Age class"], ["birthDate", "Birthday"], ["birthYear", "Birth year"], ["group", "Team group"], ["teamLoc", "Team location"], ["club", "Local range / club"], ["usaNumber", "USA Archery #"],
   ["parent", "Parent / guardian"], ["phone", "Phone"], ["email", "Email"], ["city", "City"], ["state", "State"], ["notes", "Notes"]
 ];
 const HEADER_MAP = {
   "first name": "firstName", "last name": "lastName", gender: "gender", division: "division", "age class": "ageClass", "birth year": "birthYear", birthday: "birthDate",
-  "target face": "group", "team group": "group", "local range or club": "club", club: "club", "parent or guardian name": "parent",
+  "target face": "group", "team group": "group", "local range or club": "club", club: "club", "team location": "teamLoc", "parent or guardian name": "parent",
   "parent / guardian": "parent", "phone number": "phone", phone: "phone", "email address": "email", email: "email",
   city: "city", state: "state", "usa archery #": "usaNumber", "usa archery number": "usaNumber", "member number": "usaNumber",
   "usa archery id": "usaNumber", notes: "notes"
 };
+/* ---------- Team location: which of the team's locations (Coaches Corner) an archer belongs to ----------
+   Used for location alerts. "Local range / club" is what the family typed; teamLoc is the coaches' pick. */
+let teamLocs = ["Texas Archery", "Griffin Archery", "Bayou Bowmen Archery"];
+async function loadTeamLocs() {
+  try { const s = await getDoc(doc(db, "site", "corner")); const j = JSON.parse((s.exists() && s.data().data) || "{}"); const l = (j.locations || []).map((x) => String(x.name || "").trim()).filter(Boolean); if (l.length) teamLocs = l; } catch { /* keep the defaults */ }
+  return teamLocs;
+}
+const locLetters = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[^a-z]/g, "");
+// "Texas Arxhery", "Spider X- Texas Archery" -> Texas Archery; "Griffan" -> Griffin Archery; "Bayou bowman" -> Bayou Bowmen Archery.
+function guessLoc(club) {
+  const c = locLetters(club);
+  if (!c) return "";
+  for (const name of teamLocs) {
+    const full = locLetters(name), first = locLetters(String(name).split(/\s+/)[0]);
+    if (c.includes(full.slice(0, 7))) return name;
+    if (first.length >= 5 && !["texas", "south", "north", "spider"].includes(first) && c.includes(first.slice(0, 5))) return name;
+  }
+  return "";
+}
+function locOptions(sel, cur) {
+  if (!sel) return;
+  const list = [...teamLocs]; if (cur && !list.includes(cur)) list.push(cur);
+  sel.innerHTML = `<option value="">Not set</option>${list.map((n) => `<option>${esc(n)}</option>`).join("")}`;
+}
+function locFilterButtons(counts) {
+  const box = $("#rf-locs");
+  if (!box) return;
+  for (const n of teamLocs) counts["loc:" + n] = roster.filter((a) => a.teamLoc === n).length;
+  if (box.dataset.sig !== teamLocs.join("|")) { box.innerHTML = teamLocs.map((n) => `<button type="button" class="dd-item" data-rf="loc:${esc(n)}" aria-pressed="false">📍 ${esc(n)}</button>`).join(""); box.dataset.sig = teamLocs.join("|"); }
+  const fillable = roster.filter((a) => !a.teamLoc && guessLoc(a.club)).length, b = $("#loc-autofill");
+  if (b) { b.hidden = !fillable; b.textContent = `📍 Fill team locations (${fillable})`; }
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("#loc-autofill");
+  if (!b) return;
+  const todo = roster.filter((a) => !a.teamLoc && guessLoc(a.club));
+  if (!todo.length) return;
+  const by = {}; for (const a of todo) { const g = guessLoc(a.club); by[g] = (by[g] || 0) + 1; }
+  if (!confirm(`Set the team location for ${todo.length} archers from what their family typed?\n\n${Object.entries(by).map(([k, n]) => `${k}: ${n}`).join("\n")}\n\nThe ${roster.filter((a) => !a.teamLoc).length - todo.length} that don't match stay "Not set" for you to pick.`)) return;
+  b.disabled = true;
+  try {
+    for (let i = 0; i < todo.length; i += 400) { const wb = writeBatch(db); for (const a of todo.slice(i, i + 400)) wb.set(doc(db, "roster", a.id), { teamLoc: guessLoc(a.club), updatedAt: serverTimestamp() }, { merge: true }); await wb.commit(); }
+    for (const a of todo) a.teamLoc = guessLoc(a.club);
+    flash(`Team location set for ${todo.length} archers. Filter "📍 Team location not set" shows the rest.`);
+    renderRoster();
+  } catch (err) { flash("Couldn't save: " + err.message, "err"); } finally { b.disabled = false; }
+});
+
+/* ---------- 📣 Send an alert (phone alerts to families; head admin + "Can send alerts" coaches) ---------- */
+const alertPost = async (body) => {
+  const tok = await auth.currentUser.getIdToken();
+  const r = await fetch(ALERTS_URL + "/notify", { method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.ok) throw new Error(j.error || `the alerts service answered ${r.status}`);
+  return j;
+};
+const sa = { to: "all", val: "", ids: [], link: "home", prevTimer: 0 };
+const saAudience = () => (sa.to === "all" ? { kind: "all" } : sa.to === "ids" ? { kind: "ids", value: sa.ids } : { kind: sa.to, value: sa.val });
+async function loadSendAlert() {
+  if (!canSend) return;
+  if (!roster.length) await loadRoster(true).catch(() => {});
+  await loadTeamLocs();
+  const groups = [...new Set(roster.map((a) => a.group).filter(Boolean))].sort(), divs = [...new Set(roster.map((a) => a.division).filter(Boolean))].sort();
+  const cnt = (f) => roster.filter(f).length;
+  const chip = (to, val, label, n) => `<button type="button" class="sa-chip${sa.to === to && (to === "all" || to === "ids" || sa.val === val) ? " on" : ""}" data-sa-to="${to}" data-sa-val="${esc(val)}">${label}${n != null ? ` <em>${n}</em>` : ""}</button>`;
+  $("#sa-to").innerHTML = chip("all", "", "Everyone", roster.length) + teamLocs.map((n) => chip("loc", n, "📍 " + esc(n), cnt((a) => a.teamLoc === n))).join("")
+    + `<select id="sa-group" class="sa-sel${sa.to === "group" ? " on" : ""}"><option value="">Team group…</option>${groups.map((g) => `<option${sa.to === "group" && sa.val === g ? " selected" : ""}>${esc(g)}</option>`).join("")}</select>`
+    + `<select id="sa-div" class="sa-sel${sa.to === "division" ? " on" : ""}"><option value="">Division…</option>${divs.map((g) => `<option${sa.to === "division" && sa.val === g ? " selected" : ""}>${esc(g)}</option>`).join("")}</select>`
+    + chip("ids", "", "Pick archers…", sa.ids.length || null);
+  $("#sa-pick").hidden = sa.to !== "ids";
+  if (sa.to === "ids") $("#sa-pick").innerHTML = roster.slice().sort((a, b) => `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`))
+    .map((a) => `<label class="sa-pk"><input type="checkbox" value="${esc(a.id)}"${sa.ids.includes(a.id) ? " checked" : ""}> ${esc(a.firstName)} ${esc(a.lastName)}</label>`).join("");
+  saPreview(); saPreviewCount(); loadAlertLog();
+}
+function saPreview() {
+  const t = $("#sa-title").value.trim() || "Title", m = $("#sa-msg").value.trim() || "Your message";
+  $("#sa-n").textContent = `${$("#sa-msg").value.length} / 180`;
+  $("#sa-prev").innerHTML = `<div class="sa-nt"><img src="icon-192.png" alt="" width="30" height="30"><div><b>📣 ${esc(t)} <span>now</span></b><p>${esc(m)}</p></div></div>`;
+}
+function saPreviewCount() {
+  clearTimeout(sa.prevTimer);
+  $("#sa-sum").textContent = "Counting…";
+  sa.prevTimer = setTimeout(async () => {
+    try {
+      const j = await alertPost({ kind: "announce", preview: true, to: saAudience() });
+      const label = sa.to === "all" ? "everyone" : sa.to === "loc" ? `${sa.val} families` : sa.to === "ids" ? `${sa.ids.length} picked archer${sa.ids.length === 1 ? "" : "s"}` : `${sa.to === "group" ? "team group" : "division"} ${sa.val}`;
+      $("#sa-sum").innerHTML = `Goes to <b>${esc(label)}</b> · <b>${j.families}</b> famil${j.families === 1 ? "y has" : "ies have"} alerts on (<b>${j.phones}</b> phone${j.phones === 1 ? "" : "s"}).${j.families ? "" : " Nobody here has alerts on yet."}`;
+    } catch (err) { $("#sa-sum").textContent = "Couldn't count: " + err.message; }
+  }, 350);
+}
+async function loadAlertLog() {
+  let rows = [];
+  try { rows = (await getDocs(query(collection(db, "alertlog"), orderBy("at", "desc")))).docs.slice(0, 15).map((d) => ({ id: d.id, ...d.data() })); } catch { /* */ }
+  const when = (x) => { const d = x.sendAt ? new Date(x.sendAt) : x.at && x.at.toDate ? x.at.toDate() : null; return d ? d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ""; };
+  $("#sa-log").innerHTML = rows.length ? rows.map((x) => `<li><b>📣 ${esc(x.title)}</b><span class="muted-s">${esc(x.toLabel || "")} · ${x.status === "scheduled" ? `⏰ sends ${esc(when(x))}` : x.status === "cancelled" ? "cancelled" : `${x.phones || 0} phone${x.phones === 1 ? "" : "s"} · ${esc(when(x))}`} · ${esc(String(x.by || "").split("@")[0])}</span>${x.status === "scheduled" ? `<button type="button" class="link-btn danger" data-sa-cancel="${esc(x.id)}">Cancel</button>` : ""}</li>`).join("")
+    : `<li class="muted-s">Nothing sent yet.</li>`;
+}
+document.addEventListener("input", (e) => { if (e.target.id === "sa-title" || e.target.id === "sa-msg") saPreview(); });
+document.addEventListener("change", (e) => {
+  if (e.target.id === "sa-group" || e.target.id === "sa-div") { if (!e.target.value) return; sa.to = e.target.id === "sa-group" ? "group" : "division"; sa.val = e.target.value; loadSendAlert(); }
+  if (e.target.closest && e.target.closest("#sa-pick")) { sa.ids = [...document.querySelectorAll("#sa-pick input:checked")].map((x) => x.value); $$("#sa-to [data-sa-to='ids'] em").forEach((x) => (x.textContent = sa.ids.length)); saPreviewCount(); }
+  if (e.target.id === "sa-when") $("#sa-at").hidden = e.target.value !== "later";
+});
+document.addEventListener("click", async (e) => {
+  const c = e.target.closest("[data-sa-to]");
+  if (c) { sa.to = c.dataset.saTo; sa.val = c.dataset.saVal || ""; return loadSendAlert(); }
+  const lk = e.target.closest("[data-sa-link]");
+  if (lk) { sa.link = lk.dataset.saLink; $$("[data-sa-link]").forEach((x) => x.classList.toggle("on", x === lk)); $("#sa-url").hidden = sa.link !== "url"; return; }
+  const cx = e.target.closest("[data-sa-cancel]");
+  if (cx) { try { await alertPost({ kind: "cancel", id: cx.dataset.saCancel }); flash("Scheduled alert cancelled."); loadAlertLog(); } catch (err) { flash("Couldn't cancel: " + err.message, "err"); } return; }
+  if (!e.target.closest("#sa-send")) return;
+  const title = $("#sa-title").value.trim(), body = $("#sa-msg").value.trim();
+  if (!title || !body) return flash("Add a title and a message.", "err");
+  if (sa.to === "ids" && !sa.ids.length) return flash("Pick at least one archer.", "err");
+  let link = sa.link;
+  if (link === "url") { link = $("#sa-url").value.trim(); if (!/^https:\/\/\S+$/.test(link)) return flash("Links must start with https://", "err"); }
+  let sendAt = 0;
+  if ($("#sa-when").value === "later") { sendAt = new Date($("#sa-at").value).getTime(); if (!sendAt || sendAt < Date.now() + 5 * 60e3) return flash("Pick a time at least a few minutes from now.", "err"); }
+  const toLabel = sa.to === "all" ? "Everyone" : sa.to === "ids" ? `${sa.ids.length} archer${sa.ids.length === 1 ? "" : "s"}` : sa.val;
+  const btn = e.target.closest("#sa-send"); btn.disabled = true;
+  try {
+    const pre = await alertPost({ kind: "announce", preview: true, to: saAudience() });
+    if (!confirm(sendAt ? `Schedule "${title}" for ${new Date(sendAt).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}?\n\nRight now that's ${pre.phones} phone${pre.phones === 1 ? "" : "s"} (${toLabel}).` : `Send "${title}" to ${pre.phones} phone${pre.phones === 1 ? "" : "s"} now (${toLabel})?`)) return;
+    const j = await alertPost({ kind: "announce", to: saAudience(), toLabel, title: title.slice(0, 60), body: body.slice(0, 180), link, sendAt });
+    flash(j.scheduled ? "Scheduled. It goes out within the hour after the time you picked." : `Sent to ${j.phones} phone${j.phones === 1 ? "" : "s"}.`);
+    $("#sa-title").value = ""; $("#sa-msg").value = ""; saPreview(); loadAlertLog();
+  } catch (err) { flash("Couldn't send: " + err.message, "err"); } finally { btn.disabled = false; }
+});
+
 const rosterId = (a) => slug(`${a.firstName} ${a.lastName} ${a.division}`) || "archer-" + Date.now();
 
 // My Archers (parent sign-in): each roster entry carries loginEmail, the parent email in lower case.
@@ -1115,7 +1250,8 @@ function renderRoster() {
     : rosterFilter === "noamount" ? activeMember(a) && !feeCovered(a)
     : rosterFilter === "family" ? familyOf(a).length > 0 : rosterFilter === "siblings" ? siblingSuggestions(a).length > 0
     : rosterFilter === "usa" ? a.usaTeam === true : rosterFilter === "photo" ? hasPhoto(a) : rosterFilter === "nophoto" ? !hasPhoto(a)
-    : rosterFilter === "waived" ? a.feeWaived === true && isMember(a) : rosterFilter === "adults" ? isAdultRec(a) : a.badge === rosterFilter);
+    : rosterFilter === "waived" ? a.feeWaived === true && isMember(a) : rosterFilter === "adults" ? isAdultRec(a)
+    : rosterFilter === "noloc" ? !a.teamLoc : rosterFilter.startsWith("loc:") ? a.teamLoc === rosterFilter.slice(4) : a.badge === rosterFilter);
   const rows = roster.filter((a) => pass(a) && (!q || norm([a.firstName, a.lastName, a.division, a.ageClass, a.group, a.club, a.badge].join(" ")).includes(q)));
   const shown = roster.filter((a) => a.publicShow === true).length;
   $("#team-pub-count").textContent = `${shown} of ${roster.length} archer${roster.length === 1 ? "" : "s"} shown`;
@@ -1129,6 +1265,8 @@ function renderRoster() {
   counts.nophoto = roster.length - counts.photo;
   counts.waived = roster.filter((a) => a.feeWaived === true && isMember(a)).length;
   counts.adults = roster.filter(isAdultRec).length;
+  counts.noloc = roster.filter((a) => !a.teamLoc).length;
+  locFilterButtons(counts);
   counts.siblings = roster.filter((a) => siblingSuggestions(a).length > 0).length;
   counts.expiring = roster.filter((a) => isMember(a) && ["soon", "expired"].includes(expiryState(expiryOf(a)))).length;
   $$("#roster-filter [data-rf]").forEach((c) => { c.setAttribute("aria-pressed", c.dataset.rf === rosterFilter); c.dataset.n = counts[c.dataset.rf]; });
@@ -1516,7 +1654,11 @@ function openArcher(a) {
   f.reset();
   f.dataset.id = a ? a.id : "";
   $("#archer-title").textContent = a ? `Edit ${a.firstName} ${a.lastName}` : "Add archer";
+  locOptions(f.elements.teamLoc, a ? a.teamLoc : "");
   for (const [k] of FIELDS) f.elements[k].value = a ? a[k] || "" : "";
+  const gl = a && !a.teamLoc ? guessLoc(a.club) : "";
+  if (gl) f.elements.teamLoc.value = gl;
+  $("#a-locnote").textContent = gl ? `Suggested from "${a.club}". Save to keep it.` : "";
   f.elements.state.innerHTML = stateOptions(a ? a.state : ""); // "Texas", "tx" or "TX" all pick Texas
   f.elements.usaTeam.checked = !!(a && a.usaTeam);
   f.elements.photoRel.value = a && a.photoRelease === true ? "yes" : a && a.photoRelease === false ? "no" : "";
@@ -3264,6 +3406,7 @@ async function loadCoaches() {
   $("#coach-list").innerHTML = list.length ? list.map((c) => `
     <li><span><strong>${esc(c.name || c.email)}</strong> <span class="muted-s">${esc(c.email)}</span></span>
     <span class="coach-acts" style="display:flex;gap:18px;align-items:center;flex-wrap:wrap"><span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${c.money === true}" data-cmoney="${esc(c.email)}" aria-label="${esc(c.name || c.email)} can see money"><span></span></button>${c.money === true ? "Can see money" : "No money access"}</span>
+    <span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${c.alerts === true}" data-calerts="${esc(c.email)}" aria-label="${esc(c.name || c.email)} can send alerts"><span></span></button>${c.alerts === true ? "Can send alerts" : "No alerts"}</span>
     <span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${c.allres === true}" data-callres="${esc(c.email)}" aria-label="${esc(c.name || c.email)} can see all results"><span></span></button>${c.allres === true ? "Can see all results" : "Our archers' results only"}</span>
     <button class="link-btn danger" data-cdel="${esc(c.email)}">Remove</button></span></li>`).join("")
     : `<li class="empty">No coaches added yet.</li>`;
@@ -3279,6 +3422,15 @@ $("#coach-form").addEventListener("submit", async (e) => {
   loadCoaches();
 });
 $("#coach-list").addEventListener("click", async (e) => {
+  const sb = e.target.closest("[data-calerts]");
+  if (sb) {
+    const on = sb.getAttribute("aria-checked") !== "true", email = sb.dataset.calerts;
+    try {
+      await setDoc(doc(db, "coaches", email), { alerts: on }, { merge: true });
+      flash(on ? `${email} can now send phone alerts to families (after they reload the page).` : `${email} can no longer send alerts.`);
+    } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+    return loadCoaches();
+  }
   const ab = e.target.closest("[data-callres]");
   if (ab) {
     const on = ab.getAttribute("aria-checked") !== "true", email = ab.dataset.callres;
