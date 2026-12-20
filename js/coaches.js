@@ -1521,6 +1521,10 @@ function openArcher(a) {
   const acc = (a && Array.isArray(a.accomp)) ? a.accomp : [];
   [0, 1, 2].forEach((i) => { f.elements["acc" + i].value = acc[i] || ""; });
   accReqBox(a);
+  // Automatic lines (titles / best scores) the family removed or reworded: a coach can put them back.
+  const tH = (a && Array.isArray(a.tiHide)) ? a.tiHide.length : 0, tE = (a && a.tiEdit && typeof a.tiEdit === "object") ? Object.keys(a.tiEdit).length : 0;
+  $("#a-tiset").hidden = !(tH || tE);
+  $("#a-tiset").innerHTML = tH || tE ? `The family ${[tH && `removed ${tH}`, tE && `reworded ${tE}`].filter(Boolean).join(" and ")} automatic line${tH + tE === 1 ? "" : "s"} (titles or best scores). <label class="check" style="display:inline-flex;gap:6px;margin-left:6px"><input type="checkbox" name="tiReset"> Put them back as they come from results</label>` : "";
   const ek = (a && a.eosKeys) || [];
   $("#a-eos").innerHTML = ek.length ? ek.map((k) => `<div class="eos-code"><code>${esc(k)}</code><button type="button" class="link-btn danger" data-eos-unlink="${esc(k)}">Unlink</button></div>`).join("")
     : `<p class="muted-s" style="margin:0">No code yet. It's saved automatically the first time this archer's name matches on an Eyes on Score event.</p>`;
@@ -1554,6 +1558,7 @@ $("#archer-form").addEventListener("submit", async (e) => {
   if (rec.bad) return flash(`Records: couldn't read "${rec.bad}". Start each line with World or National, e.g. National, 18m Round · Recurve U18 · 596, 2025`, "err");
   data.records = rec.list;
   data.accomp = [0, 1, 2].map((i) => f.elements["acc" + i].value.trim().slice(0, 40)).filter(Boolean);
+  if (f.elements.tiReset && f.elements.tiReset.checked) { data.tiHide = []; data.tiEdit = {}; }
   if (!$("#card-adjust").hidden && (pendingPhoto || (cardArcher && cardArcher.id === id))) {
     const def = cardFit.z === 1 && !cardFit.x && !cardFit.y;
     data.cardFit = def ? deleteField() : { z: +cardFit.z.toFixed(2), x: +cardFit.x.toFixed(1), y: +cardFit.y.toFixed(1) };

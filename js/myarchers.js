@@ -2063,13 +2063,13 @@ function accBox(a) {
   const state = r && r.status === "new" ? `<span class="acc-state acc-state-wait">⏳ Waiting for a coach to check</span>`
     : r && r.status === "declined" ? `<span class="acc-state acc-state-no">A coach didn't approve the last change</span>` : "";
   if (accEdit === a.id && !coachView) {
-    const v = r && r.status === "new" && Array.isArray(r.lines) ? r.lines : live;
+    const v = live;
     return `<form class="pa-box pa-side-box" id="pa-acc" data-rid="${esc(a.id)}" novalidate><h2 class="pa-lab">Card accomplishments</h2>
-      <p class="muted-s">Up to 3 short lines under ${esc(a.firstName)}'s name on the player card. Titles from results come first; your lines fill any spots left. A coach checks them before they show.</p>
-      ${accAutoRows(a, r)}
+      <p class="muted-s">Up to 3 short lines under ${esc(a.firstName)}'s name on the player card. Titles from results come first, then your lines, then best scores fill any spots left. Changes show on the card right away.</p>
+      ${accAutoRows(a, null)}
       <div class="acc-lines">${[0, 1, 2].map((i) => `<input name="acc${i}" maxlength="40" value="${esc(v[i] || "")}" placeholder="${["e.g. 2026 TFAA State Champion", "e.g. Vegas Shoot · 4th place", "e.g. 3 perfect 300s this season"][i]}" aria-label="Accomplishment ${i + 1}">`).join("")}</div>
       <p class="muted-s">40 characters each.${hasRec ? ` ${esc(a.firstName)}'s records show on the card instead while ${esc(a.firstName)} holds them.` : ""}</p>
-      <div class="pa-bday-acts"><button class="btn btn-red btn-sm" type="submit">Send to coach</button><button type="button" class="link-btn" data-accx>Cancel</button></div>
+      <div class="pa-bday-acts"><button class="btn btn-red btn-sm" type="submit">Save</button><button type="button" class="link-btn" data-accx>Cancel</button></div>
       <p class="join-error" id="pa-acc-err" role="alert" hidden></p></form>`;
   }
   // What the card shows: titles from results (and records) come first; typed lines fill what's left of the 3 spots.
@@ -2102,8 +2102,9 @@ document.addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = e.target, rid = f.dataset.rid;
   const lines = [0, 1, 2].map((i) => f.elements["acc" + i].value.trim().slice(0, 40)).filter(Boolean);
-  const btn = f.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = "Sending…";
-  const data = { lines, email: String(viewer.email || "").toLowerCase(), status: "new", createdAt: serverTimestamp() };
+  const btn = f.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = "Saving…";
+  // Saved straight to the archer (no coach approval). Coaches can still fix them from the Coaches page.
+  const data = { accomp: lines, accompBy: String(viewer.email || "").toLowerCase(), accompAt: serverTimestamp() };
   // Automatic titles: which to remove and which were reworded (only the ones that changed).
   const rows = [...f.querySelectorAll(".acc-auto-row")];
   if (rows.length) {
@@ -2114,15 +2115,18 @@ document.addEventListener("submit", async (e) => {
       const v = inp.value.trim().slice(0, 44);
       if (v && v !== row.dataset.orig) edit[id] = v;
     }
-    data.hide = hide; data.edit = edit;
+    data.tiHide = hide; data.tiEdit = edit;
   }
   try {
-    await setDoc(doc(db, "accreqs", rid), data);
-    accReqs[rid] = { ...data };
+    await updateDoc(doc(db, "roster", rid), data);
+    const k = kids.find((x) => x.id === rid);
+    if (k) { k.accomp = lines; if (data.tiHide) { k.tiHide = data.tiHide; k.tiEdit = data.tiEdit; } }
+    // An older request still waiting for a coach is replaced by this save.
+    if (accReqs[rid]) { deleteDoc(doc(db, "accreqs", rid)).catch(() => {}); delete accReqs[rid]; }
     accEdit = "";
     render();
   } catch (ex) {
-    btn.disabled = false; btn.textContent = "Send to coach";
+    btn.disabled = false; btn.textContent = "Save";
     const el = document.getElementById("pa-acc-err"); el.hidden = false; el.textContent = saveError(ex);
   }
 });
