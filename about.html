@@ -28,7 +28,7 @@
 <meta name="apple-mobile-web-app-title" content="SPIDERx">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#0A0A0A">
-<link rel="stylesheet" href="css/style.css?v=149">
+<link rel="stylesheet" href="css/style.css?v=150">
 </head>
 <body>
 
@@ -53,7 +53,7 @@
 <main>
 
 <section class="ab-hero">
-  <img src="images/hero.jpg" alt="" class="ab-hero-img">
+  <img src="images/hero.jpg" alt="" class="ab-hero-img" data-photo="about-hero">
   <div class="wrap ab-hero-in">
     <p class="eyebrow">About the team</p>
     <h1>More than<br>a team<span class="red-dot">.</span></h1>
@@ -68,7 +68,7 @@
     <article class="ab-card ab-friends">
       <div class="ab-friends-txt"><span class="ab-num" aria-hidden="true">01</span><svg class="ab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9.5" r="2.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M15.5 14.6c2.6-.3 4.9 1.3 5.8 4.4"/></svg><h3 class="ab-big">Instant <span>friends</span></h3>
       <p>Show up to your first tournament and you already know people. Our archers cheer each other on down the line, share tips between ends, and look out for the new kids.</p></div>
-      <img src="images/program.jpg" alt="A Team SPIDERx archer smiling at an indoor tournament" loading="lazy">
+      <img src="images/program.jpg" alt="A Team SPIDERx archer smiling at an indoor tournament" loading="lazy" data-photo="about-friends">
     </article>
     <article class="ab-card ab-card-lg"><span class="ab-num" aria-hidden="true">02</span><svg class="ab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg><h3>Private WhatsApp group for parents</h3><p>Parents are always in the know: schedules, last-minute changes, carpools and gear advice. Ask a question and someone has the answer, usually in minutes. Members only.</p></article>
   </div>
@@ -106,12 +106,6 @@
       <li>New members take a 15-minute safety course before joining the shooting line, offered 15 minutes before practice. Any coach can set it up.</li>
       <li>Pin shoots at least once a month, schedule permitting.</li>
       <li>Private lessons can be booked with a coach.</li></ul></article>
-    <article class="ab-card"><h3>Membership</h3>
-      <div class="ab-price"><span data-pr="t0">1 archer</span><strong><span data-price="m0">$30</span><small style="font-size:14px">/mo</small></strong></div>
-      <div class="ab-price"><span data-pr="t1">2 archers</span><strong><span data-price="m1">$50</span><small style="font-size:14px">/mo</small></strong></div>
-      <div class="ab-price"><span data-pr="t2">3 archers</span><strong><span data-price="m2">$65</span><small style="font-size:14px">/mo</small></strong></div>
-      <p class="muted-s" style="margin:6px 0 0">Or pay for the year: <span data-price="y0">$300</span>, <span data-price="y1">$500</span> or <span data-price="y2">$650</span>. <a href="pricing.html">See all prices &rarr;</a></p>
-      <ul><li>Covers pins and ribbons.</li><li>Not included: organization memberships, tournament entries, range fees at practice locations.</li></ul></article>
     <article class="ab-card"><h3>Coaches &amp; contact</h3><ul>
       <li>Our coaches are volunteers: parents and friends of Team SPIDERx. Want to help? Email Scott.</li>
       <li>Families pitch in to set up and tear down at practices.</li>
@@ -120,6 +114,21 @@
       <li>Coach Joe Xie: <a href="mailto:Josephxie979@yahoo.com">Josephxie979@yahoo.com</a></li></ul></article>
   </div>
   <p class="ab-packet">Full policies, waiver, photo release and code of conduct: <a href="docs/Team-SPIDERx-Registration-2026-2027.pdf" data-packet target="_blank" rel="noopener">2026–2027 registration packet (PDF)</a></p>
+</section>
+<section class="section wrap pr-page" id="prices">
+  <div id="pricing-root">
+  <p class="eyebrow">2026–2027 season</p>
+  <h2 class="ab-h2">Membership &amp; prices</h2>
+  <p class="pr-lead">Joining Team SPIDERx has two parts: your <strong>local shop or club membership</strong>, where you practice, and your <strong>Team SPIDERx membership</strong>, which makes you part of the team.</p>
+  <div class="pr-two">
+    <article class="pr-card"><span class="pr-step">1</span><h2>Local shop membership</h2><ul id="pr-local"><li>This cost is separate and is set by your local shop or club</li><li>Your local club sets the practice schedule</li></ul></article>
+    <article class="pr-card pr-card-red"><span class="pr-step">2</span><h2>Team SPIDERx membership</h2><ul id="pr-team"><li>Be a part of the SPIDERx community</li><li>Participation in the Team SPIDERx Pin Program</li><li>Virtual pin shoots</li><li>Exclusive access to Team SPIDERx's private WhatsApp group and Facebook page for updates, tips and team communication</li><li>Inclusion in team dinners and the chance to spend time with coaches during events (great for building friendships and getting direct coaching insights)</li></ul></article>
+  </div>
+  <h2 class="pr-h2">Team SPIDERx prices</h2>
+  <p class="muted pr-how">One price covers your whole family: pick the line for how many archers you have. Pay <strong>monthly</strong>, or pay <strong>yearly</strong> once for the season and save.</p>
+  <div class="pr-tiers" id="pr-tiers"><article class="pr-tier"><h3 data-pr="t0">1 archer</h3><div class="pr-row"><span>Monthly</span><strong><span data-price="m0">$30</span><small>/mo</small></strong></div><div class="pr-row pr-year"><span>Yearly</span><strong><span data-price="y0">$300</span><small>/yr</small></strong></div><p class="pr-save" data-pr="s0">Pay yearly and save $60</p></article><article class="pr-tier"><h3 data-pr="t1">2 archers</h3><div class="pr-row"><span>Monthly</span><strong><span data-price="m1">$50</span><small>/mo</small></strong></div><div class="pr-row pr-year"><span>Yearly</span><strong><span data-price="y1">$500</span><small>/yr</small></strong></div><p class="pr-save" data-pr="s1">Pay yearly and save $100</p></article><article class="pr-tier"><h3 data-pr="t2">3 archers</h3><div class="pr-row"><span>Monthly</span><strong><span data-price="m2">$65</span><small>/mo</small></strong></div><div class="pr-row pr-year"><span>Yearly</span><strong><span data-price="y2">$650</span><small>/yr</small></strong></div><p class="pr-save" data-pr="s2">Pay yearly and save $130</p></article></div>
+  <p class="muted-s pr-note" id="pr-note">Not included: organization memberships (USA Archery, NFAA, S3DA…), tournament entry fees and equipment.</p>
+  </div>
 </section>
 <section class="wrap ab-cta-wrap">
   <div class="ab-cta">
@@ -143,7 +152,7 @@
     <div>
       <div class="footer-label">Contact</div>
       <a href="mailto:IamTeamSPIDERx@gmail.com">IamTeamSPIDERx@gmail.com</a>
-      <a class="footer-sub" href="pricing.html">Membership &amp; prices</a>
+      <a class="footer-sub" href="about.html#prices">Membership &amp; prices</a>
     </div>
     <div id="spx-follow" hidden>
       <div class="footer-label">Follow</div>
@@ -153,6 +162,7 @@
 </footer>
 <script>fetch("https://firestore.googleapis.com/v1/projects/teamspiderx-e6648/databases/(default)/documents/site/packet").then((r) => r.ok ? r.json() : null).then((d) => { const u = d && d.fields && d.fields.url && d.fields.url.stringValue; if (u) document.querySelectorAll("[data-packet]").forEach((l) => { l.href = u; }); }).catch(() => {});</script>
 <script src="js/prices.js?v=1" defer></script>
+<script src="js/photos.js?v=2" defer></script>
 <script src="js/socials.js?v=1" defer></script>
 <script>try { if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } catch (e) {}</script>
 </body>
