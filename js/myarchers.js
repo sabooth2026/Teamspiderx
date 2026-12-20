@@ -69,6 +69,91 @@ document.addEventListener("click", async (e) => {
   if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice.catch(() => null); installEvt = null; if (r && r.outcome === "accepted") document.getElementById("pa-install").hidden = true; return; }
   installSteps();
 });
+/* ---------- Alerts on this phone (Firebase Cloud Messaging) ----------
+   pushsubs/{sha of token}: this phone's alert token, the signed-in login, the archers on this page and which alerts.
+   The alerts service checks every archer against the family's access before sending anything. */
+const PUSH_VAPID = "BJJkK3f6ryPGd39sIy0zMJ5kGlyOyym4rLJLkRuUiY67K6D0jNhlDRJbtb7Uv9njB3uuNnMzjcpt9NzY33vvFVA"; // the project's public Web Push key (Firebase → Cloud Messaging → Web Push certificates). Public by design.
+const ALERT_PREFS = [["renew", "⏰ Membership renewals", "30 days, 7 days and the day a membership runs out", true], ["results", "🏆 New results", "When your archer's scores are posted after a tournament", true],
+  ["trips", "🧳 Trip reminders", "The day before check-in, flights and rental car pick-up", true], ["events", "📅 New team tournaments", "When coaches add an event to Upcoming", false]];
+let pushState = (() => { try { return JSON.parse(localStorage.getItem("spx-push") || "null"); } catch { return null; } })();
+const savePush = () => { try { pushState ? localStorage.setItem("spx-push", JSON.stringify(pushState)) : localStorage.removeItem("spx-push"); } catch { /* */ } };
+const pushSupported = () => "Notification" in window && "serviceWorker" in navigator && "PushManager" in window;
+const canPush = () => !!(PUSH_VAPID && pushSupported() && (!IOS || IS_APP));
+const shaHex = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 40);
+async function pushToken() {
+  const reg = await navigator.serviceWorker.register("/sw.js");
+  await navigator.serviceWorker.ready;
+  const { getMessaging, getToken } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js");
+  return getToken(getMessaging(app), { vapidKey: PUSH_VAPID, serviceWorkerRegistration: reg });
+}
+async function pushSave(prefs) {
+  const token = await pushToken();
+  if (!token) throw new Error("no token");
+  const id = await shaHex(token);
+  if (pushState && pushState.id && pushState.id !== id) await deleteDoc(doc(db, "pushsubs", pushState.id)).catch(() => {});
+  await setDoc(doc(db, "pushsubs", id), { uid: viewer.uid, email: String(viewer.email || "").toLowerCase(), token, prefs,
+    archers: kids.map((k) => k.id).filter(Boolean).slice(0, 12), ua: navigator.userAgent.slice(0, 200), at: serverTimestamp() });
+  pushState = { id, prefs, day: new Date().toDateString() }; savePush();
+}
+async function pushOn(prefs) {
+  const perm = await Notification.requestPermission();
+  if (perm !== "granted") throw new Error(perm === "denied" ? "denied" : "dismissed");
+  await pushSave(prefs);
+}
+async function pushOff() {
+  if (!pushState) return;
+  const id = pushState.id;
+  pushState = null; savePush();
+  await deleteDoc(doc(db, "pushsubs", id)).catch(() => {});
+  try { const { getMessaging, deleteToken } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js"); await deleteToken(getMessaging(app)); } catch { /* */ }
+}
+// Once a day: keep the token and the list of archers current (a new archer added to the family gets alerts too).
+function pushRefresh() {
+  if (coachView || !pushState || !canPush() || Notification.permission !== "granted" || pushState.day === new Date().toDateString()) return;
+  pushSave(pushState.prefs).catch(() => {});
+}
+const prefsFrom = (box) => Object.fromEntries(ALERT_PREFS.map(([k]) => [k, !!(box.querySelector(`[name="pp-${k}"]`) || {}).checked]));
+const prefToggles = (prefs) => ALERT_PREFS.map(([k, t, sub, def]) => `<label class="pa-al-row"><span><b>${t}</b><small>${sub}</small></span><input type="checkbox" class="pa-al-sw" name="pp-${k}"${(prefs ? prefs[k] : def) ? " checked" : ""}></label>`).join("");
+function pushAskBlock() {
+  let asked = false; try { asked = !!localStorage.getItem("spx-push-asked"); } catch { /* */ }
+  if (!IS_APP || !canPush() || pushState || asked || Notification.permission !== "default") return "";
+  return `<section class="pa-box pa-alerts pa-al-ask" data-pushbox><h2 class="pa-h2">Turn on alerts?</h2>
+    <p class="muted-s">Only about your own archers. Change them anytime in 👪 Family.</p>${prefToggles(null)}
+    <div class="pa-al-b"><button type="button" class="btn btn-red btn-sm" data-push="on">Turn on alerts</button><button type="button" class="btn btn-outline btn-sm" data-push="later">Not now</button></div><p class="pa-al-msg muted-s" hidden></p></section>`;
+}
+function alertsBox() {
+  if (!PUSH_VAPID) return "";
+  let body;
+  if (!pushSupported() || (IOS && !IS_APP)) body = IOS && !IS_APP
+    ? `<p class="muted-s">On iPhone, alerts work in the installed app. Add My Archers to your Home Screen, open it from the spider icon, and turn alerts on there.</p><button type="button" class="btn btn-red btn-sm" data-inst="go">Show me how</button>`
+    : `<p class="muted-s">This browser can't show alerts. Try Chrome or Safari, or install My Archers on your phone.</p>`;
+  else if (Notification.permission === "denied") body = `<p class="muted-s">Alerts are blocked for My Archers in this phone's settings. Allow notifications for teamspiderx.com (or the My Archers app), then come back here.</p>`;
+  else body = `${prefToggles(pushState && pushState.prefs)}
+    <div class="pa-al-b">${pushState && Notification.permission === "granted" ? `<button type="button" class="btn btn-red btn-sm" data-push="save">Save</button><button type="button" class="btn btn-outline btn-sm" data-push="off">Turn off on this phone</button>`
+      : `<button type="button" class="btn btn-red btn-sm" data-push="on">Turn on alerts</button>`}</div><p class="pa-al-msg muted-s" hidden></p>`;
+  return `<section class="pa-box pa-alerts" data-pushbox><h2 class="pa-h2">📲 Alerts on this phone ${pushState && pushSupported() && Notification.permission === "granted" ? `<span class="pa-al-on">On</span>` : ""}</h2>
+    <p class="muted-s">Each phone chooses its own alerts. Lock-screen alerts never show confirmation numbers, addresses or money.</p>${body}</section>`;
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-push]");
+  if (!b) return;
+  const box = b.closest("[data-pushbox]"), msg = box && box.querySelector(".pa-al-msg"), say = (t) => { if (msg) { msg.textContent = t; msg.hidden = false; } };
+  const k = b.dataset.push;
+  if (k === "later") { try { localStorage.setItem("spx-push-asked", "1"); } catch { /* */ } box.remove(); return; }
+  b.disabled = true;
+  try {
+    if (k === "off") { await pushOff(); render(); return; }
+    const prefs = prefsFrom(box);
+    if (!Object.values(prefs).some(Boolean)) { await pushOff(); render(); return; }
+    if (k === "on") await pushOn(prefs); else await pushSave(prefs);
+    try { localStorage.setItem("spx-push-asked", "1"); } catch { /* */ }
+    render();
+  } catch (err) {
+    b.disabled = false;
+    say(err && err.message === "denied" ? "Your phone blocked alerts. Allow notifications for My Archers in the phone's settings, then try again."
+      : err && err.message === "dismissed" ? "No problem. Tap Turn on alerts when you're ready." : "That didn't work. Check your signal and try again.");
+  }
+});
 // No signal: say so, and say that changes will send later.
 function offlineBar() {
   let el = document.getElementById("pa-offline");
@@ -440,7 +525,7 @@ onAuthStateChanged(auth, async (user) => {
   render();
 });
 document.addEventListener("click", (e) => {
-  if (e.target.closest("[data-signout]")) signOut(auth).then(() => { location.href = location.pathname; });
+  if (e.target.closest("[data-signout]")) pushOff().catch(() => {}).finally(() => signOut(auth).then(() => { location.href = location.pathname; }));
 });
 
 /* ---------- tournament history for one archer ---------- */
@@ -1794,7 +1879,7 @@ function cardFor(a) {
 // Family is its own tab next to the kids (not under one kid): membership, every archer, logins. Kids have Overview · Scores · Goals.
 const PA_TABS = [["overview", "Overview"], ["scores", "Scores"], ["goals", "Goals"]];
 let famEdit = -1; // Family tab: which archer's settings are open
-let paTab = (() => { try { const t = localStorage.getItem("pa-tab"); return t === "family" || t === "trips" || PA_TABS.some(([id]) => id === t) ? t : "overview"; } catch { return "overview"; } })();
+let paTab = (() => { try { const q = new URLSearchParams(location.search).get("tab"); if (q) localStorage.setItem("pa-tab", q); const t = localStorage.getItem("pa-tab"); return t === "family" || t === "trips" || PA_TABS.some(([id]) => id === t) ? t : "overview"; } catch { return "overview"; } })();
 const tabBar = () => `<nav class="pa-tabbar" role="tablist" aria-label="Sections">${PA_TABS.map(([id, name]) => `<button type="button" role="tab" data-patab="${id}" aria-selected="${id === paTab}">${name}</button>`).join("")}</nav>`;
 function setTab(t) {
   paTab = t;
@@ -2389,7 +2474,7 @@ function render() {
       <p class="muted">${coachView ? "" : `Signed in as ${esc(viewer.email)} · `}<button type="button" class="link-btn" data-signout>Sign out</button></p></div>
     <div class="pa-tabs" role="tablist" aria-label="Choose archer or family">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur && paTab !== "family" && paTab !== "trips"}" data-kid="${i}">${esc(k.firstName)}${isAdultRec(k) ? " · adult" : ""}${flagImg(k.state)}</button>`).join("")}<button type="button" role="tab" class="pa-famtab" aria-selected="${paTab === "family"}" data-patab="family"><span aria-hidden="true">👪</span> Family</button>${coachView ? "" : `<button type="button" role="tab" class="pa-triptab" aria-selected="${paTab === "trips"}" data-patab="trips"><span aria-hidden="true">🗓</span> My tournaments</button>`}</div>
   </div>
-  ${coachView ? "" : `<div id="pa-install" class="pa-inst" hidden></div>`}
+  ${coachView ? "" : `<div id="pa-install" class="pa-inst" hidden></div>${pushAskBlock()}`}
   ${expiryAlert()}
   ${memNumAlert()}
   ${tabBar()}
@@ -2478,10 +2563,12 @@ function render() {
       </section>
     </div>
   </div>
-  <div data-pt="family">${cardOrdersBlock()}</div>`;
+  <div data-pt="family">${cardOrdersBlock()}</div>
+  ${coachView ? "" : `<div data-pt="family">${alertsBox()}</div>`}`;
   root.dataset.patab = paTab;
   fillPacket();
   installOffer();
+  pushRefresh();
 }
 // Scores can only be saved by a parent signed in with the emailed link (that confirms the email).
 const saveError = (ex) => ex && ex.code === "permission-denied"

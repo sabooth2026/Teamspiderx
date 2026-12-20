@@ -2846,6 +2846,14 @@ async function writePublic(id, payload, full = false) {
   await setDoc(doc(db, "results", id), { data: JSON.stringify(payload), updatedAt: serverTimestamp() });
   publicCopy = { id, payload };
 }
+// Families' phone alerts: once a tournament is over (and for 10 days after), tell the alerts service its results are up.
+// The service only alerts each archer once and checks who may hear about whom.
+const ALERTS_URL = "https://spx-alerts-435362402938.us-central1.run.app";
+function pushResults(t) {
+  const end = t.endDate || t.startDate || "", now = new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+  if (!end || end > now || (Date.parse(now) - Date.parse(end)) / 864e5 > 10 || !auth.currentUser) return;
+  auth.currentUser.getIdToken().then((tok) => fetch(ALERTS_URL + "/notify", { method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: JSON.stringify({ kind: "results", id: t.id }) })).catch(() => {});
+}
 async function publishResults(t, sections) {
   const prev = await readPublic(t.id);
   const withRows = sections.filter((s) => s.rows.length);
@@ -2863,7 +2871,7 @@ async function publishResults(t, sections) {
     updated: new Date().toISOString()
   };
   let saved = null;
-  try { await writePublic(t.id, payload, true); saved = publicCopy && publicCopy.id === t.id ? publicCopy.payload : payload; autoTournamentPins().catch(() => {}); } catch (err) { flash("Results loaded, but the public copy didn't save: " + err.message, "err"); }
+  try { await writePublic(t.id, payload, true); saved = publicCopy && publicCopy.id === t.id ? publicCopy.payload : payload; autoTournamentPins().catch(() => {}); pushResults(t); } catch (err) { flash("Results loaded, but the public copy didn't save: " + err.message, "err"); }
   showPublicControls(publicCopy && publicCopy.id === t.id ? publicCopy.payload : payload);
   return saved ? resultsDiff(prev, saved) : null;
 }
