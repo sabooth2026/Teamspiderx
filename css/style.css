@@ -2342,3 +2342,24 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .adj-sl .link-btn { width: 28px; font-size: 16px; }
 .adj-acts { display: flex; gap: 12px; align-items: center; margin-top: 14px; }
 @media (max-width: 600px) { .adj-ctrls label { grid-template-columns: 1fr; } }
+/* Coaches → Results: what Refresh found */
+#tourn-refresh-note .rf-prog { display: block; height: 6px; background: #222; border-radius: 3px; overflow: hidden; margin-top: 6px; max-width: 420px; }
+#tourn-refresh-note .rf-prog i { display: block; height: 100%; background: var(--red); transition: width .3s; }
+#tourn-refresh-note .rf-so { display: block; margin-top: 4px; }
+#tourn-refresh-note .rf-so b, .rf-hit { color: #4ADE80; }
+.rf-sum { margin: 14px 0 18px; background: #0E0E0E; border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+.rf-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: baseline; }
+.rf-head h3 { margin: 0; font: 800 24px/1.1 var(--display); text-transform: uppercase; }
+.rf-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 14px; }
+.rf-tiles > div { background: #151515; border: 1px solid #262626; border-radius: 10px; padding: 10px 14px; }
+.rf-tiles b { display: block; font: 800 30px/1 var(--display); }
+.rf-tiles span { font-size: 13px; color: var(--text-muted); }
+.rf-tiles .g b { color: #4ADE80; } .rf-tiles .y b { color: #FACC15; } .rf-tiles .r b { color: #F87171; }
+.rf-grp { margin-top: 14px; border: 1px solid #262626; border-radius: 10px; overflow: hidden; }
+.rf-gh { display: flex; gap: 10px; align-items: center; padding: 9px 14px; background: #151515; }
+.rf-gh b { flex: 1; font: 800 17px var(--display); text-transform: uppercase; letter-spacing: .03em; }
+.rf-n { background: #262626; border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 700; }
+.rf-r { display: grid; grid-template-columns: 1.1fr 1.4fr 1.6fr auto; gap: 12px; align-items: center; padding: 9px 14px; border-top: 1px solid #1E1E1E; font-size: 14px; }
+.rf-up { color: #4ADE80; }
+.rf-first { margin-left: 6px; background: #14532D; color: #4ADE80; border-radius: 999px; padding: 1px 7px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+@media (max-width: 700px) { .rf-r { grid-template-columns: 1fr auto; } .rf-r > span:nth-child(2), .rf-r > span:nth-child(3) { grid-column: 1; } }
