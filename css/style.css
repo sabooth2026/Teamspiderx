@@ -2379,3 +2379,9 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 @media (max-width: 600px) { .pa-fmem { padding-left: 0; } }
 .pa-memalert-l { margin: 4px 0 6px; padding-left: 18px; color: #fff; font-size: 15px; line-height: 1.5; }
 .pa-memalert-l b { color: #fff; }
+.pa-orglinks { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.pa-orglinks-r { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 10px; }
+.pa-orglink { display: grid; gap: 3px; padding: 12px 14px; background: #151515; border: 1px solid #2A2A2A; border-radius: 10px; color: #fff; text-decoration: none; }
+.pa-orglink:hover { border-color: var(--red); }
+.pa-orglink b { font: 800 18px/1.1 var(--display); text-transform: uppercase; letter-spacing: .03em; }
+.pa-orglink small { color: var(--text-muted); font-size: 12.5px; }
