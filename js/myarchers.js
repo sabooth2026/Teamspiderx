@@ -2130,6 +2130,51 @@ function expiryAlert() {
   </div>`;
 }
 
+// "Heads up!" when a membership number (USA Archery, NFAA, S3DA…) expires within 30 days or has expired.
+// The expiry is typed by the family, so read the usual forms: 8/26/27, 08/26/2027, 2027-08-26, 8/2027.
+function parseExp(v) {
+  const t = String(v || "").trim();
+  let m;
+  if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t))) return new Date(+m[1], +m[2] - 1, +m[3]);
+  if ((m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2}|\d{4})$/.exec(t))) return new Date(m[3].length === 2 ? 2000 + +m[3] : +m[3], +m[1] - 1, +m[2]);
+  if ((m = /^(\d{1,2})[\/.-](\d{2}|\d{4})$/.exec(t))) return new Date(m[2].length === 2 ? 2000 + +m[2] : +m[2], +m[1], 0); // month/year: end of that month
+  return null;
+}
+let memSnooze = (() => { try { return JSON.parse(localStorage.getItem("spx-memsnooze") || "{}"); } catch { return {}; } })();
+function memNumAlert() {
+  if (coachView) return "";
+  const due = [];
+  kids.forEach((k, i) => (Array.isArray(k.memNums) ? k.memNums : []).forEach((m) => {
+    const d = m && m.num && parseExp(m.exp);
+    if (!d || isNaN(d)) return;
+    // "Got it" before it expires hides it until it has expired; then it shows again.
+    const days = Math.round((d - today0()) / 864e5), key = `${k.id}|${m.org}|${m.exp}|${days < 0 ? "x" : "s"}`;
+    if (days <= 30 && !memSnooze[key]) due.push({ k, i, m, d, days, key });
+  }));
+  if (!due.length) return "";
+  due.sort((x, y) => x.days - y.days);
+  const line = (x) => `<li><b>${esc(x.k.firstName)}'s ${esc(x.m.org || "membership")}</b> ${x.days < 0 ? `expired on ${esc(fmtDate(x.d))}` : x.days === 0 ? "expires today" : `expires in ${x.days} day${x.days === 1 ? "" : "s"} (${esc(fmtDate(x.d))})`}</li>`;
+  const ended = due[0].days < 0;
+  return `<div class="pa-expalert pa-memalert ${ended ? "is-ended" : ""}" role="alert">
+    <div><strong>⏰ Heads up! ${due.length === 1 ? `${esc(due[0].m.org || "Membership")} renewal is coming up` : "Membership renewals are coming up"}</strong>
+      <ul class="pa-memalert-l">${due.map(line).join("")}</ul>
+      <span>Renew with the organization, then update the new expiration date on your archer's page so you're ready for registration.</span></div>
+    <div class="pa-expalert-acts"><button type="button" class="btn btn-red btn-sm" data-memfix="${due[0].i}">Update the date</button>
+      <button type="button" class="btn btn-outline btn-sm" data-memsnooze="${esc(due.map((x) => x.key).join("~~"))}">Got it</button></div>
+  </div>`;
+}
+document.addEventListener("click", (e) => {
+  const f = e.target.closest("[data-memfix]"), z = e.target.closest("[data-memsnooze]");
+  if (f) {
+    famEdit = +f.dataset.memfix; cur = famEdit; setTab("family"); render();
+    setTimeout(() => { const box = document.querySelector(".pa-memnums"); if (box) { box.scrollIntoView({ behavior: "smooth", block: "center" }); box.querySelector(".pa-mn-exp")?.focus({ preventScroll: true }); } }, 50);
+  }
+  if (z) {
+    z.dataset.memsnooze.split("~~").forEach((k) => { memSnooze[k] = Date.now(); });
+    try { localStorage.setItem("spx-memsnooze", JSON.stringify(memSnooze)); } catch { /* */ }
+    render();
+  }
+});
 const nameList = (l) => l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l[l.length - 1] : (l[0] || "");
 function membershipBlock() {
   if (selfView) return "";
@@ -2263,6 +2308,7 @@ function render() {
     <div class="pa-tabs" role="tablist" aria-label="Choose archer or family">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur && paTab !== "family" && paTab !== "trips"}" data-kid="${i}">${esc(k.firstName)}${isAdultRec(k) ? " · adult" : ""}${flagImg(k.state)}</button>`).join("")}<button type="button" role="tab" class="pa-famtab" aria-selected="${paTab === "family"}" data-patab="family"><span aria-hidden="true">👪</span> Family</button>${coachView ? "" : `<button type="button" role="tab" class="pa-triptab" aria-selected="${paTab === "trips"}" data-patab="trips"><span aria-hidden="true">🗓</span> My tournaments</button>`}</div>
   </div>
   ${expiryAlert()}
+  ${memNumAlert()}
   ${tabBar()}
   ${renewBox()}
 
@@ -3476,7 +3522,7 @@ function memNumsBox(k) {
   return `<div class="pa-box pa-side-box pa-memnums" data-memfor="${esc(k.id)}"><h2 class="pa-lab">${esc(k.firstName)}'s membership numbers</h2>
     ${list.map((m) => `<div class="pa-mn"><input class="pa-mn-org" list="pa-mn-orgs" maxlength="30" value="${esc(m.org || "")}" aria-label="Organization">
       <input class="pa-mn-num" maxlength="40" value="${esc(m.num || "")}" placeholder="Number" aria-label="${esc(m.org || "Membership")} number">
-      <input class="pa-mn-exp" maxlength="10" value="${esc(m.exp || "")}" placeholder="Expires (optional)" aria-label="Expires">
+      <input class="pa-mn-exp" maxlength="10" value="${esc(m.exp || "")}" placeholder="Expires MM/DD/YYYY" aria-label="Expires">
       <button type="button" class="link-btn pa-mn-x" data-memdel aria-label="Delete ${esc(m.org || "this")} number">✕</button></div>`).join("")}
     <datalist id="pa-mn-orgs">${MEM_ORGS.map((o) => `<option value="${esc(o)}">`).join("")}</datalist>
     <div><button type="button" class="link-btn" data-memadd>+ Add a membership</button> <span class="muted-s" data-memsaved></span></div></div>`;
