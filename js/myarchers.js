@@ -198,8 +198,9 @@ function appSync() {
 function appGo(t) {
   const famLike = (x) => x === "family" || x === "trips";
   const was = paTab;
+  if (t !== "scores" && addPanel) { addPanel = ""; editingId = null; }
   setTab(t);
-  if (famLike(t) !== famLike(was) || t !== was) render();
+  render();
   window.scrollTo({ top: 0 });
 }
 function logSheet() {
