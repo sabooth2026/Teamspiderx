@@ -28,7 +28,7 @@
 <meta name="apple-mobile-web-app-title" content="SPIDERx">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#0A0A0A">
-<link rel="stylesheet" href="css/style.css?v=147">
+<link rel="stylesheet" href="css/style.css?v=148">
 </head>
 <body>
 
@@ -66,17 +66,14 @@
       <div class="footer-label">Contact</div>
       <a href="mailto:IamTeamSPIDERx@gmail.com">IamTeamSPIDERx@gmail.com</a>
     </div>
-    <div>
+    <div id="spx-follow" hidden>
       <div class="footer-label">Follow</div>
-      <div class="socials">
-        <a href="#">Facebook</a>
-        <a href="#">YouTube</a>
-        <a href="#">Eyes on Score</a>
-      </div>
+      <div class="socials" id="spx-socials"></div>
     </div>
   </div>
 </footer>
 <script type="module" src="js/results-public.js?v=21"></script>
+<script src="js/socials.js?v=1" defer></script>
 <script>try { if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } catch (e) {}</script>
 </body>
 </html>
