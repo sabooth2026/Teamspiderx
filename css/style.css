@@ -2372,3 +2372,8 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .pa-bow-compound { background: #7C2D12; color: #FED7AA; }
 .pa-bow-recurve { background: #3B0764; color: #E9D5FF; }
 .pa-bow-bowhunter { background: #14532D; color: #BBF7D0; }
+.pa-fmem { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 0 0 10px 62px; font-size: 13.5px; color: #D4D4D4; }
+.pa-fmem-i b { font: 700 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
+.pa-fmem-i .link-btn { font-size: 13.5px; }
+.pa-fmem-i small { margin-left: 6px; color: var(--text-muted); }
+@media (max-width: 600px) { .pa-fmem { padding-left: 0; } }
