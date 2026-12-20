@@ -2413,6 +2413,7 @@ $("#results-refresh").addEventListener("click", () => currentResults && showResu
 /* ---------------- Photos ---------------- */
 const PHOTO_SLOTS = [
   { group: "Homepage", items: [["hero", "Hero (top of homepage)"], ["program-elite", "Team SPIDERx Elite card"], ["program-youth", "Team SPIDERx Program card"]] },
+  { group: "About page", items: [["about-hero", "Top photo (More than a team)"], ["about-friends", "Instant friends card"]] },
   { group: "2026 USA Archery Team", items: ["Caelan Shanklin", "Micah Xie", "Connor Goehring", "Jewel Blakey", "Vivian Wong", "Hasan El-Abid"].map((n) => ["usa-" + slug(n), n]) },
   { group: "Team SPIDERx Elite roster", items: window.ELITE_ROSTER.map((n) => ["elite-" + slug(n), n]) }
 ];

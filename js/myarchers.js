@@ -1339,7 +1339,7 @@ function pricesPanel() {
       <tr><th>Yearly</th><td>$${y[0]}</td><td>$${y[1]}</td><td>$${y[2]}</td></tr></tbody></table>
     <h3 class="pa-mrow-h">Range membership <span class="muted-s">(optional, monthly)</span></h3>
     <table class="pa-ptable"><tbody><tr><th>1 archer</th><td>$${RANGE_PRICES.one} a month</td></tr><tr><th>Family</th><td>$${RANGE_PRICES.family} a month</td></tr></tbody></table>
-    <p class="muted-s">Parents who shoot are free. Organization memberships and tournament entry fees aren't included. Pay or renew in OrgMyRange. <a href="pricing.html" target="_blank" rel="noopener">See what's included →</a></p></div>`;
+    <p class="muted-s">Parents who shoot are free. Organization memberships and tournament entry fees aren't included. Pay or renew in OrgMyRange. <a href="about.html#prices" target="_blank" rel="noopener">See what's included →</a></p></div>`;
 }
 function msgPanel(fam) {
   if (msgSent) return `<div class="pa-msg"><p class="pa-sent" role="status">✓ Sent. A coach will reply by email to <strong>${esc(msgSent)}</strong>.</p>
