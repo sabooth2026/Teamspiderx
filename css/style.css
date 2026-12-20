@@ -2323,3 +2323,22 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .pr-gh { font: 700 12px var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); }
 .pr-gn { color: var(--text-muted); font-weight: 700; }
 .pr-acts { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+/* Coaches → Photos → Adjust */
+.photo-cell { display: flex; flex-direction: column; gap: 4px; }
+.photo-adj { align-self: flex-start; font-size: 13px; }
+.adj-dialog { max-width: min(860px, 96vw); width: 100%; background: #111; color: var(--white); border: 1px solid #333; border-radius: 14px; padding: 22px 24px; }
+.adj-dialog::backdrop { background: rgba(0, 0, 0, .75); }
+.adj-dialog h3 { margin: 0 0 4px; }
+.adj-frames { display: flex; gap: 20px; align-items: flex-end; flex-wrap: wrap; margin: 16px 0; }
+.adj-frame { margin: 0; display: grid; gap: 6px; }
+.adj-frame figcaption { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .1em; font-weight: 600; }
+.adj-box { background: #222 no-repeat; border: 1px solid #444; cursor: grab; touch-action: none; user-select: none; }
+.adj-box:active { cursor: grabbing; }
+.adj-box.is-round { border-radius: 50%; }
+.adj-ctrls { display: grid; gap: 10px; max-width: 520px; }
+.adj-ctrls label { display: grid; grid-template-columns: 130px 1fr; align-items: center; gap: 10px; font-size: 14px; }
+.adj-sl { display: flex; align-items: center; gap: 8px; }
+.adj-sl input { flex: 1; accent-color: var(--red); }
+.adj-sl .link-btn { width: 28px; font-size: 16px; }
+.adj-acts { display: flex; gap: 12px; align-items: center; margin-top: 14px; }
+@media (max-width: 600px) { .adj-ctrls label { grid-template-columns: 1fr; } }
