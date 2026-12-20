@@ -32,6 +32,7 @@ const isAdmin = () => auth.currentUser && auth.currentUser.uid === HEAD_ADMIN_UI
    and coaches with "Can see money" switched on (coaches/{email}.money), plus the archer's own family on My Archers.
    Other coaches see paid / not paid, plans and dates, but no amounts or totals. */
 let canMoney = false;
+let canAll = false; // "Can see all results": the All results tab and the saved full field (coaches/{email}.allres)
 const MONEY_KEYS = ["teamFee", "rangeFee", "waiveReason"];
 // Merge the money docs into the roster (money people), or make sure no amounts are on screen (everyone else).
 async function mergeMoney() {
@@ -166,17 +167,18 @@ function friendlyAuthError(err) {
 
 onAuthStateChanged(auth, async (user) => {
   if (!user) return showView("login-view");
-  canMoney = isAdmin();
+  canMoney = isAdmin(); canAll = isAdmin();
   if (!isAdmin()) {
     // A coach is someone on the coach list (only coaches can read it): approved from a request (this exact account),
     // or added by email (that email confirmed). Anyone else sees their access request.
     let coach = false;
-    try { const cs = await getDoc(doc(db, "coaches", user.email.toLowerCase())); coach = cs.exists(); canMoney = !!(coach && cs.data().money === true); } catch { coach = false; }
+    try { const cs = await getDoc(doc(db, "coaches", user.email.toLowerCase())); coach = cs.exists(); canMoney = !!(coach && cs.data().money === true); canAll = !!(coach && cs.data().allres === true); } catch { coach = false; }
     if (!coach) return showPending(user);
   }
   $("#who").textContent = user.email + (isAdmin() ? " · Head admin" : "");
   $$(".admin-only").forEach((el) => (el.hidden = !isAdmin()));
   $$(".money-only").forEach((el) => (el.hidden = !canMoney));
+  $$(".allres-only").forEach((el) => (el.hidden = !canAll));
   showView("app-view");
   // This browser belongs to a coach: show the waiting count on the "Coaches" menu link on every page.
   try { localStorage.setItem("spx-coach", "1"); } catch { /* */ }
@@ -185,6 +187,7 @@ onAuthStateChanged(auth, async (user) => {
   if (location.hash !== "#signups") loadSignups().catch(() => {}); // fills the "Sign-ups" count on the tab
   if (location.hash !== "#pins") loadPinCount().catch(() => {});
   if (canMoney && location.hash !== "#shop") loadShopOrders().catch(() => {});
+  if (canAll && location.hash !== "#allres") loadPastQ().catch(() => {});
   if (location.hash !== "#photos") loadPhotoSubs(false).catch(() => {});
   loadAccReqs().catch(() => {});
   loadMsgs().catch(() => {});
@@ -200,6 +203,7 @@ function openTab(name) {
   if (!document.querySelector(`.ctab[data-tab="${CSS.escape(name)}"]`)) name = "inbox";
   if (name === "coaches" && !isAdmin()) name = "inbox";
   if ((name === "shop" || name === "income") && !canMoney) name = "inbox";
+  if (name === "allres" && !canAll) name = "inbox";
   const g = groupOf(name);
   $$(".cgroup").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.group === g)));
   $$(".csub .ctab").forEach((b) => { b.classList.toggle("in-group", b.dataset.group === g); b.setAttribute("aria-selected", String(b.dataset.tab === name)); });
@@ -209,7 +213,7 @@ function openTab(name) {
   lastInGroup[g] = name;
   setTimeout(groupState, 0);
   ({ inbox: loadInbox, roster: loadRoster, signups: loadSignups, events: loadEvents, pins: loadPins, tournaments: () => { loadTournaments(); loadRefreshLog(); }, photos: loadPhotos, coaches: loadCoaches, shop: loadShop, corner: loadCorner, logins: loadAccess,
-    teampage: loadRoster, challenges: loadRoster, prices: loadPrices, income: loadRoster, members: loadMembers, stats: loadStats }[name] || (() => {}))();
+    teampage: loadRoster, challenges: loadRoster, prices: loadPrices, income: loadRoster, allres: loadAllRes, members: loadMembers, stats: loadStats }[name] || (() => {}))();
 }
 // A group opens the tab you last used in it (or its first tab).
 const lastInGroup = {};
@@ -455,7 +459,7 @@ async function markPaid(s) {
   flash(`Done: ${[...upd, ...add].join(", ")} ${waived ? "on the roster, fee waived" : s.kind === "existing" ? "verified" : "on the roster"}. Next: send the WhatsApp invite.`);
   await loadRoster(true); // refreshes the public team page, member fingerprints and photo release list
   await loadSignups();
-  if (ids.length) suggestPast(ids);
+  if (ids.length) suggestPast(ids, "join form approved");
 }
 
 async function getWaLink() {
@@ -1522,6 +1526,7 @@ function openArcher(a) {
   const acc = (a && Array.isArray(a.accomp)) ? a.accomp : [];
   [0, 1, 2].forEach((i) => { f.elements["acc" + i].value = acc[i] || ""; });
   accReqBox(a);
+  if ($("#a-past-fs")) $("#a-past-fs").hidden = !canAll;
   // Automatic lines (titles / best scores) the family removed or reworded: a coach can put them back.
   const tH = (a && Array.isArray(a.tiHide)) ? a.tiHide.length : 0, tE = (a && a.tiEdit && typeof a.tiEdit === "object") ? Object.keys(a.tiEdit).length : 0;
   $("#a-tiset").hidden = !(tH || tE);
@@ -1588,7 +1593,7 @@ $("#archer-form").addEventListener("submit", async (e) => {
   await setDoc(doc(db, "roster", id), { ...data, ...tiFields(accRq), updatedAt: serverTimestamp() }, { merge: true });
   $("#archer-dialog").close();
   flash(`${data.firstName} ${data.lastName} saved.`);
-  if (isNew) { roster.push({ id, ...data }); suggestPast([id]); }
+  if (isNew) { roster.push({ id, ...data }); suggestPast([id], "added"); }
   if (accmReqs.some((r) => r.id === id)) {
     await setDoc(doc(db, "accreqs", id), { status: "ok", doneBy: auth.currentUser.email, doneAt: serverTimestamp() }, { merge: true }).catch(() => {});
     loadAccReqs().catch(() => {});
@@ -1686,7 +1691,7 @@ $("#import-confirm").addEventListener("click", async () => {
   const skipped = pendingImport.filter((x) => x.choice === "skip").length;
   $("#import-dialog").close();
   flash(`Imported ${writes.length} archer${writes.length === 1 ? "" : "s"}` + (skipped ? `, skipped ${skipped} duplicate${skipped === 1 ? "" : "s"}.` : "."));
-  if (writes.length) loadRoster(true).then(() => suggestPast(writes.map(([id]) => id))).catch(() => {});
+  if (writes.length) loadRoster(true).then(() => suggestPast(writes.map(([id]) => id), "imported")).catch(() => {});
   loadRoster();
 });
 
@@ -1814,11 +1819,12 @@ async function loadTournaments() {
       ${fullBadge(t)}<button class="link-btn danger" data-tdel="${esc(t.id)}">Remove</button>
     </li>`).join("") : `<li class="empty">No tournaments yet. Add one above.</li>`;
   filterTournaments();
-  if (!fullIdx) loadFullIdx().then(() => { document.querySelectorAll("#tourn-list [data-fullfor]").forEach((x) => { const t = tournaments.find((y) => y.id === x.dataset.fullfor); if (t) x.outerHTML = fullBadge(t); }); }).catch(() => {});
+  if (canAll && !fullIdx) loadFullIdx().then(() => { document.querySelectorAll("#tourn-list [data-fullfor]").forEach((x) => { const t = tournaments.find((y) => y.id === x.dataset.fullfor); if (t) x.outerHTML = fullBadge(t); }); }).catch(() => {});
 }
 // Search the tournaments already added (and the family-entered ones): every word must match the name, date, place or source.
 // What's kept privately for a tournament: the whole field, or (older copies) only our archers.
 function fullBadge(t) {
+  if (!canAll) return "";
   const f = fullIdx && fullIdx[t.id];
   if (!fullIdx) return `<span class="fullpill" data-fullfor="${esc(t.id)}"></span>`;
   if (f) return `<span class="fullpill is-full" data-fullfor="${esc(t.id)}" title="Every archer saved privately for coaches">Full field · ${Number(f.n).toLocaleString()}</span>`;
@@ -2269,7 +2275,8 @@ async function findPast(a, pubById) {
   return out;
 }
 let pastFound = []; // [{ a, items }]
-async function suggestPast(ids) {
+async function suggestPast(ids, why = "") {
+  if (!canAll) return queuePast(ids, why);
   try {
     if (!tournaments.length) { const snap = await getDocs(query(collection(db, "tournaments"), orderBy("startDate", "desc"))); tournaments = snap.docs.map((d) => ({ id: d.id, ...d.data() })); }
     const pubById = new Map();
@@ -2346,6 +2353,144 @@ if ($("#past-dialog")) {
   $("#past-body").addEventListener("change", () => { const n = document.querySelectorAll("#past-body input:checked").length; $("#past-add").textContent = `Add ${n} result${n === 1 ? "" : "s"}`; $("#past-add").disabled = !n; });
   $("#past-add").addEventListener("click", addPast);
   $("#past-skip").addEventListener("click", () => $("#past-dialog").close());
+}
+/* ---------- All results tab (head admin + "Can see all results" coaches) ----------
+   Coaches without that switch never read the saved full field: a new archer they add goes to pastq/{rosterId}
+   ("New archers to check"), and someone with access reviews the matches. */
+async function queuePast(ids, why) {
+  const b = writeBatch(db);
+  let n = 0;
+  for (const id of ids) {
+    const a = roster.find((r) => r.id === id);
+    if (!a) continue;
+    b.set(doc(db, "pastq", id), { name: `${a.firstName || ""} ${a.lastName || ""}`.trim(), why: why || "added", by: auth.currentUser.email, at: serverTimestamp() });
+    n++;
+  }
+  if (n) await b.commit().catch((err) => console.warn("past queue", err));
+}
+let pastQ = [];
+async function loadPastQ() {
+  if (!canAll) return;
+  pastQ = (await getDocs(collection(db, "pastq"))).docs.map((d) => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => ((b.at && b.at.seconds) || 0) - ((a.at && a.at.seconds) || 0));
+  const bd = $("#pastq-badge");
+  if (bd) { bd.textContent = pastQ.length; bd.hidden = !pastQ.length; }
+  groupState();
+  renderPastQ();
+}
+function renderPastQ() {
+  const box = $("#pastq-box");
+  if (!box) return;
+  box.hidden = !pastQ.length;
+  const when = (x) => x.at && x.at.toDate ? x.at.toDate().toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "";
+  const WHY = { added: "added", "join form approved": "join form approved", imported: "imported" };
+  box.innerHTML = `<div class="ar-gh"><span>🆕</span><h3 class="h3">New archers to check</h3><span class="rf-n">${pastQ.length}</span></div>
+    <p class="muted-s ar-gp">Added by coaches who can't see all results. Check each one for past results from the saved tournaments.</p>
+    ${pastQ.map((x) => { const on = roster.some((r) => r.id === x.id); return `<div class="ar-q"><b>${esc(x.name)}</b><span class="muted-s">${esc(WHY[x.why] || x.why || "")}${x.by ? " by " + esc(String(x.by).split("@")[0]) : ""}${when(x) ? " · " + esc(when(x)) : ""}${on ? "" : " · no longer on the roster"}</span>
+      ${on ? `<button type="button" class="btn btn-red btn-sm" data-pq-check="${esc(x.id)}">Check</button>` : ""}<button type="button" class="link-btn" data-pq-done="${esc(x.id)}">Dismiss</button></div>`; }).join("")}`;
+}
+document.addEventListener("click", async (e) => {
+  const ck = e.target.dataset && e.target.dataset.pqCheck, dn = e.target.dataset && e.target.dataset.pqDone;
+  if (!ck && !dn) return;
+  const id = ck || dn;
+  if (ck) {
+    if (!roster.length) await loadRoster(true).catch(() => {});
+    e.target.disabled = true; e.target.textContent = "Checking…";
+    $("#past-dialog").dataset.manual = "1";
+    await suggestPast([id]);
+  }
+  try { await deleteDoc(doc(db, "pastq", id)); } catch (err) { return flash("Couldn't update the list: " + err.message, "err"); }
+  pastQ = pastQ.filter((x) => x.id !== id);
+  const bd = $("#pastq-badge"); if (bd) { bd.textContent = pastQ.length; bd.hidden = !pastQ.length; }
+  renderPastQ();
+});
+
+let allLoaded = null; // Promise of [{ t, full }]
+function loadAllFull() {
+  if (allLoaded) return allLoaded;
+  allLoaded = (async () => {
+    if (!tournaments.length) { const snap = await getDocs(query(collection(db, "tournaments"), orderBy("startDate", "desc"))); tournaments = snap.docs.map((d) => ({ id: d.id, ...d.data() })); }
+    fullIdx = null;
+    const idx = await loadFullIdx(), list = tournaments.filter((t) => idx[t.id]), out = [];
+    for (let i = 0; i < list.length; i += 8) {
+      const part = await Promise.all(list.slice(i, i + 8).map((t) => loadFull(t.id).then((full) => (full ? { t, full } : null)).catch(() => null)));
+      out.push(...part.filter(Boolean));
+      const note = $("#ar-note"); if (note) note.textContent = `Loading saved tournaments… ${Math.min(i + 8, list.length)} of ${list.length}`;
+    }
+    return out;
+  })();
+  allLoaded.catch(() => { allLoaded = null; });
+  return allLoaded;
+}
+async function loadAllRes() {
+  if (!canAll) return;
+  loadPastQ().catch(() => {});
+  if (!roster.length) loadRoster(true).catch(() => {});
+  const all = await loadAllFull().catch((err) => { $("#ar-note").textContent = "Couldn't load the saved tournaments: " + err.message; return null; });
+  if (!all) return;
+  const n = all.reduce((a, x) => a + ((fullIdx && fullIdx[x.t.id] && fullIdx[x.t.id].n) || 0), 0);
+  $("#ar-note").textContent = `${all.length} saved tournaments · ${n.toLocaleString()} archer entries. Type a full or partial name.`;
+}
+const arOrg = (t) => t.source === "asa" ? "ASA" : t.source === "s3da" ? "S3DA" : t.source === "4h" ? "Texas 4-H"
+  : (t.source === "tfaa" || t.source === "lfaa" || /\bNFAA|Field Archery/i.test(`${t.organizer || ""} ${t.name || ""}`)) ? "NFAA / field" : /vegas/i.test(t.name || "") ? "Vegas" : "USA Archery";
+async function arSearch(q) {
+  const out = $("#ar-out");
+  const words = norm(q).split(" ").filter(Boolean);
+  if (!words.length) { out.innerHTML = ""; return; }
+  out.innerHTML = `<p class="muted-s">Searching…</p>`;
+  const all = await loadAllFull();
+  const qk = nameKey(q, ""), parts = q.trim().split(/\s+/), probe = parts.length > 1 ? { firstName: parts[0], lastName: parts.slice(1).join(" ") } : null;
+  const people = new Map(); // nameKey -> { name, kind, rows: [] }
+  for (const { t, full } of all) for (const s of full.sections) for (const o of s.rows) {
+    const k = nameKey(o.n, "");
+    let kind = "";
+    if (k === qk) kind = "exact";
+    else { const nw = norm(o.n).split(" "); if (words.every((w) => nw.some((x) => x.startsWith(w)))) kind = "part";
+      else if (probe) { const [f, ...l] = String(o.n).trim().split(/\s+/); if (l.length && eosNameClose(probe, f, l.join(" "))) kind = "maybe"; } }
+    if (!kind) continue;
+    if (!people.has(k)) people.set(k, { name: o.n, kind, rows: [] });
+    people.get(k).rows.push({ t, s, o });
+  }
+  const rank = { exact: 0, part: 1, maybe: 2 };
+  const list = [...people.entries()].sort((a, b) => rank[a[1].kind] - rank[b[1].kind] || new Set(b[1].rows.map((r) => r.t.id)).size - new Set(a[1].rows.map((r) => r.t.id)).size).slice(0, 40);
+  if (!list.length) { out.innerHTML = `<p class="muted-s">No one by that name in the saved tournaments.</p>`; return; }
+  const more = people.size > list.length ? `<p class="muted-s">Showing 40 of ${people.size} names. Type more of the name to narrow it down.</p>` : "";
+  out.innerHTML = more + list.map(([k, p], i) => arPerson(k, p, list.length <= 3 || (i === 0 && p.kind === "exact"))).join("");
+}
+function arPerson(k, p, open) {
+  const byT = new Map();
+  for (const h of p.rows) { if (!byT.has(h.t.id)) byT.set(h.t.id, { t: h.t, hits: [] }); byT.get(h.t.id).hits.push(h); }
+  const evs = [...byT.values()].sort((a, b) => String(b.t.startDate || "").localeCompare(String(a.t.startDate || "")));
+  const best = new Map(); let pods = 0; const bows = new Map();
+  const lines = evs.map(({ t, hits }) => {
+    const q = hits.find((h) => !h.s.bracket) || hits[0], b = hits.find((h) => h.s.bracket && h.o.f), r = fatRow(q.o);
+    if (r.rank && r.rank <= 3) pods++;
+    if (r.cat) bows.set(r.cat, (bows.get(r.cat) || 0) + 1);
+    const org = arOrg(t), cur = best.get(org);
+    if (r.total && (!cur || r.total > cur.r.total || (r.total === cur.r.total && (r.inner || 0) > (cur.r.inner || 0)))) best.set(org, { r, t });
+    return `<div class="ar-r"><b>${esc(t.name)}</b><span>${esc(r.cat || "")}</span><span>${r.rank ? `${ordinal(r.rank)}${r.of ? " of " + r.of : ""}` : ""}${r.total ? `${r.rank ? " · " : ""}${r.total}${r.inner ? " · " + r.inner + "X" : ""}` : ""}${b ? ` · ${esc(b.o.f)}` : ""}</span><span class="muted-s">${esc(t.startDate || "")}</span></div>`;
+  }).join("");
+  const onR = roster.find((a) => nameKey(a.firstName, a.lastName) === k || (a.resAlias || []).includes(k));
+  const tiles = [...best.entries()].slice(0, 3).map(([org, { r, t }]) => `<div class="ar-bt"><b>${r.total}${r.inner ? " · " + r.inner + "X" : ""}</b><span>Best ${esc(org)}</span><small>${esc(t.name)}</small></div>`).join("")
+    + `<div class="ar-bt"><b>${pods}</b><span>Podium${pods === 1 ? "" : "s"}</span><small>${evs.length} tournament${evs.length === 1 ? "" : "s"}</small></div>`;
+  const pill = p.kind === "maybe" ? `<span class="past-maybe">maybe · similar spelling</span>` : "";
+  return `<details class="ar-p"${open ? " open" : ""}><summary><span class="ar-nm">${esc(p.name)}</span> ${pill}<span class="rf-n">${evs.length}</span>${onR ? `<span class="spill spill-paid">On roster</span>` : ""}</summary>
+    <div class="ar-bests">${tiles}</div>
+    <div class="ar-r ar-h"><span>Tournament</span><span>Division</span><span>Place · score</span><span>Date</span></div>${lines}
+    ${onR ? "" : `<div class="ar-act"><button type="button" class="btn btn-red btn-sm" data-ar-add="${esc(p.name)}">＋ Add ${esc(String(p.name).split(/\s+/)[0])} to the roster</button><span class="muted-s">Opens Add archer with the name filled in. After you save, these results are offered to add.</span></div>`}
+  </details>`;
+}
+if ($("#ar-form")) {
+  $("#ar-form").addEventListener("submit", (e) => { e.preventDefault(); arSearch($("#ar-q").value).catch((err) => { $("#ar-out").innerHTML = `<p class="muted-s">Couldn't search: ${esc(err.message)}</p>`; }); });
+  $("#ar-out").addEventListener("click", (e) => {
+    const nm = e.target.dataset && e.target.dataset.arAdd;
+    if (!nm) return;
+    const [f, ...l] = nm.trim().split(/\s+/);
+    openArcher(null);
+    const fm = $("#archer-form");
+    fm.elements.firstName.value = f.charAt(0).toUpperCase() + f.slice(1).toLowerCase();
+    fm.elements.lastName.value = l.join(" ").replace(/\b([a-z])([a-z']*)/gi, (m, a, b) => a.toUpperCase() + b.toLowerCase());
+  });
 }
 let eosAll = false;
 async function renderEosReview() {
@@ -2934,6 +3079,7 @@ async function loadCoaches() {
   $("#coach-list").innerHTML = list.length ? list.map((c) => `
     <li><span><strong>${esc(c.name || c.email)}</strong> <span class="muted-s">${esc(c.email)}</span></span>
     <span class="coach-acts" style="display:flex;gap:18px;align-items:center;flex-wrap:wrap"><span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${c.money === true}" data-cmoney="${esc(c.email)}" aria-label="${esc(c.name || c.email)} can see money"><span></span></button>${c.money === true ? "Can see money" : "No money access"}</span>
+    <span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${c.allres === true}" data-callres="${esc(c.email)}" aria-label="${esc(c.name || c.email)} can see all results"><span></span></button>${c.allres === true ? "Can see all results" : "Our archers' results only"}</span>
     <button class="link-btn danger" data-cdel="${esc(c.email)}">Remove</button></span></li>`).join("")
     : `<li class="empty">No coaches added yet.</li>`;
 }
@@ -2948,6 +3094,15 @@ $("#coach-form").addEventListener("submit", async (e) => {
   loadCoaches();
 });
 $("#coach-list").addEventListener("click", async (e) => {
+  const ab = e.target.closest("[data-callres]");
+  if (ab) {
+    const on = ab.getAttribute("aria-checked") !== "true", email = ab.dataset.callres;
+    try {
+      await setDoc(doc(db, "coaches", email), { allres: on }, { merge: true });
+      flash(on ? `${email} can now open the All results tab and look up any archer (after they reload the page).` : `${email} can no longer see all results. New archers they add go to your "New archers to check" list.`);
+    } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+    return loadCoaches();
+  }
   const mb = e.target.closest("[data-cmoney]");
   if (mb) {
     const on = mb.getAttribute("aria-checked") !== "true", email = mb.dataset.cmoney;
