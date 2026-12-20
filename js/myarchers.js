@@ -189,22 +189,33 @@ const GOOGLE_SVG = `<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden=
 function signInView(msg) {
   const saved = (() => { try { return localStorage.getItem(EMAIL_KEY) || ""; } catch { return ""; } })();
   const create = signMode === "create";
+  // Installed app, first open: a welcome instead of the plain sign-in page. On iPhone the app can't see the
+  // Safari sign-in (Apple keeps them apart), so this is the one time they sign in on this phone.
+  const welcome = IS_APP && !create && !renewOpen, iosApp = welcome && IOS;
+  const google = `<button class="pa-google" type="button" data-google>${GOOGLE_SVG}<span>Continue with Google</span></button>`;
   root.innerHTML = `
-  <div class="pa-signin">
-    <p class="eyebrow">Parents &amp; archers</p>
+  <div class="pa-signin${welcome ? " pa-welcome" : ""}">
+    ${welcome ? `<img src="icon-192.png" alt="" class="pa-wel-ico" width="72" height="72">
+    <p class="eyebrow">Welcome to the app</p>
+    <h1 class="h2">My Archers</h1>
+    <p class="pa-tagline">Next-gen archer management for SPIDERx families</p>
+    <div class="pa-wel-once"><b>Sign in once.</b> You'll stay signed in on this phone until you tap Sign out.${iosApp ? " iPhone keeps the app separate from Safari, so this is the only time we'll ask." : ""}</div>
+    <p class="lead">Use the same sign-in as on the website.</p>`
+    : `<p class="eyebrow">Parents &amp; archers</p>
     <h1 class="h2">${create ? "Create your login" : renewOpen ? "Sign in to renew" : "Sign in to My Archers"}</h1>
     ${create || renewOpen ? "" : `<p class="pa-tagline">Next-gen archer management for SPIDERx families</p>`}
-    <p class="lead">${create ? "Use any email. If it's not the one on the roster, a coach approves it once." : renewOpen ? "Use the email you gave the team. Your archers and details are filled in for you to check." : "For SPIDERx parents, family and archers."}</p>
-    <button class="pa-google" type="button" data-google>${GOOGLE_SVG}<span>Continue with Google</span></button>
-    ${(window.navigator.standalone || matchMedia("(display-mode: standalone)").matches) && /iPhone|iPad|iPod/.test(navigator.userAgent) ? `<p class="muted-s pa-app-note">In the My Archers app on iPhone, email and password sign-in works best. If Google doesn't bring you back here, use your email instead.</p>` : ""}
-    <div class="pa-or">or use your email</div>
+    <p class="lead">${create ? "Use any email. If it's not the one on the roster, a coach approves it once." : renewOpen ? "Use the email you gave the team. Your archers and details are filled in for you to check." : "For SPIDERx parents, family and archers."}</p>`}
+    ${iosApp ? "" : google}
+    ${iosApp ? `<div class="pa-or">sign in with your email</div>` : `<div class="pa-or">or use your email</div>`}
     <form id="pa-pwform" novalidate>
       <label class="field"><span>Email</span><input type="email" name="email" autocomplete="email" required maxlength="120" value="${esc(saved)}"></label>
       <label class="field"><span>${create ? "Choose a password" : "Password"}</span><input type="password" name="password" autocomplete="${create ? "new-password" : "current-password"}" required${create ? ' minlength="8"' : ""}>${create ? `<small class="muted-s">At least 8 characters.</small>` : ""}</label>
       ${create ? `<label class="field"><span>Password again</span><input type="password" name="password2" autocomplete="new-password" required></label>` : ""}
       <p class="join-error" id="pa-err" role="alert" ${msg ? "" : "hidden"}>${esc(msg || "")}</p>
       <button class="btn btn-red btn-lg" type="submit" id="pa-send">${create ? "Create login" : "Sign in"}</button>
+      ${iosApp ? `<p class="muted-s pa-app-note">Saved passwords: tap the email box and your iPhone can fill it in for you.</p>` : ""}
     </form>
+    ${iosApp ? `<div class="pa-or">use Google?</div>${google}<p class="muted-s pa-app-note">If Google opens Safari and doesn't bring you back, close Safari, open My Archers again and use your email above.</p>` : ""}
     <div class="pa-signlinks">
       ${create ? `<button class="link-btn" type="button" data-signmode="signin">Already have a login? Sign in</button>`
         : `<button class="link-btn" type="button" data-signmode="create">New here? Create your login</button><button class="link-btn pa-quiet" type="button" data-forgot>Forgot password?</button>`}
