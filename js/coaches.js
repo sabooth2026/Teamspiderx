@@ -2310,8 +2310,8 @@ async function readPublic(id) {
     return snap.exists() ? JSON.parse(snap.data().data || "{}") : null;
   } catch { return null; }
 }
-// Parent archers are never on the public site: their rows move to presults/{rosterId}, which only
-// that family and coaches can read. full = a fresh pull of the tournament (so stale private rows are cleared too).
+// Parent archers are shown on the public Results page with everyone else (head coach's choice, Dec 2026).
+// The old split into presults/{rosterId} (family + coaches only) is kept below as splitPrivateOld, switched off.
 // Adults' scores used to be split into presults (private). Everyone's scores are public now, so this passes the payload through.
 async function splitPrivate(id, payload, full) {
   return payload;
@@ -3604,10 +3604,12 @@ $("#tourn-refresh").addEventListener("click", async (e) => {
     } catch { failed.push({ id: t.id, name: t.name }); }
   }
   $("#pub-tools").hidden = true;
+  if (!roster.length) await loadRoster().catch(() => {});
+  const adultKeys = new Set(roster.filter(isAdultRec).map((a) => nameKey(a.firstName, a.lastName)));
   const firsts = new Set();
   found.forEach((f) => f.d.added.forEach((r) => { if (!everywhere.has(r.name)) firsts.add(r.name); }));
   const log = { at: new Date().toISOString(), by: auth.currentUser.email, secs: Math.round((Date.now() - t0) / 1000), checked: tournaments.length, same: same.length,
-    failed, firsts: [...firsts],
+    failed, firsts: [...firsts], adults: [...new Set(found.flatMap(({ d }) => [...d.added, ...d.scores.map((x) => x.r), ...d.places.map((x) => x.r)].map((r) => r.name)).filter((n) => adultKeys.has(nameKey(n, ""))))],
     found: found.map(({ t, d }) => ({ t, added: d.added.map((r) => ({ name: r.name, cat: r.cat || "", sec: r.sec, place: placeTxt(r), of: r.of || "", total: r.total })),
       scores: d.scores.map(({ r, o }) => ({ name: r.name, sec: r.sec, from: o.total, to: r.total, fromX: o.inner, toX: r.inner, more: (Number(r.arrows) || 0) > (Number(o.arrows) || 0) })),
       places: d.places.map(({ r, o }) => ({ name: r.name, sec: r.sec, from: placeTxt(o), to: placeTxt(r), of: r.of || "" })),
@@ -3626,13 +3628,14 @@ function renderRefreshLog(log) {
   const open = (t) => `<button type="button" class="link-btn" data-rf-open="${esc(t.id)}">Open →</button>`;
   const grp = (ic, title, list, row) => list.length ? `<div class="rf-grp"><div class="rf-gh"><span>${ic}</span><b>${title}</b><span class="rf-n">${list.length}</span></div>${list.map(row).join("")}</div>` : "";
   const nT = log.found.length;
+  const tag = (n) => (log.adults || []).includes(n) ? `<span class="rf-par">parent archer</span>` : "";
   box.innerHTML = `<div class="rf-head"><h3>${nT ? `✓ Refresh done: ${nT} tournament${nT === 1 ? "" : "s"} had something new` : `✓ Checked ${log.checked} tournaments. Everything was already up to date.`}</h3>
       <span class="muted-s">Last refresh ${esc(when)} · ${esc(log.by || "")} · took ${log.secs}s</span></div>
     ${nT || log.failed.length ? `<div class="rf-tiles"><div class="g"><b>${added.length}</b><span>new archers found</span></div><div class="g"><b>${scores.length}</b><span>scores updated</span></div>
       <div class="y"><b>${places.length}</b><span>places changed</span></div><div><b>${log.same}</b><span>no changes</span></div>${log.failed.length ? `<div class="r"><b>${log.failed.length}</b><span>couldn't be reached</span></div>` : ""}</div>` : ""}
-    ${grp("🆕", "New SPIDERx archers found", added, (x) => `<div class="rf-r"><span><b>${esc(x.name)}</b>${(log.firsts || []).includes(x.name) ? `<span class="rf-first">first result</span>` : ""}</span><span>${esc(x.t.name)}</span><span>${esc([x.cat || x.sec, x.place !== "—" ? x.place + (x.of ? " of " + x.of : "") : "", x.total ? String(x.total) : ""].filter(Boolean).join(" · "))}</span>${open(x.t)}</div>`)}
-    ${grp("🔁", "Scores updated", scores, (x) => `<div class="rf-r"><span><b>${esc(x.name)}</b></span><span>${esc(x.t.name)}</span><span>${x.from !== x.to ? `${esc(String(x.from ?? 0))} → <b class="rf-up">${esc(String(x.to))}</b>` : `X's ${esc(String(x.fromX ?? 0))} → <b class="rf-up">${esc(String(x.toX))}</b>`}${x.more ? " · new round posted" : ""}</span>${open(x.t)}</div>`)}
-    ${grp("🏅", "Places changed", places, (x) => `<div class="rf-r"><span><b>${esc(x.name)}</b></span><span>${esc(x.t.name)}</span><span>${esc(x.from)} → <b class="rf-up">${esc(x.to)}</b>${x.of ? " of " + esc(String(x.of)) : ""}</span>${open(x.t)}</div>`)}
+    ${grp("🆕", "New SPIDERx archers found", added, (x) => `<div class="rf-r"><span><b>${esc(x.name)}</b>${tag(x.name)}${(log.firsts || []).includes(x.name) ? `<span class="rf-first">first result</span>` : ""}</span><span>${esc(x.t.name)}</span><span>${esc([x.cat || x.sec, x.place !== "—" ? x.place + (x.of ? " of " + x.of : "") : "", x.total ? String(x.total) : ""].filter(Boolean).join(" · "))}</span>${open(x.t)}</div>`)}
+    ${grp("🔁", "Scores updated", scores, (x) => `<div class="rf-r"><span><b>${esc(x.name)}</b>${tag(x.name)}</span><span>${esc(x.t.name)}</span><span>${x.from !== x.to ? `${esc(String(x.from ?? 0))} → <b class="rf-up">${esc(String(x.to))}</b>` : `X's ${esc(String(x.fromX ?? 0))} → <b class="rf-up">${esc(String(x.toX))}</b>`}${x.more ? " · new round posted" : ""}</span>${open(x.t)}</div>`)}
+    ${grp("🏅", "Places changed", places, (x) => `<div class="rf-r"><span><b>${esc(x.name)}</b>${tag(x.name)}</span><span>${esc(x.t.name)}</span><span>${esc(x.from)} → <b class="rf-up">${esc(x.to)}</b>${x.of ? " of " + esc(String(x.of)) : ""}</span>${open(x.t)}</div>`)}
     ${grp("➖", "No longer listed", gone, (x) => `<div class="rf-r"><span><b>${esc(x.name)}</b></span><span>${esc(x.t.name)}</span><span class="muted-s">Not on these results anymore (name changed or removed by the host)</span>${open(x.t)}</div>`)}
     ${grp("⚠️", "Couldn't be reached", log.failed, (x) => `<div class="rf-r"><span>—</span><span>${esc(x.name)}</span><span class="muted-s">The results site didn't answer. Try again later.</span>${open(x)}</div>`)}`;
   box.hidden = false;

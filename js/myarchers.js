@@ -245,7 +245,7 @@ async function loadResults() {
       .filter((p) => p && Array.isArray(p.sections));
   } catch { return []; }
 }
-// Parent archers' tournament scores are kept off the public site, in presults/{rosterId} (family + coaches only).
+// Older parent-archer scores kept in presults/{rosterId} (family + coaches only). New ones are on the public Results page.
 async function loadPrivateResults() {
   const out = [];
   for (const k of kids.filter(isAdultRec)) {
