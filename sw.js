@@ -1,7 +1,7 @@
 /* Team SPIDERx · My Archers home-screen app.
    Only My Archers is handled: its page comes from the network when there's signal and from the saved copy when
    there isn't; the files it uses are kept so it opens offline. Every other page of the site is left alone. */
-const CACHE = "spx-myarchers-v1";
+const CACHE = "spx-myarchers-v2";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith("spx-") && k !== CACHE) await caches.delete(k);
@@ -48,5 +48,23 @@ self.addEventListener("fetch", (e) => {
   e.respondWith((async () => {
     if (!(await fromMA(e))) return fetch(req);
     return pubResults ? netFirst(req, null, 8000) : staleRevalidate(req);
+  })());
+});
+
+/* ---------- Alerts (Firebase Cloud Messaging data messages from the alerts service) ---------- */
+self.addEventListener("push", (e) => {
+  let d = {};
+  try { const j = e.data ? e.data.json() : {}; d = j.data || j.notification || j; } catch { d = { body: e.data ? e.data.text() : "" }; }
+  const title = d.title || "My Archers";
+  e.waitUntil(self.registration.showNotification(title, { body: d.body || "", icon: "/icon-192.png", badge: "/favicon-32.png", tag: d.tag || undefined, data: { url: d.url || "/myarchers.html" } }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || "/myarchers.html", self.location.origin).href;
+  e.waitUntil((async () => {
+    for (const c of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) {
+      if (/\/myarchers/.test(new URL(c.url).pathname) && "navigate" in c) { await c.focus(); return c.navigate(url); }
+    }
+    return self.clients.openWindow(url);
   })());
 });
