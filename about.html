@@ -28,7 +28,7 @@
 <meta name="apple-mobile-web-app-title" content="SPIDERx">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#0A0A0A">
-<link rel="stylesheet" href="css/style.css?v=148">
+<link rel="stylesheet" href="css/style.css?v=149">
 </head>
 <body>
 
@@ -107,10 +107,10 @@
       <li>Pin shoots at least once a month, schedule permitting.</li>
       <li>Private lessons can be booked with a coach.</li></ul></article>
     <article class="ab-card"><h3>Membership</h3>
-      <div class="ab-price"><span>1 archer</span><strong>$30<small style="font-size:14px">/mo</small></strong></div>
-      <div class="ab-price"><span>2 archers</span><strong>$50<small style="font-size:14px">/mo</small></strong></div>
-      <div class="ab-price"><span>3+ archers</span><strong>$65<small style="font-size:14px">/mo</small></strong></div>
-      <p class="muted-s" style="margin:6px 0 0">Or pay for the year: $300 for 1 archer, $500 for 2, $650 for 3+.</p>
+      <div class="ab-price"><span data-pr="t0">1 archer</span><strong><span data-price="m0">$30</span><small style="font-size:14px">/mo</small></strong></div>
+      <div class="ab-price"><span data-pr="t1">2 archers</span><strong><span data-price="m1">$50</span><small style="font-size:14px">/mo</small></strong></div>
+      <div class="ab-price"><span data-pr="t2">3 archers</span><strong><span data-price="m2">$65</span><small style="font-size:14px">/mo</small></strong></div>
+      <p class="muted-s" style="margin:6px 0 0">Or pay for the year: <span data-price="y0">$300</span>, <span data-price="y1">$500</span> or <span data-price="y2">$650</span>. <a href="pricing.html">See all prices &rarr;</a></p>
       <ul><li>Covers pins and ribbons.</li><li>Not included: organization memberships, tournament entries, range fees at practice locations.</li></ul></article>
     <article class="ab-card"><h3>Coaches &amp; contact</h3><ul>
       <li>Our coaches are volunteers: parents and friends of Team SPIDERx. Want to help? Email Scott.</li>
@@ -143,6 +143,7 @@
     <div>
       <div class="footer-label">Contact</div>
       <a href="mailto:IamTeamSPIDERx@gmail.com">IamTeamSPIDERx@gmail.com</a>
+      <a class="footer-sub" href="pricing.html">Membership &amp; prices</a>
     </div>
     <div id="spx-follow" hidden>
       <div class="footer-label">Follow</div>
@@ -151,6 +152,7 @@
   </div>
 </footer>
 <script>fetch("https://firestore.googleapis.com/v1/projects/teamspiderx-e6648/databases/(default)/documents/site/packet").then((r) => r.ok ? r.json() : null).then((d) => { const u = d && d.fields && d.fields.url && d.fields.url.stringValue; if (u) document.querySelectorAll("[data-packet]").forEach((l) => { l.href = u; }); }).catch(() => {});</script>
+<script src="js/prices.js?v=1" defer></script>
 <script src="js/socials.js?v=1" defer></script>
 <script>try { if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } catch (e) {}</script>
 </body>

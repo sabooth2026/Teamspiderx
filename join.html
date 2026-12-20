@@ -28,7 +28,7 @@
 <meta name="apple-mobile-web-app-title" content="SPIDERx">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#0A0A0A">
-<link rel="stylesheet" href="css/style.css?v=148">
+<link rel="stylesheet" href="css/style.css?v=149">
 </head>
 <body>
 
@@ -106,7 +106,7 @@
           <h2 id="jh-who">Who's joining?</h2>
           <div class="join-plans join-pay-opts" role="radiogroup" aria-labelledby="jh-who">
             <label class="join-plan"><input type="radio" name="who" value="youth" checked><span><strong>My child (youth archer)</strong><span class="muted-s">Up to 3 archers on one family plan.</span></span></label>
-            <label class="join-plan"><input type="radio" name="who" value="adult"><span><strong>Me: I'm an adult archer</strong><span class="muted-s">18 or older. $30 a month. Adults are not listed on the website.</span></span></label>
+            <label class="join-plan"><input type="radio" name="who" value="adult"><span><strong>Me: I'm an adult archer</strong><span class="muted-s">18 or older. <span data-price="m0">$30</span> a month. Adults are not listed on the website.</span></span></label>
           </div>
         </section>
 
@@ -147,7 +147,7 @@
           </div>
           <div class="join-pick"><span class="muted-s" id="pick-label">In OrgMyRange you'll choose</span><strong id="join-membership"></strong></div>
           <label class="jfield" id="account-field" hidden><span>Name on the OrgMyRange account <span class="muted-s">(optional, if it's not the parent name below)</span></span><input name="accountName" maxlength="80" autocomplete="off"></label>
-          <p class="muted-s">Monthly membership: $30 for 1 archer, $50 for 2, $65 for 3 or more (or $300, $500 and $650 for the year). Covers pins and ribbons. Not included: organization memberships, tournament entries, and range fees at practice locations. Archers need their own equipment.</p>
+          <p class="muted-s">Monthly membership: <span data-price="m0">$30</span> for 1 archer, <span data-price="m1">$50</span> for 2, <span data-price="m2">$65</span> for 3 (or <span data-price="y0">$300</span>, <span data-price="y1">$500</span> and <span data-price="y2">$650</span> for the year). <a href="pricing.html" target="_blank" rel="noopener">See all prices</a>. Covers pins and ribbons. Not included: organization memberships, tournament entries, and range fees at practice locations. Archers need their own equipment.</p>
         </section>
 
         <section class="join-panel" id="pay-section" aria-labelledby="jh-pay" hidden>
@@ -212,6 +212,7 @@
     <div>
       <div class="footer-label">Contact</div>
       <a href="mailto:IamTeamSPIDERx@gmail.com">IamTeamSPIDERx@gmail.com</a>
+      <a class="footer-sub" href="pricing.html">Membership &amp; prices</a>
     </div>
     <div id="spx-follow" hidden>
       <div class="footer-label">Follow</div>
@@ -220,6 +221,7 @@
   </div>
 </footer>
 <script type="module" src="js/join.js?v=8"></script>
+<script src="js/prices.js?v=1" defer></script>
 <script src="js/socials.js?v=1" defer></script>
 <script>try { if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } catch (e) {}</script>
 </body>
