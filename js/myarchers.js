@@ -2140,6 +2140,9 @@ function parseExp(v) {
   if ((m = /^(\d{1,2})[\/.-](\d{2}|\d{4})$/.exec(t))) return new Date(m[2].length === 2 ? 2000 + +m[2] : +m[2], +m[1], 0); // month/year: end of that month
   return null;
 }
+// Where families renew an organization membership or register for its events.
+const ORG_SITES = [["USA Archery", "https://usarchery.sport80.com/", "Membership · USA Archery events"], ["NFAA", "https://nfaausa.sport80.com/home", "Membership · NFAA events"], ["S3DA", "https://s3da.sport80.com/home", "Membership · S3DA events"]];
+const orgSite = (org) => { const o = String(org || "").toLowerCase(); return (ORG_SITES.find(([n]) => o.includes(n.toLowerCase().split(" ")[0])) || [])[1] || ""; };
 let memSnooze = (() => { try { return JSON.parse(localStorage.getItem("spx-memsnooze") || "{}"); } catch { return {}; } })();
 function memNumAlert() {
   if (coachView) return "";
@@ -2159,7 +2162,7 @@ function memNumAlert() {
     <div><strong>⏰ Heads up! ${due.length === 1 ? `${esc(due[0].m.org || "Membership")} renewal is coming up` : "Membership renewals are coming up"}</strong>
       <ul class="pa-memalert-l">${due.map(line).join("")}</ul>
       <span>Renew with the organization, then update the new expiration date on your archer's page so you're ready for registration.</span></div>
-    <div class="pa-expalert-acts"><button type="button" class="btn btn-red btn-sm" data-memfix="${due[0].i}">Update the date</button>
+    <div class="pa-expalert-acts">${orgSite(due[0].m.org) ? `<a class="btn btn-red btn-sm" href="${orgSite(due[0].m.org)}" target="_blank" rel="noopener">Renew ${esc(due[0].m.org)} ↗</a>` : ""}<button type="button" class="btn ${orgSite(due[0].m.org) ? "btn-outline" : "btn-red"} btn-sm" data-memfix="${due[0].i}">Update the date</button>
       <button type="button" class="btn btn-outline btn-sm" data-memsnooze="${esc(due.map((x) => x.key).join("~~"))}">Got it</button></div>
   </div>`;
 }
@@ -2227,6 +2230,9 @@ function membershipBlock() {
       <p class="muted-s">Once it's paid, a coach marks it here. Questions? Email iamteamspiderx@gmail.com.</p></details>` : ""}
     <div class="pa-links"><a href="docs/Team-SPIDERx-Registration-2026-2027.pdf" data-packet target="_blank" rel="noopener">Registration packet (PDF)</a><button type="button" class="link-btn" data-prices aria-expanded="${pricesOpen}">Membership prices</button><button type="button" class="link-btn" data-msgopen aria-expanded="${msgOpen}">Message the coaches</button></div>
     ${pricesOpen ? pricesPanel() : ""}${msgOpen || msgSent ? msgPanel(fam) : ""}
+    <div class="pa-orglinks"><h3 class="pa-mrow-h">Organization memberships</h3>
+      <p class="muted-s">Renew a membership or register for an event. Then add or update the number under Your archers → Edit.</p>
+      <div class="pa-orglinks-r">${ORG_SITES.map(([n, u, sub]) => `<a class="pa-orglink" href="${u}" target="_blank" rel="noopener"><b>${esc(n)} ↗</b><small>${esc(sub)}</small></a>`).join("")}</div></div>
   </section>`;
 }
 
