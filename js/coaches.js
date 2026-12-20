@@ -5462,3 +5462,47 @@ async function syncPublicStates() {
   const sig = (list) => list.map((p) => `${p.name}|${p.st || ""}|${JSON.stringify(p.ti || [])}|${JSON.stringify(p.acc || [])}`).sort().join(",");
   if (sig(archers) !== sig(pub)) await publishTeam(archers);
 }
+
+/* ---------- Social media links (footer "Follow" on every page; site/socials, read by js/socials.js) ---------- */
+let socLinks = null;
+function socRows() {
+  $("#soc-list").innerHTML = socLinks.map((l, i) => `<div class="soc-row" data-i="${i}">
+    <input class="soc-name" maxlength="30" placeholder="Name (Facebook, Instagram…)" value="${esc(l.name || "")}" aria-label="Link name">
+    <input class="soc-url" type="url" maxlength="300" placeholder="https://…" value="${esc(l.url || "")}" aria-label="Link address">
+    <span class="soc-move"><button type="button" class="link-btn" data-soc-up="${i}" aria-label="Move up"${i ? "" : " disabled"}>↑</button><button type="button" class="link-btn" data-soc-down="${i}" aria-label="Move down"${i < socLinks.length - 1 ? "" : " disabled"}>↓</button>
+    <button type="button" class="link-btn danger" data-soc-del="${i}" aria-label="Delete">✕</button></span></div>`).join("") || `<p class="muted-s">No links. "Follow" is hidden at the bottom of the pages.</p>`;
+}
+function socRead() {
+  socLinks = [...document.querySelectorAll("#soc-list .soc-row")].map((r) => ({ name: r.querySelector(".soc-name").value.trim(), url: r.querySelector(".soc-url").value.trim() }));
+}
+async function loadSocials() {
+  if (!$("#soc-list")) return;
+  try {
+    const snap = await getDoc(doc(db, "site", "socials"));
+    socLinks = snap.exists() ? JSON.parse(snap.data().json || "[]") : [{ name: "Facebook", url: "" }, { name: "Instagram", url: "" }, { name: "YouTube", url: "" }];
+  } catch { socLinks = []; }
+  socRows();
+}
+if ($("#soc-list")) {
+  $("#soc-list").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-soc-up],[data-soc-down],[data-soc-del]"); if (!b) return;
+    socRead();
+    const i = +(b.dataset.socUp ?? b.dataset.socDown ?? b.dataset.socDel);
+    if (b.dataset.socDel != null) socLinks.splice(i, 1);
+    else { const j = b.dataset.socUp != null ? i - 1 : i + 1; [socLinks[i], socLinks[j]] = [socLinks[j], socLinks[i]]; }
+    socRows(); $("#soc-msg").textContent = "Not saved yet";
+  });
+  $("#soc-list").addEventListener("input", () => { $("#soc-msg").textContent = "Not saved yet"; });
+  $("#soc-add").addEventListener("click", () => { socRead(); socLinks.push({ name: "", url: "" }); socRows(); const r = document.querySelectorAll("#soc-list .soc-name"); r[r.length - 1]?.focus(); });
+  $("#soc-save").addEventListener("click", async () => {
+    socRead();
+    const list = socLinks.filter((l) => l.name || l.url);
+    const bad = list.find((l) => !l.name || !/^https:\/\/[^\s]+\.[^\s]+$/i.test(l.url));
+    if (bad) { $("#soc-msg").textContent = `${bad.name || "A link"}: needs a name and an address starting with https://`; return; }
+    try {
+      await setDoc(doc(db, "site", "socials"), { json: JSON.stringify(list.slice(0, 12)), updatedAt: serverTimestamp(), updatedBy: auth.currentUser.email });
+      socLinks = list; socRows(); $("#soc-msg").textContent = "Saved ✓ · live on every page";
+    } catch (err) { $("#soc-msg").textContent = "Couldn't save: " + err.message; }
+  });
+  onAuthStateChanged(auth, (u) => { if (u) loadSocials().catch(() => {}); });
+}
