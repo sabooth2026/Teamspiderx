@@ -54,6 +54,7 @@ function signInView(msg) {
   <div class="pa-signin">
     <p class="eyebrow">Parents &amp; archers</p>
     <h1 class="h2">${create ? "Create your login" : renewOpen ? "Sign in to renew" : "Sign in to My Archers"}</h1>
+    ${create || renewOpen ? "" : `<p class="pa-tagline">Next-gen archer management for SPIDERx families</p>`}
     <p class="lead">${create ? "Use any email. If it's not the one on the roster, a coach approves it once." : renewOpen ? "Use the email you gave the team. Your archers and details are filled in for you to check." : "For SPIDERx parents, family and archers."}</p>
     <button class="pa-google" type="button" data-google>${GOOGLE_SVG}<span>Continue with Google</span></button>
     ${(window.navigator.standalone || matchMedia("(display-mode: standalone)").matches) && /iPhone|iPad|iPod/.test(navigator.userAgent) ? `<p class="muted-s pa-app-note">In the Team SPIDERx app on iPhone, email and password sign-in works best. If Google doesn't bring you back here, use your email instead.</p>` : ""}
@@ -2330,6 +2331,7 @@ function render() {
   root.innerHTML = `
   <div class="pa-top">
     <div><p class="eyebrow">${coachView ? "Coach preview · what this parent sees" : "Parents"}</p><h1 class="h2">My Archers</h1>
+      <p class="pa-tagline">Next-gen archer management for SPIDERx families</p>
       <p class="muted">${coachView ? "" : `Signed in as ${esc(viewer.email)} · `}<button type="button" class="link-btn" data-signout>Sign out</button></p></div>
     <div class="pa-tabs" role="tablist" aria-label="Choose archer or family">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur && paTab !== "family" && paTab !== "trips"}" data-kid="${i}">${esc(k.firstName)}${isAdultRec(k) ? " · adult" : ""}${flagImg(k.state)}</button>`).join("")}<button type="button" role="tab" class="pa-famtab" aria-selected="${paTab === "family"}" data-patab="family"><span aria-hidden="true">👪</span> Family</button>${coachView ? "" : `<button type="button" role="tab" class="pa-triptab" aria-selected="${paTab === "trips"}" data-patab="trips"><span aria-hidden="true">🗓</span> My tournaments</button>`}</div>
   </div>
