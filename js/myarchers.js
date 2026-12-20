@@ -170,6 +170,103 @@ document.addEventListener("click", async (e) => {
       : err && err.message === "dismissed" ? "No problem. Tap Turn on alerts when you're ready." : "That didn't work. Check your signal and try again.");
   }
 });
+/* ---------- App mode: opened from the home-screen icon ----------
+   Only My Archers: a slim header (⋯ More for the website), a bottom bar (Home · Scores · ＋ Log · Trips · Family),
+   a Log sheet, and a challenge card on Home. In a normal browser tab none of this shows. */
+if (IS_APP) document.documentElement.classList.add("is-app");
+const APP_LINKS = [["🏆", "Results", "results.html"], ["📅", "Upcoming tournaments", "index.html#events"], ["👥", "Our Team", "team.html"], ["🎯", "Coaches Corner", "corner.html"], ["📌", "Pins & jerseys", "awards.html"]];
+function appChrome() {
+  if (!IS_APP || coachView || !viewer || document.getElementById("pa-appbar")) return;
+  const hd = document.createElement("div");
+  hd.id = "pa-appbar"; hd.className = "pa-appbar";
+  hd.innerHTML = `<img src="icon-192.png" alt="" width="28" height="28"><b>My Archers</b><button type="button" class="pa-app-more" data-appmore aria-label="More" aria-expanded="false">⋯</button>
+    <div class="pa-app-menu" id="pa-app-menu" hidden><div class="pa-app-mh">Team website</div>${APP_LINKS.map(([i, n, h]) => `<a href="${h}">${i} ${n}</a>`).join("")}
+      <div class="pa-app-mh">Settings</div><button type="button" data-appgo="alerts">📲 Alerts</button><button type="button" data-appgo="msg">💬 Message the coaches</button><button type="button" class="pa-app-out" data-signout>Sign out</button></div>`;
+  document.body.prepend(hd);
+  const bar = document.createElement("nav");
+  bar.id = "pa-bottombar"; bar.className = "pa-bottombar"; bar.setAttribute("aria-label", "My Archers");
+  bar.innerHTML = `<button type="button" data-appnav="overview"><i>🏠</i>Home</button><button type="button" data-appnav="scores"><i>📊</i>Scores</button>
+    <button type="button" class="pa-bb-log" data-applog><span>＋</span>Log</button><button type="button" data-appnav="trips"><i>🗓</i>Trips</button><button type="button" data-appnav="family"><i>👪</i>Family</button>`;
+  document.body.appendChild(bar);
+}
+function appSync() {
+  if (!IS_APP) return;
+  appChrome();
+  const home = !["scores", "trips", "family"].includes(paTab);
+  document.querySelectorAll("#pa-bottombar [data-appnav]").forEach((b) => b.classList.toggle("on", b.dataset.appnav === paTab || (home && b.dataset.appnav === "overview")));
+}
+function appGo(t) {
+  const famLike = (x) => x === "family" || x === "trips";
+  const was = paTab;
+  setTab(t);
+  if (famLike(t) !== famLike(was) || t !== was) render();
+  window.scrollTo({ top: 0 });
+}
+function logSheet() {
+  let d = document.getElementById("pa-logsheet");
+  if (!d) { d = document.createElement("dialog"); d.id = "pa-logsheet"; d.className = "pa-sheet"; document.body.appendChild(d); }
+  const kidsIn = kids.filter((k) => !coachView);
+  d.innerHTML = `<div class="pa-sheet-grab"></div><h3>Log a score</h3>
+    ${kidsIn.length > 1 ? `<div class="pa-sheet-kids">${kidsIn.map((k, i) => `<button type="button" data-logkid="${i}" class="${kids.indexOf(k) === cur ? "on" : ""}">${esc(k.firstName)}</button>`).join("")}</div>` : ""}
+    <button type="button" class="pa-sheet-opt hot" data-logkind="practice"><i>🏹</i><span><b>Practice <em>QUICK</em></b><small>Today and your last target face are already filled in</small></span>›</button>
+    <button type="button" class="pa-sheet-opt" data-logkind="league"><i>🌙</i><span><b>League night</b><small>Score from tonight's league</small></span>›</button>
+    <button type="button" class="pa-sheet-opt" data-logkind="tournament"><i>🏆</i><span><b>Tournament</b><small>Goes to your coach to approve</small></span>›</button>
+    <button type="button" class="pa-sheet-opt" data-logkind="pin"><i>📌</i><span><b>Pin shoot</b><small>Score card photo for a pin</small></span>›</button>
+    <button type="button" class="link-btn pa-sheet-x" data-logclose>Cancel</button>`;
+  d.showModal();
+}
+function openLog(kind) {
+  setTab("scores"); addPanel = kind; editingId = null; sentNote = ""; pickMsg = "";
+  render();
+  setTimeout(() => { const w = $("#pa-addwrap"); if (w) w.scrollIntoView({ block: "start" }); const s = kind === "practice" && document.querySelector("#pa-practice [name=score]"); if (s) s.focus({ preventScroll: true }); }, 60);
+}
+document.addEventListener("click", (e) => {
+  const m = e.target.closest("[data-appmore]");
+  const menu = document.getElementById("pa-app-menu");
+  if (m && menu) { menu.hidden = !menu.hidden; m.setAttribute("aria-expanded", String(!menu.hidden)); return; }
+  if (menu && !menu.hidden && !e.target.closest("#pa-app-menu")) menu.hidden = true;
+  const g = e.target.closest("[data-appgo]");
+  if (g) {
+    if (menu) menu.hidden = true;
+    if (g.dataset.appgo === "msg") msgOpen = true;
+    appGo("family");
+    setTimeout(() => (document.querySelector(g.dataset.appgo === "msg" ? "#pa-msg" : ".pa-alerts") || {}).scrollIntoView?.({ block: "start" }), 80);
+    return;
+  }
+  const n = e.target.closest("[data-appnav]");
+  if (n) return appGo(n.dataset.appnav);
+  if (e.target.closest("[data-applog]")) return logSheet();
+  const lk = e.target.closest("[data-logkid]");
+  if (lk) { cur = +lk.dataset.logkid; program = ""; seasonSel = ""; orgOpen = ""; render(); logSheet(); return; }
+  const lg = e.target.closest("[data-logkind]");
+  if (lg) { document.getElementById("pa-logsheet").close(); return openLog(lg.dataset.logkind); }
+  if (e.target.closest("[data-logclose]")) return document.getElementById("pa-logsheet").close();
+  const cs = e.target.closest("[data-chalstart]");
+  if (cs) { appGo("goals"); chalForm = true; render(); setTimeout(() => (document.getElementById("pa-ch-h") || {}).scrollIntoView?.({ block: "start" }), 60); }
+});
+// Home: challenge invites, live standings and a quick start (installed app, or whenever there's a challenge).
+function homeChalCard(a) {
+  if (coachView) return "";
+  const today = todayYmd();
+  const inv = invites.filter((iv) => iv.rid === a.id);
+  const act = chals.filter((c) => (c.members || []).includes(a.id) && (c.status || {})[a.id] === "in" && c.start <= today && c.end >= today);
+  if (!inv.length && !act.length && !IS_APP) return "";
+  const invHtml = inv.map((iv) => `<div class="pa-hc pa-hc-inv"><p class="pa-lab">⚔️ ${esc(a.firstName)} has been challenged</p>
+      <b>${esc(iv.from)} challenged ${esc(a.firstName)}</b><small>${esc(CH_METRICS[iv.metric] || "Challenge")} · ${esc(fmtDate(parseYmd(iv.start)))} – ${esc(fmtDate(parseYmd(iv.end)))}${(iv.names || []).length > 1 ? ` · with ${esc(iv.names.filter((n) => n !== iv.from).join(", "))}` : ""}</small>
+      <span class="pa-hc-b"><button type="button" class="btn btn-red btn-sm" data-chalyes="${esc(iv.id)}">Accept</button><button type="button" class="btn btn-outline btn-sm" data-chalno="${esc(iv.id)}">Decline</button></span></div>`).join("");
+  const actHtml = act.slice(0, 2).map((c) => {
+    const st = standings(c, a.id).slice(0, 4), day = Math.min(7, Math.round((parseYmd(today) - parseYmd(c.start)) / 864e5) + 1);
+    const loggedToday = ((c.log || {})[a.id] || []).some((x) => x.d === today);
+    return `<div class="pa-hc"><div class="pa-hc-top"><p class="pa-lab">⚔️ ${esc(CH_METRICS[c.metric] || "Challenge")}</p><span class="pa-hc-day">${c.end === today ? "Last day" : `Day ${day} of 7`}</span></div>
+      <ol class="pa-hc-st">${st.map((r, i) => `<li class="${r.rid === a.id ? "me" : ""}"><b>${i + 1}</b><span>${esc(r.name)}${r.rid === a.id ? " · you" : ""}</span><b>${r.val == null ? "–" : r.val}${CH_DAILY.has(c.metric) ? " pts" : ""}</b></li>`).join("")}</ol>
+      ${loggedToday ? "" : `<button type="button" class="pa-hc-nudge" data-applog>Not logged today yet · tap to log a practice</button>`}
+      <small class="muted-s">Today's scores from the others stay hidden until midnight.</small></div>`;
+  }).join("");
+  return `<section class="pa-homechal">${invHtml}${actHtml}
+    <div class="pa-hc pa-hc-start"><span>${act.length ? "Ready for another one?" : "Challenge a teammate this week?"}</span><button type="button" class="btn btn-red btn-sm" data-chalstart>⚔️ Start a challenge</button></div></section>`;
+}
+// Android home-screen shortcuts: ?log=practice opens the practice form.
+const appLogParam = new URLSearchParams(location.search).get("log");
 // No signal: say so, and say that changes will send later.
 function offlineBar() {
   let el = document.getElementById("pa-offline");
@@ -2542,7 +2639,7 @@ function render() {
 
       <div data-pt="trips">${tripsBlock()}</div>
       <div data-pt="family">${familyArchers()}</div>
-      <div data-pt="overview">${yearStatsBlock(a, histAll)}${latestBlock(histAll)}</div>
+      <div data-pt="overview">${homeChalCard(a)}${yearStatsBlock(a, histAll)}${latestBlock(histAll)}</div>
       <section class="pa-sec" data-pt="goals" aria-labelledby="pa-glance-h">
         <div class="pa-sec-h"><h2 class="pa-h2" id="pa-glance-h">Goals &amp; challenges</h2></div>
         ${bowSwitch(bs)}
@@ -2596,6 +2693,8 @@ function render() {
   fillPacket();
   installOffer();
   pushRefresh();
+  appSync();
+  if (appLogParam && !window.__appLogDone) { window.__appLogDone = true; history.replaceState(null, "", location.pathname); if (["practice", "league", "tournament", "pin"].includes(appLogParam)) openLog(appLogParam); }
 }
 // Scores can only be saved by a parent signed in with the emailed link (that confirms the email).
 const saveError = (ex) => ex && ex.code === "permission-denied"
@@ -2762,6 +2861,7 @@ root.addEventListener("submit", async (e) => {
   }
   if (e.target.id === "pa-practice") {
     e.preventDefault();
+    try { localStorage.setItem("spx-lastface", e.target.elements.face.value); } catch { /* */ }
     const f = e.target.elements, err = $("#pa-practice-err");
     const score = Math.round(+f.score.value), outOf = Math.round(+f.outOf.value), face = FACE[f.face.value];
     const xs = f.xs.value === "" ? null : Math.round(+f.xs.value);
@@ -2951,7 +3051,8 @@ function practicePanel(a) {
 // The add form stays near the bottom of the page.
 function practiceBlock(a) {
   if (coachView) return "";
-  const def = FACES.find((f) => f.program === program) || FACES[0];
+  const lastFace = (() => { try { return localStorage.getItem("spx-lastface") || ""; } catch { return ""; } })();
+  const def = FACES.find((f) => f.id === lastFace) || FACES.find((f) => f.program === program) || FACES[0];
   const opts = (prog) => FACES.filter((f) => f.program === prog).map((f) => `<option value="${f.id}"${f === def ? " selected" : ""}>${esc(f.name)}${f.hint ? ` (${esc(f.hint)})` : ""}</option>`).join("");
   return `<section class="pa-box pa-practice" aria-labelledby="pa-pr-h">
     <div class="pa-chart-head"><h2 class="pa-h2" id="pa-pr-h">Add a practice score</h2>
