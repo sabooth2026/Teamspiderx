@@ -2403,3 +2403,20 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .past-note { padding: 6px 14px 10px; margin: 0; }
 .past-acts { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 16px; }
 @media (max-width: 700px) { .past-r { grid-template-columns: 22px 1fr; } .past-r > span:nth-child(n+3) { grid-column: 2; } }
+/* Coaches · All results tab */
+.ar-box{border:1px solid var(--line,#262626);border-radius:12px;padding:12px 14px;margin:0 0 16px;background:#0e0e0e}
+.ar-gh{display:flex;align-items:center;gap:8px}.ar-gh .h3{margin:0;flex:1}
+.ar-gp{margin:4px 0 8px}
+.ar-q{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid #1f1f1f;flex-wrap:wrap}.ar-q b{min-width:160px}.ar-q .muted-s{flex:1}
+.ar-search{display:flex;gap:10px;margin:4px 0 6px}.ar-search input{flex:1;min-width:0;background:#000;border:1px solid #444;border-radius:8px;padding:11px 13px;color:#fff;font:inherit;font-size:16px}
+.ar-p{border:1px solid #262626;border-radius:12px;margin:12px 0;overflow:hidden}
+.ar-p summary{display:flex;align-items:center;gap:10px;padding:11px 14px;background:#141414;cursor:pointer;list-style:none;flex-wrap:wrap}
+.ar-p summary::-webkit-details-marker{display:none}
+.ar-nm{font:800 20px/1.1 var(--font-display,'Barlow Condensed',sans-serif);text-transform:uppercase;flex:1;min-width:140px}
+.ar-bests{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;padding:12px 14px}
+.ar-bt{background:#111;border:1px solid #262626;border-radius:10px;padding:9px 11px;display:flex;flex-direction:column;gap:2px}
+.ar-bt b{font:800 24px/1 var(--font-display,'Barlow Condensed',sans-serif)}.ar-bt span{font-size:12px;color:#bbb}.ar-bt small{font-size:11px;color:#8a8a8a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ar-r{display:grid;grid-template-columns:1.8fr 1.2fr 1.3fr .7fr;gap:10px;padding:8px 14px;border-top:1px solid #1f1f1f;font-size:14px;align-items:center}
+.ar-h{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#8a8a8a;background:#0e0e0e}
+.ar-act{display:flex;gap:12px;align-items:center;padding:12px 14px;border-top:1px solid #1f1f1f;flex-wrap:wrap}
+@media (max-width:640px){.ar-r{grid-template-columns:1fr 1fr}.ar-h{display:none}}
