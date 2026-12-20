@@ -455,6 +455,7 @@ async function markPaid(s) {
   flash(`Done: ${[...upd, ...add].join(", ")} ${waived ? "on the roster, fee waived" : s.kind === "existing" ? "verified" : "on the roster"}. Next: send the WhatsApp invite.`);
   await loadRoster(true); // refreshes the public team page, member fingerprints and photo release list
   await loadSignups();
+  if (ids.length) suggestPast(ids);
 }
 
 async function getWaLink() {
@@ -1583,9 +1584,11 @@ $("#archer-form").addEventListener("submit", async (e) => {
     pendingPhoto = null;
   }
   const accRq = accmReqs.find((r) => r.id === id);
+  const isNew = !roster.some((r) => r.id === id);
   await setDoc(doc(db, "roster", id), { ...data, ...tiFields(accRq), updatedAt: serverTimestamp() }, { merge: true });
   $("#archer-dialog").close();
   flash(`${data.firstName} ${data.lastName} saved.`);
+  if (isNew) { roster.push({ id, ...data }); suggestPast([id]); }
   if (accmReqs.some((r) => r.id === id)) {
     await setDoc(doc(db, "accreqs", id), { status: "ok", doneBy: auth.currentUser.email, doneAt: serverTimestamp() }, { merge: true }).catch(() => {});
     loadAccReqs().catch(() => {});
@@ -1683,6 +1686,7 @@ $("#import-confirm").addEventListener("click", async () => {
   const skipped = pendingImport.filter((x) => x.choice === "skip").length;
   $("#import-dialog").close();
   flash(`Imported ${writes.length} archer${writes.length === 1 ? "" : "s"}` + (skipped ? `, skipped ${skipped} duplicate${skipped === 1 ? "" : "s"}.` : "."));
+  if (writes.length) loadRoster(true).then(() => suggestPast(writes.map(([id]) => id))).catch(() => {});
   loadRoster();
 });
 
@@ -1807,11 +1811,20 @@ async function loadTournaments() {
         <span class="tourn-name">${esc(t.name)}</span>
         <span class="tourn-meta">${esc(t.startDate || "")} · ${esc(t.location || "")} · ${{ be: "Between Ends", eosa: "Eyes on Score (archive)", eos: "Eyes on Score", tfaa: "Texas Field Archery", asa: "ASA", ianseo: "Ianseo", "4h": "Texas 4-H (results PDF)", eosweb: "eyesonscore.com (saved copy)", lfaa: "Louisiana Field Archery (saved copy)", s3da: "S3DA (saved copy)" }[t.source] || ""}</span>
       </button>
-      <button class="link-btn danger" data-tdel="${esc(t.id)}">Remove</button>
+      ${fullBadge(t)}<button class="link-btn danger" data-tdel="${esc(t.id)}">Remove</button>
     </li>`).join("") : `<li class="empty">No tournaments yet. Add one above.</li>`;
   filterTournaments();
+  if (!fullIdx) loadFullIdx().then(() => { document.querySelectorAll("#tourn-list [data-fullfor]").forEach((x) => { const t = tournaments.find((y) => y.id === x.dataset.fullfor); if (t) x.outerHTML = fullBadge(t); }); }).catch(() => {});
 }
 // Search the tournaments already added (and the family-entered ones): every word must match the name, date, place or source.
+// What's kept privately for a tournament: the whole field, or (older copies) only our archers.
+function fullBadge(t) {
+  const f = fullIdx && fullIdx[t.id];
+  if (!fullIdx) return `<span class="fullpill" data-fullfor="${esc(t.id)}"></span>`;
+  if (f) return `<span class="fullpill is-full" data-fullfor="${esc(t.id)}" title="Every archer saved privately for coaches">Full field · ${Number(f.n).toLocaleString()}</span>`;
+  return FULL_SAVED_ONLY.has(t.source) ? `<span class="fullpill" data-fullfor="${esc(t.id)}" title="An older saved copy: only our archers were kept">Our archers only</span>`
+    : `<span class="fullpill" data-fullfor="${esc(t.id)}" title="Open it (or Refresh all) to save every archer">Our archers only · open to save all</span>`;
+}
 function filterTournaments() {
   const words = norm($("#tourn-search").value).split(" ").filter(Boolean);
   let shown = 0, total = 0;
@@ -2127,7 +2140,7 @@ $("#tourn-list").addEventListener("click", async (e) => {
 
 function matchRoster(fnm, lnm) {
   const key = nameKey(fnm, lnm);
-  return roster.find((a) => nameKey(a.firstName, a.lastName) === key);
+  return roster.find((a) => nameKey(a.firstName, a.lastName) === key) || roster.find((a) => (a.resAlias || []).includes(key));
 }
 /* Eyes on Score athlete codes (athleteKey): the same person keeps the same code at every event. The first time an
    archer matches by name, the code is saved on the roster (eosKeys). After that a row with a saved code finds the
@@ -2181,9 +2194,158 @@ async function flushEos(m) {
 // Pull results for a tournament, matching archers by name and Eyes on Score code.
 async function pullResults(t) {
   const m = eosMatcher(t);
-  const out = await computeResults(t.source, t.extId, m.fn);
+  // Pull every archer (not only ours): the whole field is kept in a private, coaches-only copy (fullres/{id}) so a
+  // new archer's history can be found later even if the results site goes offline. The public copy stays ours only.
+  const hits = new Map();
+  const out = await computeResults(t.source, t.extId, (f, l, key, ak) => { const h = m.fn(f, l, key, ak); if (h) hits.set(key, h); return true; });
   try { await flushEos(m); } catch { /* matching still worked */ }
+  saveFull(t, out).catch(() => {});
+  out.sections = out.sections.map((s) => ({ ...s, rows: s.rows.filter((r) => hits.has(r.key)).map((r) => canonRow(r, hits.get(r.key))) }));
   return out;
+}
+// A row matched by an Eyes on Score code (hit = roster name) or by a confirmed other spelling (roster resAlias)
+// carries the roster name, and keeps the name typed at the event as listedAs.
+function canonRow(r, hit) {
+  const k = nameKey(r.name, "");
+  let nm = typeof hit === "string" ? hit : "";
+  if (!nm && !roster.some((a) => nameKey(a.firstName, a.lastName) === k)) { const a = roster.find((x) => (x.resAlias || []).includes(k)); if (a) nm = `${a.firstName} ${a.lastName}`; }
+  if (!nm || nameKey(nm, "") === k) return r;
+  return { ...r, name: nm, listedAs: r.name, ...(r.key === k ? { key: nameKey(nm, "") } : {}) };
+}
+
+/* ---------- Full results: every archer at each tournament, kept privately for coaches (fullres/{id}) ---------- */
+const FULL_SAVED_ONLY = new Set(["eosweb", "lfaa", "4h", "s3da"]); // saved copies of old pages: nothing to pull again
+const slimRow = (r) => { const o = { n: r.name, c: r.cat || "", t: r.total || 0 }; for (const [a, b] of [["inner", "i"], ["tens", "te"], ["arrows", "a"], ["rank", "r"], ["of", "o"], ["finish", "f"], ["rs", "rs"], ["nr", "nr"], ["key", "k"]]) if (r[a]) o[b] = r[a]; return o; };
+const fatRow = (o) => ({ name: o.n, cat: o.c, total: o.t, inner: o.i || 0, tens: o.te || 0, arrows: o.a || 0, rank: o.r || null, of: o.o || null, ...(o.f ? { finish: o.f } : {}), ...(o.rs ? { rs: o.rs } : {}), ...(o.nr ? { nr: o.nr } : {}), key: o.k || nameKey(o.n, "") });
+let fullIdx = null; // tournament id -> { n: archers, at }
+const fullCache = new Map();
+async function loadFullIdx() {
+  if (fullIdx) return fullIdx;
+  try { const s = await getDoc(doc(db, "fullres", "_index")); fullIdx = s.exists() ? (s.data().t || {}) : {}; } catch { fullIdx = {}; }
+  return fullIdx;
+}
+async function saveFull(t, out) {
+  if (!t || !t.id || !out || !Array.isArray(out.sections)) return;
+  const sections = out.sections.map((s) => ({ name: s.name, innerLabel: s.innerLabel || "", bracket: !!s.bracket, rows: (s.rows || []).map(slimRow) }));
+  const count = new Set(sections.flatMap((s) => s.rows.map((r) => nameKey(r.n, "")))).size;
+  if (!count) return;
+  const json = JSON.stringify({ v: 1, at: new Date().toISOString(), sections });
+  const SIZE = 700000, parts = Math.ceil(json.length / SIZE);
+  const b = writeBatch(db);
+  for (let i = 0; i < parts; i++) b.set(doc(db, "fullres", i ? `${t.id}__${i}` : t.id), { json: json.slice(i * SIZE, (i + 1) * SIZE), ...(i ? {} : { parts, count, name: t.name || "", at: serverTimestamp() }) });
+  b.set(doc(db, "fullres", "_index"), { t: { [t.id]: { n: count, at: new Date().toISOString() } } }, { merge: true });
+  await b.commit();
+  fullCache.set(t.id, JSON.parse(json));
+  if (fullIdx) fullIdx[t.id] = { n: count, at: new Date().toISOString() };
+}
+async function loadFull(id) {
+  if (fullCache.has(id)) return fullCache.get(id);
+  const s = await getDoc(doc(db, "fullres", id));
+  if (!s.exists()) return null;
+  const d = s.data();
+  let json = d.json || "";
+  for (let i = 1; i < (d.parts || 1); i++) { const x = await getDoc(doc(db, "fullres", `${id}__${i}`)); json += x.exists() ? x.data().json || "" : ""; }
+  try { const v = JSON.parse(json); fullCache.set(id, v); return v; } catch { return null; }
+}
+// Past results for archers just added to the roster: searches every saved full copy.
+async function findPast(a, pubById) {
+  const key = nameKey(a.firstName, a.lastName), al = new Set(a.resAlias || []);
+  const idx = await loadFullIdx(), out = [];
+  for (const t of tournaments) {
+    if (!idx[t.id]) continue;
+    const pub = pubById.get(t.id);
+    if (pub && (pub.sections || []).some((s) => (s.rows || []).some((r) => nameKey(r.name, "") === key))) continue; // already in Results
+    const full = await loadFull(t.id).catch(() => null);
+    if (!full) continue;
+    const exact = [], maybe = [];
+    for (const s of full.sections) for (const o of s.rows) {
+      const k = nameKey(o.n, "");
+      if (k === key || al.has(k)) exact.push({ s, o });
+      else { const [f, ...l] = String(o.n).trim().split(/\s+/); if (l.length && eosNameClose(a, f, l.join(" ")) && !roster.some((x) => nameKey(x.firstName, x.lastName) === k)) maybe.push({ s, o }); }
+    }
+    if (exact.length) out.push({ t, kind: "exact", hits: exact });
+    else if (maybe.length) out.push({ t, kind: "maybe", hits: maybe });
+  }
+  return out;
+}
+let pastFound = []; // [{ a, items }]
+async function suggestPast(ids) {
+  try {
+    if (!tournaments.length) { const snap = await getDocs(query(collection(db, "tournaments"), orderBy("startDate", "desc"))); tournaments = snap.docs.map((d) => ({ id: d.id, ...d.data() })); }
+    const pubById = new Map();
+    (await getDocs(collection(db, "results"))).docs.forEach((d) => { try { pubById.set(d.id, JSON.parse(d.data().data || "{}")); } catch { /* */ } });
+    pastFound = [];
+    for (const id of ids) {
+      const a = roster.find((r) => r.id === id);
+      if (!a) continue;
+      const items = await findPast(a, pubById);
+      if (items.length) pastFound.push({ a, items });
+    }
+    if (!pastFound.length) { if (ids.length === 1 && $("#past-dialog").dataset.manual) flash("No past results found in the saved tournaments."); return; }
+    renderPast();
+    $("#past-dialog").showModal();
+  } catch (err) { console.warn("past results", err); } finally { delete $("#past-dialog").dataset.manual; }
+}
+function renderPast() {
+  const sum = (it) => {
+    const q = it.hits.find((h) => !h.s.bracket) || it.hits[0], b = it.hits.find((h) => h.s.bracket);
+    const r = fatRow(q.o);
+    return [r.cat, r.rank ? `${ordinal(r.rank)}${r.of ? " of " + r.of : ""}` : "", r.total ? `${r.total}${r.inner ? " · " + r.inner + "X" : ""}` : "", b && b.o.f ? b.o.f : ""].filter(Boolean).join(" · ");
+  };
+  $("#past-body").innerHTML = pastFound.map(({ a, items }, ai) => {
+    const ex = items.filter((x) => x.kind === "exact"), mb = items.filter((x) => x.kind === "maybe");
+    const row = (it, i, on) => `<label class="past-r"><input type="checkbox" data-past="${ai}:${items.indexOf(it)}"${on ? " checked" : ""}>
+      <span><b>${esc(it.t.name)}</b>${it.kind === "maybe" ? ` <span class="past-maybe">"${esc(it.hits[0].o.n)}"</span>` : ""}</span><span>${esc(sum(it))}</span><span class="muted-s">${esc(it.t.startDate || "")}</span></label>`;
+    return `<section class="past-a"><h3>🔎 Found ${items.length} past result${items.length === 1 ? "" : "s"} for ${esc(a.firstName)} ${esc(a.lastName)}</h3>
+      ${ex.length ? `<div class="past-g"><div class="past-gh">✅ Exact name match <span class="rf-n">${ex.length}</span></div>${ex.map((it, i) => row(it, i, true)).join("")}</div>` : ""}
+      ${mb.length ? `<div class="past-g"><div class="past-gh">🤔 Maybe ${esc(a.firstName)} · check these <span class="rf-n">${mb.length}</span></div>${mb.map((it, i) => row(it, i, false)).join("")}<p class="muted-s past-note">A similar name. Left unticked until you check. Ticking one also links that spelling to ${esc(a.firstName)} for future refreshes.</p></div>` : ""}
+    </section>`;
+  }).join("");
+  const n = document.querySelectorAll("#past-body input:checked").length;
+  $("#past-add").textContent = `Add ${n} result${n === 1 ? "" : "s"}`;
+  $("#past-add").disabled = !n;
+}
+async function addPast() {
+  const picks = [...document.querySelectorAll("#past-body input:checked")].map((x) => x.dataset.past.split(":").map(Number));
+  if (!picks.length) return;
+  $("#past-add").disabled = true; $("#past-add").textContent = "Adding…";
+  let n = 0;
+  try {
+    for (const [ai, ii] of picks) {
+      const { a } = pastFound[ai], it = pastFound[ai].items[ii], t = it.t, full = await loadFull(t.id);
+      const nm = `${a.firstName} ${a.lastName}`;
+      if (it.kind === "maybe") {
+        const k = nameKey(it.hits[0].o.n, "");
+        await setDoc(doc(db, "roster", a.id), { resAlias: arrayUnion(k) }, { merge: true });
+        a.resAlias = [...(a.resAlias || []), k];
+      }
+      const prev = await readPublic(t.id);
+      const payload = prev || { v: 1, id: t.id, source: t.source, extId: t.extId, name: t.name, location: t.location || "", startDate: t.startDate || "", endDate: t.endDate || "",
+        onHome: true, status: "auto", season: t.season || "", groupOverride: "", ...(t.organizer && /\bNFAA|Field Archery Association/i.test(t.organizer) ? { org: "nfaa" } : {}), ...(t.source === "4h" ? { org: "4h" } : {}), sections: [], keys: [], alias: {} };
+      payload.sections = payload.sections || []; payload.keys = payload.keys || []; payload.alias = payload.alias || {};
+      for (const { s, o } of it.hits) {
+        const r = fatRow(o);
+        let sec = payload.sections.find((x) => x.name === s.name);
+        if (!sec) { sec = { name: s.name, innerLabel: s.innerLabel || "", bracket: !!s.bracket, rows: [] }; payload.sections.push(sec); }
+        const pr = publicRows([nameKey(r.name, "") === nameKey(nm, "") ? r : { ...r, name: nm, listedAs: r.name }])[0];
+        if (!sec.rows.some((x) => x.name === pr.name && (x.cat || "") === (pr.cat || ""))) sec.rows.push(pr);
+        if (!payload.keys.includes(r.key)) payload.keys.push(r.key);
+        if (pr.listedAs) payload.alias[nameKey(pr.listedAs, "")] = nm;
+      }
+      payload.updated = new Date().toISOString();
+      await writePublic(t.id, payload, false);
+      n++;
+    }
+    $("#past-dialog").close();
+    flash(`Added ${n} past result${n === 1 ? "" : "s"}. They show in Results, My Archers, pins and the player card.`);
+    autoTournamentPins().catch(() => {});
+    loadRoster(true).catch(() => {});
+  } catch (err) { flash("Couldn't add: " + err.message, "err"); $("#past-add").disabled = false; renderPast(); }
+}
+if ($("#past-dialog")) {
+  $("#past-body").addEventListener("change", () => { const n = document.querySelectorAll("#past-body input:checked").length; $("#past-add").textContent = `Add ${n} result${n === 1 ? "" : "s"}`; $("#past-add").disabled = !n; });
+  $("#past-add").addEventListener("click", addPast);
+  $("#past-skip").addEventListener("click", () => $("#past-dialog").close());
 }
 let eosAll = false;
 async function renderEosReview() {
@@ -5708,3 +5870,13 @@ if ($("#adj-dialog")) {
     } catch (err) { $("#adj-msg").textContent = "Couldn't save: " + err.message; }
   });
 }
+
+// Archer Edit → Find past results (searches the saved full copies again)
+if ($("#a-findpast")) $("#a-findpast").addEventListener("click", () => {
+  const id = $("#archer-form").dataset.id;
+  if (!id) { flash("Save the archer first, then find past results."); return; }
+  $("#past-dialog").dataset.manual = "1";
+  $("#archer-dialog").close();
+  flash("Searching saved tournaments…");
+  suggestPast([id]);
+});
