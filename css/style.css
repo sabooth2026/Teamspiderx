@@ -1003,7 +1003,7 @@ tr.ev-past td{opacity:.55}
 .packet-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .packet-tip { flex-basis: 100%; }
 /* About page: team details */
-.ab-details { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+.ab-details { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
 .ab-details .ab-card h3 { font-size: 26px; margin-top: 0; }
 .ab-details ul { margin: 8px 0 0; padding-left: 18px; color: #D4D4D4; font-size: 15.5px; line-height: 1.55; }
 .ab-details li + li { margin-top: 4px; }
