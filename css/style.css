@@ -2480,3 +2480,8 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .pa-al-sw:checked{background:#16A34A}.pa-al-sw:checked::after{left:21px}
 .pa-al-b{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .pa-al-ask{border-color:var(--red,#E11D2E)}
+/* My Archers app · first-open welcome */
+.pa-welcome{text-align:left}
+.pa-wel-ico{width:72px;height:72px;border-radius:18px;display:block;margin:0 0 14px;box-shadow:0 6px 24px rgba(225,29,46,.35)}
+.pa-wel-once{background:#0B1A10;border:1px solid #166534;color:#d1fae5;border-radius:12px;padding:12px 14px;margin:14px 0 6px;font-size:14px;line-height:1.45}
+.pa-wel-once b{color:#fff}
