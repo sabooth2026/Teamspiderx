@@ -2364,3 +2364,11 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .rf-first { margin-left: 6px; background: #14532D; color: #4ADE80; border-radius: 999px; padding: 1px 7px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
 @media (max-width: 700px) { .rf-r { grid-template-columns: 1fr auto; } .rf-r > span:nth-child(2), .rf-r > span:nth-child(3) { grid-column: 1; } }
 .rf-par { margin-left: 6px; background: #1E293B; color: #93C5FD; border-radius: 999px; padding: 1px 7px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+/* My Archers: archers who shoot more than one bow */
+.pa-bowsw { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 6px 0 14px; }
+.pa-seg-bow button { white-space: nowrap; }
+.pa-bowchip { display: inline-block; border-radius: 999px; padding: 2px 8px; font: 700 11px var(--body); letter-spacing: .05em; text-transform: uppercase; background: #262626; color: #D4D4D4; white-space: nowrap; }
+.pa-bow-barebow { background: #1E3A8A; color: #BFDBFE; }
+.pa-bow-compound { background: #7C2D12; color: #FED7AA; }
+.pa-bow-recurve { background: #3B0764; color: #E9D5FF; }
+.pa-bow-bowhunter { background: #14532D; color: #BBF7D0; }
