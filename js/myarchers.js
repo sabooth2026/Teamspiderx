@@ -1319,6 +1319,12 @@ let myInvites = [], invForm = false, invMsg = "", rfamOpen = "";
 let cardOrders = [];
 const CARD_ST = { new: "Ordered · checking payment", paid: "Card being designed", change: "Updating your card", proof: "Versions ready: please pick one", approved: "Approved · going to print", printing: "Printing", shipped: "Shipped", ready: "Ready to pick up at Texas Archery", done: "Done" };
 // Family tab: every archer in one list. Edit opens that archer's own settings (divisions, state, logins, photo).
+// Membership numbers under the archer's name (Family → Your archers), with a Copy button each.
+function memLine(k) {
+  const list = (Array.isArray(k.memNums) ? k.memNums : []).filter((m) => m && m.num);
+  if (!list.length) return "";
+  return `<div class="pa-fmem">${list.map((m) => `<span class="pa-fmem-i"><b>${esc(m.org || "Membership")}</b> <button type="button" class="link-btn" data-copy="${esc(m.num)}" title="Copy">#${esc(m.num)} ⧉</button>${m.exp ? `<small>exp ${esc(m.exp)}</small>` : ""}</span>`).join("")}</div>`;
+}
 function familyArchers() {
   const row = (k, i) => {
     const st = stateCode(k.state), open = famEdit === i;
@@ -1333,6 +1339,7 @@ function familyArchers() {
         <div class="pa-fcell"><small>Card photo</small>${k.photoUrl ? "✓ On file" : `<span class="pa-warn">None yet</span>`}</div>
         <button type="button" class="link-btn" data-famedit="${i}" aria-expanded="${open}">${open ? "Done" : "Edit"}</button>
       </div>
+      ${memLine(k)}
       ${open ? `<div class="pa-frow-edit">${divisionsPanel(k)}${stateBox(k)}${memNumsBox(k)}${accessBox(k)}
         ${coachView ? "" : `<div><button type="button" class="btn btn-outline btn-sm" data-go="photo">Send a new photo of ${esc(k.firstName)}</button></div>`}</div>` : ""}
     </div>`;
@@ -3479,7 +3486,9 @@ async function saveMemNums(box) {
   const rows = [...box.querySelectorAll(".pa-mn")].map((r) => ({ org: r.querySelector(".pa-mn-org").value.trim().slice(0, 30), num: r.querySelector(".pa-mn-num").value.trim().slice(0, 40), exp: r.querySelector(".pa-mn-exp").value.trim().slice(0, 10) }))
     .filter((m) => m.org || m.num).slice(0, 10);
   const s = box.querySelector("[data-memsaved]");
-  try { await updateDoc(doc(db, "roster", id), { memNums: rows, memNumsAt: serverTimestamp() }); k.memNums = rows; if (s) s.textContent = "Saved ✓"; }
+  try { await updateDoc(doc(db, "roster", id), { memNums: rows, memNumsAt: serverTimestamp() }); k.memNums = rows; if (s) s.textContent = "Saved ✓";
+    const row = box.closest(".pa-frow"), line = row && row.querySelector(":scope > .pa-fmem"), html = memLine(k);
+    if (row) { if (line) line.outerHTML = html || ""; else if (html) row.querySelector(".pa-frow-main").insertAdjacentHTML("afterend", html); } }
   catch (err) { if (s) s.textContent = "Couldn't save: " + err.message; }
 }
 document.addEventListener("change", (e) => { const box = e.target.closest(".pa-memnums"); if (box && e.target.matches("input")) saveMemNums(box); });
