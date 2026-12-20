@@ -14,8 +14,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, collection, query, where, getDocs, getDoc, doc, addDoc, setDoc, deleteDoc, updateDoc, arrayUnion, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
-import { pcardHTML } from "./pcard.js?v=14";
-import { titleIndex, titleKey, applyTitleTweaks } from "./titles.js?v=5";
+import { pcardHTML } from "./pcard.js?v=15";
+import { titleIndex, titleKey, applyTitleTweaks, bestIndex, bestLines } from "./titles.js?v=6";
 import { stateCode, stateName, flagImg, stateOptions } from "./states.js?v=1";
 import { PINS, mergeChart, needText, columnFor, SIXTY_ROUND, sixtyBow } from "./pins-core.js?v=6";
 import { BE_API, eosGet } from "./results-core.js?v=10";
@@ -365,6 +365,7 @@ onAuthStateChanged(auth, async (user) => {
   // Adults' scores are public now; old private copies only fill in a tournament that isn't on the public page.
   { pubIds = new Set(res.map((p) => p.id)); results = [...res, ...priv.filter((p) => !pubIds.has(p.id))]; }
   try { titleMap = titleIndex(res); } catch { titleMap = new Map(); }
+  try { bestMap = bestIndex(res); } catch { bestMap = new Map(); }
   await loadTrips();
   // Prices coaches set in Coaches → Website → Prices (site/pricing).
   try { const pr = await loadSite("pricing"); const d = pr.json ? JSON.parse(pr.json) : null; const ok = (a) => Array.isArray(a) && a.length >= 3 && a.slice(0, 3).every((n) => Number(n) > 0);
@@ -1501,7 +1502,17 @@ const isRecent = (d) => { const x = parseYmd(d); return x && Date.now() - x.getT
 const kidPractice = (a) => logs.filter((l) => l.type === "practice" && l.rosterId === a.id);
 let pubIds = new Set(); // tournaments on the public Results page
 let titleMap = new Map(); // archer name key -> title lines for the player card (titles.js)
-const rawTitles = (a) => titleMap.get(titleKey(a.firstName, a.lastName)) || [];
+let bestMap = new Map(); // archer name key -> best scores (titles.js), for the open spots on the card
+// Titles from results, then best scores for the spots left after records, titles and the family's own lines.
+// A best score the family removed stays listed (so they can bring it back); the next best takes its spot.
+const rawTitles = (a) => {
+  const k = titleKey(a.firstName, a.lastName), t = titleMap.get(k) || [], hid = new Set(Array.isArray(a.tiHide) ? a.tiHide : []);
+  const bw = bowOf(a.division) === "Fixed Pins" ? "Bowhunter" : bowOf(a.division);
+  const room = Math.max(0, 3 - (Array.isArray(a.records) ? a.records.length : 0) - t.filter((x) => !hid.has(x.id)).length - (Array.isArray(a.accomp) ? a.accomp.filter(Boolean).length : 0));
+  const out = []; let shown = 0;
+  for (const b of bestLines(bestMap.get(k), bw, 10)) { if (hid.has(b.id)) out.push(b); else if (shown < room) { out.push(b); shown++; } }
+  return [...t, ...out];
+};
 const kidTitles = (a) => applyTitleTweaks(rawTitles(a), a.tiHide, a.tiEdit); // after the family's approved hides / edits
 function recordsBlock(a, hist) {
   const cards = [];
@@ -2034,8 +2045,9 @@ function accAutoRows(a, r) {
   if (!raw.length) return "";
   const pend = r && r.status === "new";
   const hide = new Set(pend && Array.isArray(r.hide) ? r.hide : a.tiHide || []), edit = (pend && r.edit) || a.tiEdit || {};
-  return `<p class="pa-lab pa-acc-sub">From results · automatic</p>
-    <div class="acc-auto">${raw.map((t, i) => `<div class="acc-auto-row" data-tid="${esc(t.id)}" data-orig="${esc(t.t)}">
+  const firstBest = raw.findIndex((t) => t.k === "best");
+  return `${firstBest === 0 ? "" : `<p class="pa-lab pa-acc-sub">From results · automatic</p>`}
+    <div class="acc-auto">${raw.map((t, i) => `${i === firstBest ? `<p class="pa-lab pa-acc-sub">Best scores · fill open spots</p>` : ""}<div class="acc-auto-row" data-tid="${esc(t.id)}" data-orig="${esc(t.t)}">
       <input name="ti${i}" maxlength="44" value="${esc(edit[t.id] || t.t)}" aria-label="Automatic line ${i + 1}"${hide.has(t.id) ? " disabled" : ""}>
       <label class="acc-auto-rm"><input type="checkbox" name="tih${i}"${hide.has(t.id) ? " checked" : ""}> Remove</label></div>`).join("")}</div>
     <p class="pa-lab pa-acc-sub">Your own lines</p>`;
@@ -2061,17 +2073,21 @@ function accBox(a) {
       <p class="join-error" id="pa-acc-err" role="alert" hidden></p></form>`;
   }
   // What the card shows: titles from results (and records) come first; typed lines fill what's left of the 3 spots.
-  const ti = kidTitles(a), hiddenN = rawTitles(a).length - ti.length;
+  const tiAll = kidTitles(a), hiddenN = rawTitles(a).length - tiAll.length;
+  const ti = tiAll.filter((t) => t.k !== "best"), bs = tiAll.filter((t) => t.k === "best");
   const recN = hasRec ? a.records.length : 0;
-  const spots = ti.length ? Math.max(0, 3 - recN - ti.length) : (hasRec ? 0 : 3);
+  const spots = tiAll.length ? Math.max(0, 3 - recN - ti.length) : (hasRec ? 0 : 3);
   const auto = ti.length ? `<p class="pa-lab pa-acc-sub">From results · automatic</p>
     <ul class="pa-acc-list pa-acc-auto">${ti.slice(0, Math.max(0, 3 - recN)).map((t) => `<li>${esc(t.t)}</li>`).join("")}</ul>` : "";
+  const bShown = bs.slice(0, Math.max(0, spots - Math.min(live.length, spots)));
+  const bestHtml = bShown.length ? `<p class="pa-lab pa-acc-sub">Best scores · fill open spots</p>
+    <ul class="pa-acc-list pa-acc-auto">${bShown.map((t) => `<li>🎯 ${esc(t.t)}</li>`).join("")}</ul>` : "";
   const typed = live.length ? `${ti.length ? `<p class="pa-lab pa-acc-sub">Typed by you</p>` : ""}<ul class="pa-acc-list">${live.map((t, i) => `<li class="${i < spots ? "" : "pa-acc-off"}">${esc(t)}${i < spots ? "" : ` <span class="muted-s">(not shown)</span>`}</li>`).join("")}</ul>` : "";
   const note = recN && !ti.length ? `${esc(a.firstName)}'s records fill the card while ${esc(a.firstName)} holds them.`
     : spots === 0 ? `The card is full with ${recN ? "records and " : ""}titles, so typed lines don't show right now.`
-    : ti.length ? `${spots} spot${spots === 1 ? "" : "s"} left for your own lines.` : `Add up to 3 things ${esc(a.firstName)} is proud of. They show under the name on the player card.`;
+    : bShown.length ? `Best scores fill the open spot${bShown.length === 1 ? "" : "s"} until you add your own line.` : ti.length ? `${spots} spot${spots === 1 ? "" : "s"} left for your own lines.` : `Add up to 3 things ${esc(a.firstName)} is proud of. They show under the name on the player card.`;
   return `<div class="pa-box pa-side-box pa-accbox"><h2 class="pa-lab">Card accomplishments</h2>
-    ${auto}${typed}
+    ${auto}${typed}${bestHtml}
     <p class="muted-s">${coachView && !live.length && !ti.length ? "None yet." : note}${ti.length || hiddenN ? " National, HLSR and state titles are added from results; you can reword or remove them." : ""}${hiddenN ? ` ${hiddenN} removed.` : ""}</p>
     ${state}
     ${coachView ? "" : `<div><button type="button" class="link-btn" data-accedit="${esc(a.id)}">${live.length || rawTitles(a).length || (r && r.status === "new") ? "Edit accomplishments" : "+ Add accomplishments"}</button></div>`}</div>`;

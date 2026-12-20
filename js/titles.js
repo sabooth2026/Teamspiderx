@@ -92,3 +92,89 @@ export function applyTitleTweaks(lines, hide, edit) {
   const h = new Set(Array.isArray(hide) ? hide : []), e = edit && typeof edit === "object" ? edit : {};
   return (lines || []).filter((l) => !h.has(l.id)).map((l) => (e[l.id] ? { ...l, t: String(e[l.id]).slice(0, 44), edited: true } : l));
 }
+
+/* Best scores for the open spots on the player card (after records, titles and the family's own lines).
+   One line per organization, strongest first (a perfect score, then the closest to perfect). Only rounds we
+   know exactly count: a single-round result, or round scores listed by the results. */
+const ORG_NAME = { nfaa: "NFAA", tfaa: "TFAA", sywab: "SYWAB", usa: "USA Archery", tsaa: "TSAA", vegas: "Vegas", s3da: "S3DA", ringer: "Texas Ringer", lancaster: "Lancaster", hlsr: "HLSR", hlsr3d: "HLSR 3D", asa: "ASA", "4h": "4-H" };
+function orgOfPub(p) {
+  const n = String(p.name || "");
+  if (/\bhlsr\b|houston livestock|rodeo/i.test(n)) return /3-?d/i.test(n) ? "hlsr3d" : "hlsr";
+  if (/\b4-?h\b/i.test(n) || p.org === "4h") return "4h";
+  if (p.source === "asa" || /\basa\b/i.test(n)) return "asa";
+  if (p.org === "s3da" || p.source === "s3da" || /\bs3da\b|scholastic 3-?d/i.test(n)) return "s3da";
+  if (/vegas/i.test(n)) return "vegas";
+  if (/lancaster/i.test(n)) return "lancaster";
+  if (/ringer/i.test(n)) return "ringer";
+  if (p.org === "sywab" || /\bsywab\b|across the bayou/i.test(n)) return "sywab";
+  if (p.org && ORG_NAME[p.org]) return p.org;
+  if (p.source === "tfaa" || /\btfaa\b|texas field/i.test(n)) return "tfaa";
+  if (/\bnfaa\b|sectional|shooter'?s? school/i.test(n)) return "nfaa";
+  if (p.org === "tsaa" || /\btsaa\b|texas state archery|texas state (indoor|outdoor) championship/i.test(n)) return "tsaa";
+  if (p.source === "be" || /usa archery|joad|usat|nationals|aggie|jod/i.test(n)) return "usa";
+  return "";
+}
+export function bowTag(cat) {
+  const s = String(cat || "").toLowerCase();
+  if (/bare|\bbbr\b|\bbb\b/.test(s)) return "Barebow";
+  if (/fixed|pins|hunter|\bbhfs\b|\bmbh\b|\bbh\b|\bmbfs\b/.test(s)) return "Bowhunter";
+  if (/recurve|olympic/.test(s)) return "Recurve";
+  if (/compound|freestyle|\bfs\b|\bopen\b/.test(s)) return "Compound";
+  return "";
+}
+const ROUND_MAX = { lancaster: 330, ringer: 420, asa: 240, hlsr3d: 240 };
+const ARROWS = { ringer: 60, nfaa: 60, sywab: 60 };
+// name key -> [{ org, bow, score, xs, pct, out, prog }] (the best per organization, bow and indoor/outdoor)
+export function bestIndex(pubs) {
+  const out = new Map();
+  for (const p of pubs || []) {
+    if (!p || !Array.isArray(p.sections) || p.status === "live") continue;
+    const org = orgOfPub(p);
+    if (!org) continue;
+    for (const s of p.sections) {
+      if (s.bracket) continue;
+      for (const r of s.rows || []) {
+        if (!r || !r.total) continue;
+        const outdoorName = /outdoor|target|usat|720|field/i.test(`${p.name} ${s.name}`) && !/indoor/i.test(`${p.name} ${s.name}`);
+        let max = ROUND_MAX[org] || 300, score = null, xs = null, prog = "indoor";
+        if (Array.isArray(r.rs) && r.rs.length) {
+          const top = r.rs.reduce((m, x) => ((+x[0] || 0) > (+m[0] || 0) ? x : m), r.rs[0]);
+          score = +top[0] || 0; xs = r.rs.length === 1 ? (+r.inner || null) : (+top[1] || null);
+          if (org === "usa" && (score > 300 || outdoorName)) { max = 360; prog = "outdoor"; }
+        } else {
+          const per = ARROWS[org] || 30;
+          const rounds = org === "asa" || org === "hlsr3d" ? 1 : r.arrows > 1 ? Math.max(1, Math.round(r.arrows / (outdoorName ? 36 : per))) : null;
+          if (org === "usa" && outdoorName) { max = 360; prog = "outdoor"; }
+          if (rounds !== 1 && !(rounds == null && r.total <= max)) continue; // a total for several rounds: no exact round
+          score = +r.total; xs = +r.inner || null;
+        }
+        if (!score || score > max) continue;
+        const bow = bowTag(r.cat) || bowTag(s.name), k = nk(r.name);
+        const list = out.get(k) || [];
+        const id = `${org}|${bow}|${prog}`, pct = score / max;
+        const cur = list.find((x) => x.id === id);
+        const c = { id, org, bow, prog, score, xs, pct, out: max };
+        if (!cur) list.push(c);
+        else if (pct > cur.pct || (pct === cur.pct && (xs || 0) > (cur.xs || 0))) Object.assign(cur, c);
+        out.set(k, list);
+      }
+    }
+  }
+  return out;
+}
+// The best-score lines for one archer: one per organization, strongest first. bow: the bow on the card
+// (an archer who shoots two bows only gets lines for that bow; scores with no bow listed count for any bow).
+export function bestLines(cands, bow, n = 3) {
+  let list = (cands || []).filter((c) => !bow || !c.bow || c.bow === bow);
+  list = list.slice().sort((x, y) => y.pct - x.pct || (y.xs || 0) - (x.xs || 0));
+  const seen = new Set(), lines = [];
+  for (const c of list) {
+    if (seen.has(c.org)) continue;
+    seen.add(c.org);
+    const xl = c.xs ? ` · ${c.xs}${c.org === "asa" || c.org === "hlsr3d" ? " 12s" : "X"}` : "";
+    const what = c.org === "ringer" ? "Best Texas Ringer" : c.org === "usa" ? `Best USA Archery ${c.prog === "outdoor" ? "outdoor" : "indoor"}` : `Best ${ORG_NAME[c.org]} score`;
+    lines.push({ k: "best", t: `${c.score}${xl} · ${what}`, id: `best|${c.org}`, p: 0 });
+    if (lines.length >= n) break;
+  }
+  return lines;
+}

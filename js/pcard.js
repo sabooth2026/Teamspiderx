@@ -78,12 +78,14 @@ function topLines(a) {
   if (!ti.length) return "";
   const rec = (Array.isArray(a.rec) ? a.rec : []).filter((r) => r && r.t);
   const recLine = (r) => ({ ic: r.lv === "world" ? "🌎" : "★", b: r.lv === "world" ? "World Record" : "National Record", t: `${r.t.length > 34 ? r.t.slice(0, 33).trim() + "…" : r.t}${r.y ? " · " + r.y : ""}` });
-  const tiLine = (x) => { const i = x.t.indexOf(" · "); return { ic: x.k === "world" && (x.p || 1) === 1 ? "🌎" : x.p === 2 ? "🥈" : x.p === 3 ? "🥉" : "🥇", b: i > 0 ? x.t.slice(0, i) : x.t, t: i > 0 ? x.t.slice(i + 3) : "" }; };
+  const tiLine = (x) => { const i = x.t.indexOf(" · "); return { ic: x.k === "best" ? "🎯" : x.k === "world" && (x.p || 1) === 1 ? "🌎" : x.p === 2 ? "🥈" : x.p === 3 ? "🥉" : "🥇", b: i > 0 ? x.t.slice(0, i) : x.t, t: i > 0 ? x.t.slice(i + 3) : "" }; };
   const acc = (Array.isArray(a.acc) ? a.acc : []).map((t) => String(t || "").trim()).filter(Boolean);
   const wt = (x) => x.k === "world" && (x.p || 1) === 1;
   const lines = [
     ...rec.filter((r) => r.lv === "world").map(recLine), ...ti.filter(wt).map(tiLine),
-    ...rec.filter((r) => r.lv !== "world").map(recLine), ...ti.filter((x) => !wt(x)).map(tiLine), ...acc.map((t) => ({ ic: "◆", b: "", t }))
+    ...rec.filter((r) => r.lv !== "world").map(recLine), ...ti.filter((x) => !wt(x) && x.k !== "best").map(tiLine), ...acc.map((t) => ({ ic: "◆", b: "", t })),
+    // Best scores only fill the spots that are left (after records, titles and the family's own lines).
+    ...ti.filter((x) => x.k === "best").map(tiLine)
   ].slice(0, 3);
   return `<ul class="pcard-acc pcard-titles">${lines.map((l) => `<li><span class="pcard-ic${l.ic === "◆" ? " pcard-dia" : ""}" aria-hidden="true">${l.ic}</span><span>${l.b ? `<b>${esc(l.b)}</b>${l.t ? " · " : ""}` : ""}${esc(l.t.slice(0, 60))}</span></li>`).join("")}</ul>`;
 }

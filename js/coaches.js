@@ -9,8 +9,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
-import { pcardHTML } from "./pcard.js?v=14";
-import { titleIndex, titleKey, applyTitleTweaks } from "./titles.js?v=5";
+import { pcardHTML } from "./pcard.js?v=15";
+import { titleIndex, titleKey, applyTitleTweaks, bestIndex, bestLines } from "./titles.js?v=6";
 import { stateCode, stateOptions } from "./states.js?v=1";
 import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor, INDOOR_DISTANCES, indoorDistLabel, isTenYards, TEN_YARD_MAX, SIXTY_ROUND, SIXTY_MAX, sixtyBow } from "./pins-core.js?v=6";
 import { fourhPdfFromLink, parseFourhPdf, fourhRank, fourhCat } from "./fourh.js?v=2";
@@ -1195,9 +1195,11 @@ const PUBLIC_RANK = { Platinum: 0, Gold: 1, Elite: 2 };
 async function loadTitleMap() {
   try {
     const pubs = (await getDocs(collection(db, "results"))).docs.map((d) => { try { return JSON.parse(d.data().data); } catch { return null; } }).filter(Boolean);
+    teamBests = bestIndex(pubs);
     return titleIndex(pubs);
-  } catch { return new Map(); }
+  } catch { teamBests = new Map(); return new Map(); }
 }
+let teamBests = new Map(); // name key -> best scores (titles.js), for the open spots on the card
 async function teamArchers() {
   const tmap = await loadTitleMap();
   return roster.filter((a) => a.publicShow === true && !isAdultRec(a)).map((a) => {
@@ -1209,7 +1211,9 @@ async function teamArchers() {
     if (a.usaTeam) o.usa = { y: a.usaYear || "", d: a.usaDivision || "" };
     if (Array.isArray(a.records) && a.records.length) o.rec = a.records;
     if (Array.isArray(a.accomp) && a.accomp.length) o.acc = a.accomp.slice(0, 3);
-    const ti = applyTitleTweaks(tmap.get(titleKey(a.firstName, a.lastName)) || [], a.tiHide, a.tiEdit);
+    // Titles, then best scores for whatever spots are left (the card puts the family's own lines before the best scores).
+    const tk = titleKey(a.firstName, a.lastName);
+    const ti = applyTitleTweaks([...(tmap.get(tk) || []), ...bestLines(teamBests.get(tk), lbBow(a.division) === "Fixed Pins" ? "Bowhunter" : lbBow(a.division), 10)], a.tiHide, a.tiEdit);
     if (ti && ti.length) o.ti = ti;
     if (teamSettings.detail === "full") o.division = a.division || "";
     if (stateCode(a.state)) o.st = stateCode(a.state);
@@ -3999,7 +4003,7 @@ async function loadAccReqs() {
 // Changes the family asked for to the automatic titles (hide / reword).
 function tiChangeText(r) {
   const hide = Array.isArray(r.hide) ? r.hide : [], edit = r.edit && typeof r.edit === "object" ? r.edit : {};
-  const nice = (id) => esc(String(id).split("|").slice(1).join(" ") + " (" + String(id).split("|")[0] + ")");
+  const nice = (id) => String(id).startsWith("best|") ? esc(`best ${String(id).slice(5).toUpperCase()} score line`) : esc(String(id).split("|").slice(1).join(" ") + " (" + String(id).split("|")[0] + ")");
   const parts = [...hide.map((id) => `<li>Remove automatic title: ${nice(id)}</li>`), ...Object.entries(edit).map(([id, t]) => `<li>Reword ${nice(id)} to “${esc(t)}”</li>`)];
   return parts.length ? `<ul class="acc-req-lines acc-req-ti">${parts.join("")}</ul>` : "";
 }
