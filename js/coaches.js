@@ -208,7 +208,7 @@ function openTab(name) {
   history.replaceState(null, "", "#" + name);
   lastInGroup[g] = name;
   setTimeout(groupState, 0);
-  ({ inbox: loadInbox, roster: loadRoster, signups: loadSignups, events: loadEvents, pins: loadPins, tournaments: loadTournaments, photos: loadPhotos, coaches: loadCoaches, shop: loadShop, corner: loadCorner, logins: loadAccess,
+  ({ inbox: loadInbox, roster: loadRoster, signups: loadSignups, events: loadEvents, pins: loadPins, tournaments: () => { loadTournaments(); loadRefreshLog(); }, photos: loadPhotos, coaches: loadCoaches, shop: loadShop, corner: loadCorner, logins: loadAccess,
     teampage: loadRoster, challenges: loadRoster, prices: loadPrices, income: loadRoster, members: loadMembers, stats: loadStats }[name] || (() => {}))();
 }
 // A group opens the tab you last used in it (or its first tab).
@@ -2242,7 +2242,10 @@ async function showResults(id, quiet) {
     const { sections } = await pullResults(t);
     applyRoundFix(t, sections);
     renderSections(sections);
-    await publishResults(t, sections);
+    const d = await publishResults(t, sections);
+    const line = diffLine(d);
+    if (line) { $("#results-updated").innerHTML = `${esc($("#results-updated").textContent)} · <b class="rf-hit">${esc(line)}</b>`; }
+    else if (d) $("#results-updated").textContent += " · nothing new";
   } catch (err) {
     $("#results-body").innerHTML = `<p class="empty">Couldn't load results: ${esc(err.message)}</p>`;
   }
@@ -2366,8 +2369,39 @@ async function publishResults(t, sections) {
     alias: Object.fromEntries(withRows.flatMap((s) => s.rows.filter((r) => r.listedAs).map((r) => [nameKey(r.listedAs, ""), r.name]))),
     updated: new Date().toISOString()
   };
-  try { await writePublic(t.id, payload, true); autoTournamentPins().catch(() => {}); } catch (err) { flash("Results loaded, but the public copy didn't save: " + err.message, "err"); }
+  let saved = null;
+  try { await writePublic(t.id, payload, true); saved = publicCopy && publicCopy.id === t.id ? publicCopy.payload : payload; autoTournamentPins().catch(() => {}); } catch (err) { flash("Results loaded, but the public copy didn't save: " + err.message, "err"); }
   showPublicControls(publicCopy && publicCopy.id === t.id ? publicCopy.payload : payload);
+  return saved ? resultsDiff(prev, saved) : null;
+}
+/* What a refresh found: compare the saved public copy before and after (parent archers are private on both sides). */
+function resultsDiff(before, after) {
+  const rowsOf = (p) => (p && p.sections || []).flatMap((s) => (s.rows || []).map((r) => ({ ...r, sec: s.name })));
+  const was = rowsOf(before), now = rowsOf(after);
+  const k = (r) => `${r.sec}|${r.name}|${r.cat || ""}`;
+  const old = new Map(was.map((r) => [k(r), r])), oldNames = new Set(was.map((r) => r.name)), newNames = new Set(now.map((r) => r.name));
+  const place = (r) => r.finish || (r.rank ? String(r.rank) : "");
+  const d = { added: [], scores: [], places: [], gone: [] };
+  for (const r of now) {
+    const o = old.get(k(r));
+    if (!o) { if (!oldNames.has(r.name)) d.added.push(r); continue; }
+    if ((Number(r.total) || 0) !== (Number(o.total) || 0) || (Number(r.inner) || 0) !== (Number(o.inner) || 0)) d.scores.push({ r, o });
+    if (place(r) !== place(o) && place(r)) d.places.push({ r, o });
+  }
+  for (const r of was) if (!newNames.has(r.name) && !d.gone.some((x) => x.name === r.name)) d.gone.push(r);
+  // An archer is listed once in "new" even if they shot more than one event.
+  d.added = d.added.filter((r, i, a) => a.findIndex((x) => x.name === r.name) === i);
+  d.n = d.added.length + d.scores.length + d.places.length + d.gone.length;
+  return d;
+}
+const placeTxt = (r) => r.finish ? String(r.finish) : r.rank ? ordinal(r.rank) : "—";
+function diffLine(d) {
+  if (!d || !d.n) return "";
+  const nm = (list) => list.slice(0, 3).map((x) => (x.r || x).name.split(" ")[0]).join(", ") + (list.length > 3 ? "…" : "");
+  return [d.added.length && `${d.added.length} new archer${d.added.length === 1 ? "" : "s"} (${nm(d.added)})`,
+    d.scores.length && `${d.scores.length} score${d.scores.length === 1 ? "" : "s"} updated`,
+    d.places.length && `${d.places.length} place${d.places.length === 1 ? "" : "s"} changed`,
+    d.gone.length && `${d.gone.length} no longer listed (${nm(d.gone)})`].filter(Boolean).join(", ");
 }
 function showPublicControls(p) {
   $("#pub-tools").hidden = false;
@@ -3550,22 +3584,63 @@ $("#remind-close").addEventListener("click", () => $("#remind-dialog").close());
 // Pull every tournament again and update its public copy (picks up round-by-round scores).
 $("#tourn-refresh").addEventListener("click", async (e) => {
   const btn = e.currentTarget, note = $("#tourn-refresh-note");
-  btn.disabled = true;
-  let ok = 0, bad = 0;
+  btn.disabled = true; btn.textContent = "↻ Refreshing…";
+  let ok = 0;
+  const t0 = Date.now(), found = [], failed = [], same = [];
+  // Archers who already had a result anywhere (to tag someone's first result on the Results page).
+  const everywhere = new Set();
+  try { (await getDocs(collection(db, "results"))).docs.forEach((x) => { try { (JSON.parse(x.data().data || "{}").sections || []).forEach((s) => (s.rows || []).forEach((r) => everywhere.add(r.name))); } catch { /* */ } }); } catch { /* */ }
+  $("#rf-sum").hidden = true;
   for (const [i, t] of tournaments.entries()) {
-    note.textContent = `Refreshing ${i + 1} of ${tournaments.length}: ${t.name}…`;
+    const nA = found.reduce((s2, f) => s2 + f.d.added.length, 0), nS = found.reduce((s2, f) => s2 + f.d.scores.length, 0);
+    note.innerHTML = `Checking ${i + 1} of ${tournaments.length}: ${esc(t.name)}…<span class="rf-prog"><i style="width:${Math.round((i / tournaments.length) * 100)}%"></i></span>${nA || nS ? `<span class="rf-so">Found so far: <b>${nA} new archer${nA === 1 ? "" : "s"}</b> · <b>${nS} score update${nS === 1 ? "" : "s"}</b></span>` : ""}`;
     if (t.source === "eosweb" || t.source === "lfaa" || t.source === "4h" || t.source === "s3da") { ok++; continue; } // saved copy of an old eyesonscore.com page
     try {
       const { sections } = await pullResults(t);
       applyRoundFix(t, sections);
-      await publishResults(t, sections);
+      const d = await publishResults(t, sections);
       ok++;
-    } catch { bad++; }
+      if (d && d.n) found.push({ t: { id: t.id, name: t.name }, d }); else same.push(t.name);
+    } catch { failed.push({ id: t.id, name: t.name }); }
   }
   $("#pub-tools").hidden = true;
-  note.textContent = `Done: ${ok} tournament${ok === 1 ? "" : "s"} refreshed${bad ? `, ${bad} couldn't be reached (try again later)` : ""}.`;
-  btn.disabled = false;
+  const firsts = new Set();
+  found.forEach((f) => f.d.added.forEach((r) => { if (!everywhere.has(r.name)) firsts.add(r.name); }));
+  const log = { at: new Date().toISOString(), by: auth.currentUser.email, secs: Math.round((Date.now() - t0) / 1000), checked: tournaments.length, same: same.length,
+    failed, firsts: [...firsts],
+    found: found.map(({ t, d }) => ({ t, added: d.added.map((r) => ({ name: r.name, cat: r.cat || "", sec: r.sec, place: placeTxt(r), of: r.of || "", total: r.total })),
+      scores: d.scores.map(({ r, o }) => ({ name: r.name, sec: r.sec, from: o.total, to: r.total, fromX: o.inner, toX: r.inner, more: (Number(r.arrows) || 0) > (Number(o.arrows) || 0) })),
+      places: d.places.map(({ r, o }) => ({ name: r.name, sec: r.sec, from: placeTxt(o), to: placeTxt(r), of: r.of || "" })),
+      gone: d.gone.map((r) => ({ name: r.name, sec: r.sec })) })) };
+  note.textContent = "Pulls every tournament again, including each round's score for USA Archery shoots.";
+  renderRefreshLog(log);
+  setDoc(doc(db, "site", "refreshlog"), { json: JSON.stringify(log).slice(0, 900000), updatedAt: serverTimestamp() }).catch(() => {});
+  btn.disabled = false; btn.textContent = "↻ Refresh all results";
 });
+/* The summary of the last "Refresh all results" (stays until the next one, for every coach). */
+function renderRefreshLog(log) {
+  const box = $("#rf-sum"); if (!box || !log) return;
+  const all = (k) => log.found.flatMap((f) => f[k].map((x) => ({ ...x, t: f.t })));
+  const added = all("added"), scores = all("scores"), places = all("places"), gone = all("gone");
+  const when = new Date(log.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const open = (t) => `<button type="button" class="link-btn" data-rf-open="${esc(t.id)}">Open →</button>`;
+  const grp = (ic, title, list, row) => list.length ? `<div class="rf-grp"><div class="rf-gh"><span>${ic}</span><b>${title}</b><span class="rf-n">${list.length}</span></div>${list.map(row).join("")}</div>` : "";
+  const nT = log.found.length;
+  box.innerHTML = `<div class="rf-head"><h3>${nT ? `✓ Refresh done: ${nT} tournament${nT === 1 ? "" : "s"} had something new` : `✓ Checked ${log.checked} tournaments. Everything was already up to date.`}</h3>
+      <span class="muted-s">Last refresh ${esc(when)} · ${esc(log.by || "")} · took ${log.secs}s</span></div>
+    ${nT || log.failed.length ? `<div class="rf-tiles"><div class="g"><b>${added.length}</b><span>new archers found</span></div><div class="g"><b>${scores.length}</b><span>scores updated</span></div>
+      <div class="y"><b>${places.length}</b><span>places changed</span></div><div><b>${log.same}</b><span>no changes</span></div>${log.failed.length ? `<div class="r"><b>${log.failed.length}</b><span>couldn't be reached</span></div>` : ""}</div>` : ""}
+    ${grp("🆕", "New SPIDERx archers found", added, (x) => `<div class="rf-r"><span><b>${esc(x.name)}</b>${(log.firsts || []).includes(x.name) ? `<span class="rf-first">first result</span>` : ""}</span><span>${esc(x.t.name)}</span><span>${esc([x.cat || x.sec, x.place !== "—" ? x.place + (x.of ? " of " + x.of : "") : "", x.total ? String(x.total) : ""].filter(Boolean).join(" · "))}</span>${open(x.t)}</div>`)}
+    ${grp("🔁", "Scores updated", scores, (x) => `<div class="rf-r"><span><b>${esc(x.name)}</b></span><span>${esc(x.t.name)}</span><span>${x.from !== x.to ? `${esc(String(x.from ?? 0))} → <b class="rf-up">${esc(String(x.to))}</b>` : `X's ${esc(String(x.fromX ?? 0))} → <b class="rf-up">${esc(String(x.toX))}</b>`}${x.more ? " · new round posted" : ""}</span>${open(x.t)}</div>`)}
+    ${grp("🏅", "Places changed", places, (x) => `<div class="rf-r"><span><b>${esc(x.name)}</b></span><span>${esc(x.t.name)}</span><span>${esc(x.from)} → <b class="rf-up">${esc(x.to)}</b>${x.of ? " of " + esc(String(x.of)) : ""}</span>${open(x.t)}</div>`)}
+    ${grp("➖", "No longer listed", gone, (x) => `<div class="rf-r"><span><b>${esc(x.name)}</b></span><span>${esc(x.t.name)}</span><span class="muted-s">Not on these results anymore (name changed or removed by the host)</span>${open(x.t)}</div>`)}
+    ${grp("⚠️", "Couldn't be reached", log.failed, (x) => `<div class="rf-r"><span>—</span><span>${esc(x.name)}</span><span class="muted-s">The results site didn't answer. Try again later.</span>${open(x)}</div>`)}`;
+  box.hidden = false;
+}
+async function loadRefreshLog() {
+  try { const snap = await getDoc(doc(db, "site", "refreshlog")); if (snap.exists() && snap.data().json) renderRefreshLog(JSON.parse(snap.data().json)); } catch { /* */ }
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-rf-open]"); if (b) showResults(b.dataset.rfOpen); });
 
 /* ---------- My Archers logins: requests from any email, approved by a coach ---------- */
 // accessreqs/{uid}: what the person typed (name, email, Parent or Self, archer names). access/{uid}: the archers a coach approved.
