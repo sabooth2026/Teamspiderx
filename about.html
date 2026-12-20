@@ -28,7 +28,7 @@
 <meta name="apple-mobile-web-app-title" content="SPIDERx">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#0A0A0A">
-<link rel="stylesheet" href="css/style.css?v=150">
+<link rel="stylesheet" href="css/style.css?v=151">
 </head>
 <body>
 
@@ -162,7 +162,7 @@
 </footer>
 <script>fetch("https://firestore.googleapis.com/v1/projects/teamspiderx-e6648/databases/(default)/documents/site/packet").then((r) => r.ok ? r.json() : null).then((d) => { const u = d && d.fields && d.fields.url && d.fields.url.stringValue; if (u) document.querySelectorAll("[data-packet]").forEach((l) => { l.href = u; }); }).catch(() => {});</script>
 <script src="js/prices.js?v=1" defer></script>
-<script src="js/photos.js?v=2" defer></script>
+<script src="js/photos.js?v=3" defer></script>
 <script src="js/socials.js?v=1" defer></script>
 <script>try { if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } catch (e) {}</script>
 </body>
