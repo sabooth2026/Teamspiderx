@@ -2457,7 +2457,7 @@ const SC_Q = [
 ];
 const SC_BY = new Map(SC_Q.flatMap(([, l]) => l.map((x) => [x[0], x])));
 const scType = (t, cap) => /3D/i.test(t.name || "") ? "3D" : /indoor|vegas|ringer|lancaster/i.test(t.name || "") || t.source === "tfaa" ? "Indoor" : /outdoor|target nationals|u\.?s\.? open|field/i.test(t.name || "") || cap > 900 ? "Outdoor" : cap && cap <= 600 ? "Indoor" : "Outdoor";
-const SC_BUCKETS = [150, 240, 300, 330, 360, 420, 600, 660, 720, 900, 1200, 1440];
+const SC_BUCKETS = [150, 240, 300, 330, 360, 420, 600, 720, 900, 1200, 1440];
 // One entry per tournament: the archer's main row, their division's field in that event, and the round it was shot on.
 function scoutEvents(key) {
   const p = arPeople.get(key);
@@ -2467,7 +2467,7 @@ function scoutEvents(key) {
   return [...byT.values()].map((hits) => {
     const q = hits.find((h) => !h.s.bracket) || hits[0], b = hits.find((h) => h.s.bracket && h.o.f), t = q.t, me = fatRow(q.o);
     const field = q.s.rows.filter((o) => (o.c || "") === (q.o.c || "") && o.t > 0).map(fatRow);
-    const cap = Math.max(0, ...q.s.rows.map((o) => o.t || 0));
+    const cap = Math.max(0, ...field.map((r) => r.total)) || Math.max(0, ...q.s.rows.map((o) => o.t || 0)); // the division's own round (youth often shoot fewer arrows)
     const bucket = SC_BUCKETS.find((x) => cap <= x) || Math.ceil(cap / 100) * 100;
     const tot = field.map((r) => r.total).sort((x, y) => y - x);
     const avg = tot.length ? Math.round(tot.reduce((x, y) => x + y, 0) / tot.length) : 0;
@@ -2538,7 +2538,7 @@ function scoutBlock(sm) {
     <div class="sc-t"><b>${sm.best.me.total}${sm.best.me.inner ? `<small> · ${sm.best.me.inner}X</small>` : ""}</b><span>Best · ${esc(scYear(sm.best.t))}</span></div>
     <div class="sc-t"><b class="${sm.trend == null ? "" : sm.trend >= 0 ? "sc-up" : "sc-dn"}">${sm.trend == null ? "–" : f(sm.trend)}</b><span>${sm.trend == null ? "One event" : `${esc(scYear(sm.chron[0].t))} → ${esc(scYear(sm.chron[sm.chron.length - 1].t))}`}</span></div>
     <div class="sc-t"><b>${sm.pct == null ? "–" : "Top " + sm.pct + "%"}</b><span>Average finish in division</span></div>
-    <div class="sc-t"><b>${sm.pods}</b><span>Podium${sm.pods === 1 ? "" : "s"}${sm.gap != null ? ` · ${sm.gap} pts from 3rd last time off it` : ""}</span></div>
+    <div class="sc-t"><b>${sm.pods}</b><span>Podium${sm.pods === 1 ? "" : "s"}${sm.gap != null ? ` · ${sm.gap} pts short of 3rd last time` : ""}</span></div>
   </div></div>`;
 }
 function scoutTable(evs) {
