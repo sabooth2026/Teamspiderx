@@ -2485,3 +2485,25 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .pa-wel-ico{width:72px;height:72px;border-radius:18px;display:block;margin:0 0 14px;box-shadow:0 6px 24px rgba(225,29,46,.35)}
 .pa-wel-once{background:#0B1A10;border:1px solid #166534;color:#d1fae5;border-radius:12px;padding:12px 14px;margin:14px 0 6px;font-size:14px;line-height:1.45}
 .pa-wel-once b{color:#fff}
+/* Coaches · Send an alert */
+.sa-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(260px,.8fr);gap:24px;align-items:start}
+.sa-form{display:flex;flex-direction:column;gap:12px}
+.sa-form textarea,.sa-form input,.sa-form select{width:100%;box-sizing:border-box}
+.sa-chips{display:flex;gap:7px;flex-wrap:wrap}
+.sa-chip{background:none;border:1px solid #3a3a3a;border-radius:999px;padding:7px 12px;font:600 13px Inter,system-ui,sans-serif;color:#d4d4d4;cursor:pointer}
+.sa-chip:hover{border-color:#777}.sa-chip.on{background:#E11D2E;border-color:#E11D2E;color:#fff}
+.sa-chip em{font-style:normal;background:#262626;border-radius:999px;padding:0 7px;margin-left:4px;font-size:11.5px}.sa-chip.on em{background:rgba(0,0,0,.25)}
+.sa-sel{background:#000;border:1px solid #3a3a3a;border-radius:999px;padding:6px 10px;color:#d4d4d4;font:600 13px Inter,system-ui,sans-serif;width:auto!important}.sa-sel.on{border-color:#E11D2E;color:#fff}
+.sa-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px 12px;max-height:220px;overflow:auto;border:1px solid #262626;border-radius:10px;padding:10px;margin-top:8px}
+.sa-pk{font-size:13px;display:flex;gap:6px;align-items:center}
+.sa-when{display:flex;gap:8px}.sa-when select{width:auto!important}
+.sa-sum{background:#0B1A10;border:1px solid #166534;color:#d1fae5;border-radius:10px;padding:10px 12px;font-size:13.5px;margin:0}
+.sa-prev{background:linear-gradient(170deg,#312e81,#111827);border-radius:18px;padding:18px 14px;min-height:90px}
+.sa-nt{display:flex;gap:9px;background:rgba(40,40,45,.9);border-radius:14px;padding:10px 11px}
+.sa-nt img{border-radius:7px;flex:none}.sa-nt b{font-size:12.5px;display:flex;justify-content:space-between;gap:8px}.sa-nt b span{font-weight:400;color:#aaa;font-size:11px}
+.sa-nt p{margin:3px 0 0;font-size:12.5px;color:#ddd;line-height:1.35;white-space:pre-wrap}
+.sa-log{list-style:none;margin:0;padding:0}.sa-log li{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid #1f1f1f;font-size:13.5px}
+@media (max-width:800px){.sa-grid{grid-template-columns:1fr}}
+.pa-al-locs{border:1px solid #262626;border-radius:12px;padding:10px 12px;margin:8px 0;display:flex;flex-direction:column;gap:6px}
+.pa-al-locs .pa-lab{margin:0 0 2px}
+.pa-al-loc{display:flex;gap:8px;align-items:center;font-size:14px}
