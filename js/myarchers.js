@@ -1342,12 +1342,12 @@ function pricesPanel() {
     <p class="muted-s">Parents who shoot are free. Organization memberships and tournament entry fees aren't included. Pay or renew in OrgMyRange. <a href="about.html#prices" target="_blank" rel="noopener">See what's included →</a></p></div>`;
 }
 function msgPanel(fam) {
-  if (msgSent) return `<div class="pa-msg"><p class="pa-sent" role="status">✓ Sent. A coach will reply by email to <strong>${esc(msgSent)}</strong>.</p>
+  if (msgSent) return `<div class="pa-msg"><p class="pa-sent" role="status">✓ Sent to the coaches. A coach will get back to you at <strong>${esc(msgSent)}</strong>.</p>
     <button type="button" class="link-btn" data-msgnew>Send another message</button></div>`;
   return `<form class="pa-msg" id="pa-msg" novalidate><h3 class="pa-mrow-h">Message the coaches</h3>
     <label class="pa-msg-lab">About<select name="about">${[...fam.map((k) => k.firstName), "Membership", "Something else"].map((t) => `<option>${esc(t)}</option>`).join("")}</select></label>
     <label class="pa-msg-lab">Message<textarea name="text" maxlength="1000" rows="4" required placeholder="Questions, schedule changes, anything for the coaches…"></textarea></label>
-    <p class="muted-s">The coaches see it on their Inbox and reply by email to ${esc(String(viewer.email || ""))}.</p>
+    <p class="muted-s">It goes to the coaches' Inbox on the website. A coach will get back to you at ${esc(String(viewer.email || ""))}.</p>
     <div class="pa-bday-acts"><button class="btn btn-red btn-sm" type="submit">Send</button><button type="button" class="link-btn" data-msgopen>Cancel</button></div>
     <p class="join-error" id="pa-msg-err" role="alert" hidden></p></form>`;
 }
