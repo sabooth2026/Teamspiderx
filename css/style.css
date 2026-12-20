@@ -2449,3 +2449,24 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .sc-card .lab{font:700 12px var(--font-display,'Barlow Condensed',sans-serif);letter-spacing:.12em;text-transform:uppercase;color:#8a8a8a}
 .sc-two{display:grid;grid-template-columns:1fr 1fr;gap:14px}.sc-sub{margin:0 0 8px;font:800 18px var(--font-display,'Barlow Condensed',sans-serif);text-transform:uppercase}
 @media (max-width:760px){.sc-r{grid-template-columns:1fr 1fr}.sc-h{display:none}.sc-two{grid-template-columns:1fr}.sc-qrow{grid-template-columns:1fr}.sc-ql{line-height:1.4}}
+/* My Archers · install on the home screen */
+.pa-inst{background:linear-gradient(135deg,#1a0508,#0f0f0f);border:1px solid var(--red,#E11D2E);border-radius:16px;padding:14px 16px;margin:0 0 16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.pa-inst[hidden]{display:none}
+.pa-inst-t{display:flex;gap:12px;align-items:center;flex:1;min-width:240px}
+.pa-inst-ico{width:48px;height:48px;border-radius:12px;flex:none}
+.pa-inst h3{margin:0;font:800 19px/1.05 var(--font-display,'Barlow Condensed',sans-serif);text-transform:uppercase}
+.pa-inst p{margin:3px 0 0;font-size:13px;color:#d4d4d4;line-height:1.4}
+.pa-inst-b{display:flex;gap:8px}
+.pa-inst-dlg{background:#f2f2f7;color:#000;border:0;border-radius:18px;padding:20px 18px 16px;max-width:360px;width:calc(100% - 32px)}
+.pa-inst-dlg::backdrop{background:rgba(0,0,0,.6)}
+.pa-inst-dlg h3{margin:0 0 12px;font:700 18px Inter,system-ui,sans-serif}
+.pa-inst-dlg ol{list-style:none;margin:0 0 14px;padding:0;display:flex;flex-direction:column;gap:12px}
+.pa-inst-dlg li{display:flex;gap:10px;align-items:center;font-size:14.5px;line-height:1.35}
+.pa-inst-n{width:24px;height:24px;border-radius:50%;background:#E11D2E;color:#fff;font:700 13px Inter,sans-serif;display:flex;align-items:center;justify-content:center;flex:none}
+.pa-sh{display:inline-flex;width:20px;height:20px;border:1.5px solid #007aff;border-radius:4px;color:#007aff;align-items:center;justify-content:center;font-size:12px;vertical-align:-4px}
+.pa-inst-dlg .btn{width:100%}
+.pa-inst-arrow{text-align:center;color:#007aff;font-size:24px;margin-top:6px}
+@media (min-width:700px){.pa-inst-dlg{margin:auto}}
+@media (max-width:699px){.pa-inst-dlg{margin:auto auto 12px}}
+.pa-offline{position:fixed;left:12px;right:12px;bottom:12px;z-index:60;background:#2A1F05;border:1px solid #FACC15;color:#FDE68A;border-radius:12px;padding:10px 14px;font-size:13.5px;text-align:center}
+.pa-offline[hidden]{display:none}
