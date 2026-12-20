@@ -238,6 +238,14 @@ getDoc(doc(db, "site", "packet")).then((snap) => {
   const url = snap.exists() && snap.data().url;
   if (url) document.querySelectorAll("[data-packet]").forEach((l) => { l.href = url; });
 }).catch(() => {});
+// The team's locations come from Coaches Corner, so the list stays current when coaches add one.
+getDoc(doc(db, "site", "corner")).then((snap) => {
+  const sel = $("#join-loc"); if (!sel || !snap.exists()) return;
+  const locs = (JSON.parse(snap.data().data || "{}").locations || []).map((l) => String(l.name || "").trim()).filter(Boolean);
+  if (!locs.length) return;
+  const esc2 = (v) => String(v).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  sel.innerHTML = `<option value="">Choose a location…</option>${locs.map((n) => `<option>${esc2(n)}</option>`).join("")}<option value="">Not sure yet</option>`;
+}).catch(() => {});
 const form = $("#join-form");
 const err = $("#join-error");
 function fail(msg, el) { err.textContent = msg; err.hidden = false; if (el) el.focus(); }
@@ -288,6 +296,7 @@ form.addEventListener("submit", async (e) => {
     status: mode === "existing" ? "verify" : "pending", source: "website", createdAt: serverTimestamp()
   };
   if (mode === "existing" && f.accountName.value.trim()) data.accountName = f.accountName.value.trim().slice(0, 80);
+  if (f.teamLoc && f.teamLoc.value) data.teamLoc = f.teamLoc.value.slice(0, 60);
   if (adultData) Object.assign(data, adultData);
   const pay = payChoice();
   if (pay) data.pay = pay;
