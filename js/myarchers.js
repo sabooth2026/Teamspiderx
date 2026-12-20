@@ -12,7 +12,7 @@ import {
   signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail,
   GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, collection, query, where, getDocs, getDoc, doc, addDoc, setDoc, deleteDoc, updateDoc, arrayUnion, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, query, where, getDocs, getDoc, doc, addDoc, setDoc, deleteDoc, updateDoc, arrayUnion, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
 import { pcardHTML } from "./pcard.js?v=15";
 import { titleIndex, titleKey, applyTitleTweaks, bestIndex, bestLines } from "./titles.js?v=6";
@@ -22,7 +22,61 @@ import { BE_API, eosGet } from "./results-core.js?v=10";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const db = getFirestore(app);
+// Installed on the home screen: keep a copy of the family's data on the phone so it opens with no signal
+// (writes wait and send when signal is back). In a normal browser tab nothing is kept.
+const IS_APP = !!(window.navigator.standalone || matchMedia("(display-mode: standalone)").matches);
+let db;
+try { db = IS_APP ? initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }) : getFirestore(app); }
+catch { db = getFirestore(app); }
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+/* ---------- Install My Archers (home screen app) ---------- */
+let installEvt = null;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; const b = document.getElementById("pa-install"); if (b && b.hidden) installOffer(); });
+window.addEventListener("appinstalled", () => { installEvt = null; const b = document.getElementById("pa-install"); if (b) b.hidden = true; try { localStorage.setItem("spx-installed", "1"); } catch { /* */ } });
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const PHONE = IOS || /Android/i.test(navigator.userAgent);
+function installOffer() {
+  const box = document.getElementById("pa-install");
+  if (!box) return;
+  let snooze = 0, done = false;
+  try { snooze = +localStorage.getItem("spx-install-snooze") || 0; done = localStorage.getItem("spx-installed") === "1"; } catch { /* */ }
+  box.hidden = IS_APP || !PHONE || done || Date.now() - snooze < 30 * 864e5;
+  if (box.hidden) return;
+  box.innerHTML = `<div class="pa-inst-t"><img src="icon-192.png" alt="" class="pa-inst-ico" width="48" height="48"><div><h3>Put My Archers on your phone</h3>
+      <p>One tap from your home screen, full screen like an app. Your archers, scores and trip details still open with no signal at tournaments.</p></div></div>
+    <div class="pa-inst-b"><button type="button" class="btn btn-red btn-sm" data-inst="go">Install</button><button type="button" class="btn btn-outline btn-sm" data-inst="later">Not now</button></div>`;
+}
+function installSteps() {
+  const chrome = /CriOS/.test(navigator.userAgent), edge = /EdgiOS/.test(navigator.userAgent), fx = /FxiOS/.test(navigator.userAgent);
+  const share = `<span class="pa-sh" aria-hidden="true">⬆</span>`;
+  const steps = IOS ? [
+      chrome || edge ? `Tap ${share} <b>Share</b> at the top right, next to the address bar` : fx ? `Tap the <b>☰ menu</b>, then <b>Share</b> ${share}` : `Tap ${share} <b>Share</b> at the bottom of Safari`,
+      `Scroll down and tap <b>Add to Home Screen</b>`, `Tap <b>Add</b>. Open <b>My Archers</b> from the new spider icon and sign in once more with your email and password`]
+    : [`Tap the <b>⋮ menu</b> at the top right of the browser`, `Tap <b>Install app</b> or <b>Add to Home screen</b>`, `Open <b>My Archers</b> from your home screen`];
+  let d = document.getElementById("pa-inst-dlg");
+  if (!d) { d = document.createElement("dialog"); d.id = "pa-inst-dlg"; d.className = "pa-inst-dlg"; document.body.appendChild(d); }
+  d.innerHTML = `<h3>${IOS ? "Add My Archers to your Home Screen" : "Install My Archers"}</h3>
+    <ol>${steps.map((x, i) => `<li><span class="pa-inst-n">${i + 1}</span><span>${x}</span></li>`).join("")}</ol>
+    <button type="button" class="btn btn-red" data-inst="close">Got it</button>${IOS && !chrome && !edge && !fx ? `<div class="pa-inst-arrow" aria-hidden="true">↓</div>` : ""}`;
+  d.showModal();
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-inst]");
+  if (!b) return;
+  const k = b.dataset.inst;
+  if (k === "close") return document.getElementById("pa-inst-dlg").close();
+  if (k === "later") { try { localStorage.setItem("spx-install-snooze", String(Date.now())); } catch { /* */ } document.getElementById("pa-install").hidden = true; return; }
+  if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice.catch(() => null); installEvt = null; if (r && r.outcome === "accepted") document.getElementById("pa-install").hidden = true; return; }
+  installSteps();
+});
+// No signal: say so, and say that changes will send later.
+function offlineBar() {
+  let el = document.getElementById("pa-offline");
+  if (!el) { el = document.createElement("div"); el.id = "pa-offline"; el.className = "pa-offline"; el.setAttribute("role", "status"); el.textContent = "No signal: showing what's saved on this phone. Changes send when you're back online."; document.body.appendChild(el); }
+  el.hidden = navigator.onLine;
+}
+window.addEventListener("online", offlineBar); window.addEventListener("offline", offlineBar);
+setTimeout(offlineBar, 0);
 
 const RESULTS_URL = "https://firestore.googleapis.com/v1/projects/teamspiderx-e6648/databases/(default)/documents/results?pageSize=300";
 const ORGMYRANGE = "https://orgmyrange.com/texas_archery/cgi-bin/reservation_login.cgi";
@@ -57,7 +111,7 @@ function signInView(msg) {
     ${create || renewOpen ? "" : `<p class="pa-tagline">Next-gen archer management for SPIDERx families</p>`}
     <p class="lead">${create ? "Use any email. If it's not the one on the roster, a coach approves it once." : renewOpen ? "Use the email you gave the team. Your archers and details are filled in for you to check." : "For SPIDERx parents, family and archers."}</p>
     <button class="pa-google" type="button" data-google>${GOOGLE_SVG}<span>Continue with Google</span></button>
-    ${(window.navigator.standalone || matchMedia("(display-mode: standalone)").matches) && /iPhone|iPad|iPod/.test(navigator.userAgent) ? `<p class="muted-s pa-app-note">In the Team SPIDERx app on iPhone, email and password sign-in works best. If Google doesn't bring you back here, use your email instead.</p>` : ""}
+    ${(window.navigator.standalone || matchMedia("(display-mode: standalone)").matches) && /iPhone|iPad|iPod/.test(navigator.userAgent) ? `<p class="muted-s pa-app-note">In the My Archers app on iPhone, email and password sign-in works best. If Google doesn't bring you back here, use your email instead.</p>` : ""}
     <div class="pa-or">or use your email</div>
     <form id="pa-pwform" novalidate>
       <label class="field"><span>Email</span><input type="email" name="email" autocomplete="email" required maxlength="120" value="${esc(saved)}"></label>
@@ -2335,6 +2389,7 @@ function render() {
       <p class="muted">${coachView ? "" : `Signed in as ${esc(viewer.email)} · `}<button type="button" class="link-btn" data-signout>Sign out</button></p></div>
     <div class="pa-tabs" role="tablist" aria-label="Choose archer or family">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur && paTab !== "family" && paTab !== "trips"}" data-kid="${i}">${esc(k.firstName)}${isAdultRec(k) ? " · adult" : ""}${flagImg(k.state)}</button>`).join("")}<button type="button" role="tab" class="pa-famtab" aria-selected="${paTab === "family"}" data-patab="family"><span aria-hidden="true">👪</span> Family</button>${coachView ? "" : `<button type="button" role="tab" class="pa-triptab" aria-selected="${paTab === "trips"}" data-patab="trips"><span aria-hidden="true">🗓</span> My tournaments</button>`}</div>
   </div>
+  ${coachView ? "" : `<div id="pa-install" class="pa-inst" hidden></div>`}
   ${expiryAlert()}
   ${memNumAlert()}
   ${tabBar()}
@@ -2426,6 +2481,7 @@ function render() {
   <div data-pt="family">${cardOrdersBlock()}</div>`;
   root.dataset.patab = paTab;
   fillPacket();
+  installOffer();
 }
 // Scores can only be saved by a parent signed in with the emailed link (that confirms the email).
 const saveError = (ex) => ex && ex.code === "permission-denied"
