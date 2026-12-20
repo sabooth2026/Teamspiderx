@@ -20,13 +20,43 @@
     if (el.tagName === "IMG") el.src = src;
     else el.style.backgroundImage = "url('" + src + "')";
   }
+  // Show the photo at zoom z (1 = just covers the box) with point x%, y% of the spare room left/top, like background-position.
+  function frame(el, x, y, z) {
+    var src = el.tagName === "IMG" ? el.src || el.currentSrc : (getComputedStyle(el).backgroundImage.match(/url\(["']?(.*?)["']?\)/) || [])[1];
+    if (!src) return;
+    if (z <= 1.001) {
+      if (el.tagName === "IMG") el.style.objectPosition = x + "% " + y + "%";
+      else { el.style.backgroundSize = "cover"; el.style.backgroundPosition = x + "% " + y + "%"; }
+      return;
+    }
+    var im = new Image();
+    im.onload = function () {
+      if (el.tagName === "IMG") { el.style.backgroundImage = "url('" + src + "')"; el.style.backgroundRepeat = "no-repeat"; el.src = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"; }
+      function fit() {
+        var W = el.clientWidth, H = el.clientHeight; if (!W || !H) return;
+        var sc = Math.max(W / im.naturalWidth, H / im.naturalHeight) * z, dw = im.naturalWidth * sc, dh = im.naturalHeight * sc;
+        el.style.backgroundSize = dw + "px " + dh + "px";
+        el.style.backgroundPosition = ((W - dw) * x / 100) + "px " + ((H - dh) * y / 100) + "px";
+      }
+      fit();
+      if (window.ResizeObserver) new ResizeObserver(fit).observe(el); else window.addEventListener("resize", fit);
+    };
+    im.src = src;
+  }
   Promise.all([get("photos"), get("photoblock")]).then(function (res) {
     var photos = res[0], block = res[1];
     if (photos && photos.fields) {
       Object.keys(photos.fields).forEach(function (key) {
         var src = photos.fields[key].stringValue;
-        if (!src) return;
+        if (!src || key.indexOf("__pos") > 0) return;
         document.querySelectorAll('[data-photo="' + key + '"]').forEach(function (el) { setSrc(el, src); });
+      });
+      // Framing coaches set in Coaches → Website → Photos → Adjust: "x,y,zoom" (x, y 0–100; zoom 1–3).
+      Object.keys(photos.fields).forEach(function (k) {
+        if (k.slice(-5) !== "__pos") return;
+        var p = String(photos.fields[k].stringValue || "").split(",").map(Number);
+        if (p.length < 3 || p.some(isNaN)) return;
+        document.querySelectorAll('[data-photo="' + k.slice(0, -5) + '"]').forEach(function (el) { frame(el, p[0], p[1], p[2]); });
       });
     }
     var keys = [];

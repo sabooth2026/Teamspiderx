@@ -2630,13 +2630,13 @@ async function loadPhotos() {
   photoMap = (snap.exists() && snap.data()) || {};
   $("#photo-groups").innerHTML = PHOTO_SLOTS.map((g) => `
     <section class="photo-group"><h4>${esc(g.group)}</h4><div class="photo-grid">
-      ${g.items.map(([key, label]) => `
+      ${g.items.map(([key, label]) => `<div class="photo-cell">
         <label class="photo-slot">
-          <span class="photo-thumb" style="background-image:url('${esc(photoMap[key] || window.DEFAULT_PHOTOS[key] || "")}')"></span>
+          <span class="photo-thumb" style="background-image:url('${esc(photoMap[key] || window.DEFAULT_PHOTOS[key] || "")}')${photoMap[key + "__pos"] ? `;background-position:${esc(photoMap[key + "__pos"].split(",").slice(0, 2).map((n) => n + "%").join(" "))}` : ""}"></span>
           <span class="photo-label">${esc(label)}</span>
           <span class="photo-btn">${photoMap[key] ? "Replace" : "Upload"}</span>
           <input type="file" accept="image/*" data-slot="${esc(key)}" hidden>
-        </label>`).join("")}
+        </label>${frameFor(key) && (photoMap[key] || window.DEFAULT_PHOTOS[key]) ? `<button type="button" class="link-btn photo-adj" data-adj="${esc(key)}" data-adj-label="${esc(label)}">⤧ Adjust${photoMap[key + "__pos"] ? " ✓" : ""}</button>` : ""}</div>`).join("")}
     </div></section>`).join("");
 }
 
@@ -5542,5 +5542,80 @@ if ($("#pr-form")) {
       await setDoc(doc(db, "site", "pricing"), { json: JSON.stringify(d), updatedAt: serverTimestamp(), updatedBy: auth.currentUser.email });
       $("#pr-msg").textContent = "Saved ✓ · live on the website";
     } catch (err) { $("#pr-msg").textContent = "Couldn't save: " + err.message; }
+  });
+}
+
+/* ---------- Photos → Adjust: zoom and move a photo inside its spot (saved as site/photos "{key}__pos" = "x,y,zoom"; js/photos.js applies it) ---------- */
+// Size of each photo spot on the live site, on a computer and on a phone, and where the photo sits by default.
+const PHOTO_FRAMES = {
+  "hero": { f: [[1280, 560], [386, 560]], d: [75, 35] },
+  "program-elite": { f: [[574, 438], [344, 438]], d: [50, 50] },
+  "program-youth": { f: [[574, 438], [344, 438]], d: [50, 20] },
+  "about-hero": { f: [[1276, 620], [386, 677]], d: [70, 30] },
+  "about-friends": { f: [[230, 345], [344, 300]], d: [50, 15] },
+  "usa": { f: [[160, 160]], d: [50, 20], round: true }
+};
+function frameFor(key) { return PHOTO_FRAMES[key] || (key.startsWith("usa-") ? PHOTO_FRAMES.usa : null); }
+let adj = null;
+function adjDraw() {
+  if (!adj || !adj.img.naturalWidth) return;
+  const { img, x, y, z } = adj;
+  document.querySelectorAll("#adj-frames .adj-frame").forEach((fr) => {
+    const W = +fr.dataset.w, H = +fr.dataset.h;
+    const sc = Math.max(W / img.naturalWidth, H / img.naturalHeight) * z, dw = img.naturalWidth * sc, dh = img.naturalHeight * sc;
+    const box = fr.querySelector(".adj-box"), k = box.clientWidth / W;
+    box.style.backgroundImage = `url('${adj.src}')`;
+    box.style.backgroundSize = `${dw * k}px ${dh * k}px`;
+    box.style.backgroundPosition = `${(W - dw) * x / 100 * k}px ${(H - dh) * y / 100 * k}px`;
+  });
+  $("#adj-z").value = Math.round(z * 100); $("#adj-x").value = x; $("#adj-y").value = y;
+  $("#adj-zv").textContent = Math.round(z * 100) + "%";
+}
+function adjOpen(key, label) {
+  const fr = frameFor(key), src = photoMap[key] || window.DEFAULT_PHOTOS[key];
+  const p = String(photoMap[key + "__pos"] || "").split(",").map(Number);
+  adj = { key, src, x: p.length === 3 ? p[0] : fr.d[0], y: p.length === 3 ? p[1] : fr.d[1], z: p.length === 3 ? p[2] : 1, img: new Image(), fr };
+  $("#adj-title").textContent = "Adjust: " + label;
+  $("#adj-frames").innerHTML = fr.f.map(([W, H], i) => {
+    const max = fr.f.length === 1 ? 260 : i === 0 ? 520 : 170, k = Math.min(max / W, 300 / H);
+    return `<figure class="adj-frame" data-w="${W}" data-h="${H}"><div class="adj-box${fr.round ? " is-round" : ""}" style="width:${Math.round(W * k)}px;height:${Math.round(H * k)}px"></div>
+      <figcaption>${fr.f.length === 1 ? "On the website" : i === 0 ? "On a computer" : "On a phone"}</figcaption></figure>`;
+  }).join("");
+  $("#adj-msg").textContent = "";
+  adj.img.onload = adjDraw; adj.img.src = src;
+  $("#adj-dialog").showModal();
+}
+function adjSet(o) { Object.assign(adj, o); adj.x = Math.max(0, Math.min(100, adj.x)); adj.y = Math.max(0, Math.min(100, adj.y)); adj.z = Math.max(1, Math.min(3, adj.z)); adjDraw(); }
+if ($("#adj-dialog")) {
+  $("#photo-groups").addEventListener("click", (e) => { const b = e.target.closest("[data-adj]"); if (b) adjOpen(b.dataset.adj, b.dataset.adjLabel); });
+  $("#adj-z").addEventListener("input", (e) => adjSet({ z: e.target.value / 100 }));
+  $("#adj-x").addEventListener("input", (e) => adjSet({ x: +e.target.value }));
+  $("#adj-y").addEventListener("input", (e) => adjSet({ y: +e.target.value }));
+  document.querySelectorAll("[data-adj-nudge]").forEach((b) => b.addEventListener("click", () => {
+    const [k, d] = b.dataset.adjNudge.split(":"); adjSet({ [k]: k === "z" ? adj.z + d / 100 : adj[k] + +d });
+  }));
+  $("#adj-reset").addEventListener("click", () => adjSet({ x: adj.fr.d[0], y: adj.fr.d[1], z: 1 }));
+  // Drag a preview to move the photo; scroll or pinch on it to zoom.
+  let drag = null;
+  $("#adj-frames").addEventListener("pointerdown", (e) => {
+    const fr = e.target.closest(".adj-frame"); if (!fr) return;
+    const box = fr.querySelector(".adj-box"), W = +fr.dataset.w, H = +fr.dataset.h, k = box.clientWidth / W;
+    const sc = Math.max(W / adj.img.naturalWidth, H / adj.img.naturalHeight) * adj.z;
+    drag = { sx: e.clientX, sy: e.clientY, x: adj.x, y: adj.y, rx: (W - adj.img.naturalWidth * sc) * k, ry: (H - adj.img.naturalHeight * sc) * k };
+    box.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  $("#adj-frames").addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    adjSet({ x: drag.rx ? drag.x + (e.clientX - drag.sx) / drag.rx * 100 : drag.x, y: drag.ry ? drag.y + (e.clientY - drag.sy) / drag.ry * 100 : drag.y });
+  });
+  ["pointerup", "pointercancel"].forEach((t) => $("#adj-frames").addEventListener(t, () => { drag = null; }));
+  $("#adj-frames").addEventListener("wheel", (e) => { if (!e.target.closest(".adj-frame")) return; e.preventDefault(); adjSet({ z: adj.z - e.deltaY / 800 }); }, { passive: false });
+  $("#adj-cancel").addEventListener("click", () => $("#adj-dialog").close());
+  $("#adj-save").addEventListener("click", async () => {
+    const v = [Math.round(adj.x * 10) / 10, Math.round(adj.y * 10) / 10, Math.round(adj.z * 100) / 100].join(",");
+    try {
+      await setDoc(doc(db, "site", "photos"), { [adj.key + "__pos"]: v }, { merge: true });
+      $("#adj-dialog").close(); flash("Photo position saved. It's live on the site now."); loadPhotos();
+    } catch (err) { $("#adj-msg").textContent = "Couldn't save: " + err.message; }
   });
 }
