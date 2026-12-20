@@ -3797,7 +3797,7 @@ $("#coach-alert").addEventListener("click", (ev) => {
 // Coaches turn it on; the board lists each archer's first name + last initial, bow, USA Archery age class and men/women.
 // Tournament scores come from the public results; practice averages (if switched on) are worked out here from family entries.
 let lbSettings = { on: false, practice: false }, lbPublished = false;
-const lbBow = (d) => { const s = String(d || "").toLowerCase(); return /fixed|pins/.test(s) ? "Fixed Pins" : /bare/.test(s) ? "Barebow" : /hunter|bhfs/.test(s) ? "Bowhunter" : /recurve|olympic/.test(s) ? "Recurve" : /compound|freestyle/.test(s) ? "Compound" : ""; };
+const lbBow = (d) => { const s = String(d || "").toLowerCase(); return /fixed|pins/.test(s) ? "Fixed Pins" : /bare|\bbbr\b/.test(s) ? "Barebow" : /hunter|bhfs|\bmbh\b|\bbh\b/.test(s) ? "Bowhunter" : /recurve|olympic/.test(s) ? "Recurve" : /compound|freestyle|\bfs\b|\bopen\b/.test(s) ? "Compound" : ""; };
 const lbGender = (g) => { const s = String(g || "").trim().toLowerCase(); return /^(f|w|girl|wom)/.test(s) ? "W" : /^(m|b|boy|man)/.test(s) ? "M" : ""; };
 const lbBirth = (a) => { const y = +String(a.birthDate || "").slice(0, 4) || +a.birthYear || +((String(a.notes || "").match(/\bborn\s+(\d{4})\b/i) || [])[1]); return y > 1900 && y < 2100 ? y : null; };
 const lbClass = (a) => {
@@ -4508,36 +4508,38 @@ async function autoTournamentPins() {
       for (const p of pubs) {
         if (String(p.id).startsWith("fam-") || p.status === "live" || seen.has(p.id)) continue;
         if (p.source === "s3da") continue; // S3DA results: not counted toward Team SPIDERx pins (yet)
-        const sec = p.sections.find((x) => !x.bracket && x.rows.some((r) => nameKey(r.name, "") === key));
-        const q = sec && sec.rows.find((r) => nameKey(r.name, "") === key);
-        if (!q || !q.total) continue;
+        // Every row for this archer (an archer can shoot two bows at one event): each is checked against its own bow.
+        const qs = p.sections.filter((x) => !x.bracket).flatMap((x) => x.rows.filter((r) => nameKey(r.name, "") === key && r.total));
+        if (!qs.length) continue;
         fresh.push(p.id);
-        if (/\b9 ?m\b/i.test(q.cat || "")) continue; // 4-H Junior first-year 9m round: not a pin distance
-        const prog = tpProgram(p, q), org = tpOrg(p), rounds = tpRounds(q, org, prog);
-        const rs = Array.isArray(q.rs) && q.rs.length ? q.rs : null;
-        if (!rs && rounds !== 1) continue; // only a total for several rounds: can't tell the best round
-        let score = q.total, x = +q.inner || 0;
-        if (rs) { const top = rs.reduce((m, r) => (+r[0] || 0) > (+m[0] || 0) ? r : m, rs[0]); score = +top[0] || 0; x = rs.length === 1 ? (+q.inner || 0) : +top[1] || 0; }
-        const bow = tpBow(q.cat) || tpBow(a.division);
-        if (!bow) continue;
-        let round = "", distance = "";
-        if (prog === "indoor") {
-          // Compound pins need inner-10 scoring: USA Archery, or NFAA/TFAA scoring. Vegas and other big-10 shoots don't count.
-          if (bow === "Compound" && !TP_COMPOUND_ORGS.has(org)) continue;
-          round = tpIndoorRound(org, bow, q.cat, a, p.name); if (!round) continue;
-          // NFAA / TFAA / SYWAB Cub (8-11) shoot at 10 yards: those scores only count up to Red (the first 5 pins).
-          distance = ["nfaa", "tfaa", "sywab"].includes(org) && /\bcubs?\b/i.test(q.cat || "") ? "10 yd" : "20 yd";
+        for (const q of qs) {
+          if (/\b9 ?m\b/i.test(q.cat || "")) continue; // 4-H Junior first-year 9m round: not a pin distance
+          const prog = tpProgram(p, q), org = tpOrg(p), rounds = tpRounds(q, org, prog);
+          const rs = Array.isArray(q.rs) && q.rs.length ? q.rs : null;
+          if (!rs && rounds !== 1) continue; // only a total for several rounds: can't tell the best round
+          let score = q.total, x = +q.inner || 0;
+          if (rs) { const top = rs.reduce((m, r) => (+r[0] || 0) > (+m[0] || 0) ? r : m, rs[0]); score = +top[0] || 0; x = rs.length === 1 ? (+q.inner || 0) : +top[1] || 0; }
+          const bow = tpBow(q.cat) || tpBow(a.division);
+          if (!bow) continue;
+          let round = "", distance = "";
+          if (prog === "indoor") {
+            // Compound pins need inner-10 scoring: USA Archery, or NFAA/TFAA scoring. Vegas and other big-10 shoots don't count.
+            if (bow === "Compound" && !TP_COMPOUND_ORGS.has(org)) continue;
+            round = tpIndoorRound(org, bow, q.cat, a, p.name); if (!round) continue;
+            // NFAA / TFAA / SYWAB Cub (8-11) shoot at 10 yards: those scores only count up to Red (the first 5 pins).
+            distance = ["nfaa", "tfaa", "sywab"].includes(org) && /\bcubs?\b/i.test(q.cat || "") ? "10 yd" : "20 yd";
+          }
+          else {
+            if (org !== "usa" || tpRoundMax(org, prog) !== 360) continue;
+            const cls = (/\b(U13|U15|U18|U21)\b/.exec(q.cat || "") || [])[1] || lbClass(a) || (isAdultRec(a) ? "Senior" : "");
+            distance = (TP_OUT_DIST[bow] || {})[cls] || "";
+            if (!distance) continue;
+          }
+          const sel = columnFor(pinChart, prog, bow, round);
+          const pin = sel ? highestPin(pinChart, sel, score, x, distance) : -1;
+          if (pin < 0) continue;
+          if (!best[prog] || pin > best[prog].pin) best[prog] = { pin, score, x, bow, round, distance, date: p.startDate || "", place: String(p.name || "").slice(0, 120), resultId: p.id };
         }
-        else {
-          if (org !== "usa" || tpRoundMax(org, prog) !== 360) continue;
-          const cls = (/\b(U13|U15|U18|U21)\b/.exec(q.cat || "") || [])[1] || lbClass(a) || (isAdultRec(a) ? "Senior" : "");
-          distance = (TP_OUT_DIST[bow] || {})[cls] || "";
-          if (!distance) continue;
-        }
-        const sel = columnFor(pinChart, prog, bow, round);
-        const pin = sel ? highestPin(pinChart, sel, score, x, distance) : -1;
-        if (pin < 0) continue;
-        if (!best[prog] || pin > best[prog].pin) best[prog] = { pin, score, x, bow, round, distance, date: p.startDate || "", place: String(p.name || "").slice(0, 120), resultId: p.id };
       }
       for (const prog of ["indoor", "outdoor"]) {
         const b = best[prog], cur = lvl(a[prog === "indoor" ? "pinIndoor" : "pinOutdoor"]);

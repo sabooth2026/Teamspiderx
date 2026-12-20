@@ -464,16 +464,34 @@ function roundsIn(row, org, program) {
 // Season: August 1 to July 31 (the indoor season runs through the winter).
 const seasonOf = (d) => { const x = parseYmd(d); if (!x) return ""; const y = x.getMonth() >= 7 ? x.getFullYear() : x.getFullYear() - 1; return `${y}–${String(y + 1).slice(2)}`; };
 const one = (n) => Math.round(n * 10) / 10;
+// The bow a result was shot with, read from its category ("Barebow U18 Men", "BBR", "Freestyle", "Open", "MBH"…).
+function bowTag(cat, sec) {
+  const s = `${cat || ""} ${sec || ""}`.toLowerCase();
+  if (/bare|\bbbr\b|\bbb\b/.test(s)) return "Barebow";
+  if (/fixed|pins|hunter|\bbhfs\b|\bmbh\b|\bbh\b|\bmbfs\b/.test(s)) return "Bowhunter";
+  if (/recurve|olympic/.test(s)) return "Recurve";
+  if (/compound|freestyle|\bfs\b|\bopen\b/.test(s)) return "Compound";
+  return "";
+}
+const BOW_ICON = { Barebow: "🏹", Compound: "🎯", Recurve: "🏹", Bowhunter: "🦌" };
 function historyFor(a) {
   const key = nameKey(`${a.firstName}${a.lastName}`);
+  const rb = bowOf(a.division);
   const out = [];
   for (const p of results) {
     // A family-entered score a coach approved: the family already sees their own entry, so skip the public copy.
     if (String(p.id).startsWith("fam-") && (p.famIds || [String(p.id).slice(4)]).some((id) => logs.some((l) => l.id === id && l.rosterId === a.id))) continue;
-    const mine = (s) => s.rows.filter((r) => nameKey(r.name) === key);
+    const mineAll = (s) => s.rows.filter((r) => nameKey(r.name) === key);
+    const bowR = (r, s) => bowTag(r.cat, s.name) || rb;
+    // Shot more than one bow at this event: one entry per bow (the first bow keeps the plain entry).
+    const bows = [];
+    for (const s of p.sections) if (!s.bracket) for (const r of mineAll(s)) { const b = bowR(r, s); if (!bows.includes(b)) bows.push(b); }
+    if (!bows.length) bows.push("");
+    bows.forEach((bw, bi) => {
+    const mine = (s) => mineAll(s).filter((r) => bows.length < 2 || bowR(r, s) === bw || (s.bracket && bi === 0 && !bowTag(r.cat, s.name)));
     const qualSec = p.sections.find((s) => !s.bracket && mine(s).length);
     const brSec = p.sections.find((s) => s.bracket && mine(s).length);
-    if (!qualSec && !brSec) continue;
+    if (!qualSec && !brSec) return;
     const q = qualSec ? mine(qualSec)[0] : null, b = brSec ? mine(brSec)[0] : null;
     const settled = b && !/^(In |Advancing)/.test(b.finish || "");
     const rank = b && b.rank ? b.rank : q && q.rank ? q.rank : null;
@@ -495,7 +513,9 @@ function historyFor(a) {
       score: q && q.total ? q.total : null, xs: q ? q.inner : null, tens: q && q.tens != null && q.tens !== "" ? +q.tens || 0 : null, innerLabel: qualSec ? qualSec.innerLabel || "Xs" : "Xs",
       org: orgOf(p), season: seasonOf(p.startDate), cat: row.cat || "", place, rank,
       podium: !!rank && rank <= 3 && (b ? settled : true), live: p.status === "live",
-      src: p.source || "", listedAs: (q && q.listedAs) || (row && row.listedAs) || "", of: (b && b.rank && b.of) || (q && q.of) || null
+      src: p.source || "", listedAs: (q && q.listedAs) || (row && row.listedAs) || "", of: (b && b.rank && b.of) || (q && q.of) || null,
+      bow: bw || rb, bowSplit: bi > 0
+    });
     });
   }
   for (const l of logs.filter((x) => x.type === "tournament" && x.rosterId === a.id)) {
@@ -511,7 +531,7 @@ function historyFor(a) {
       score: total, xs: l.xs ?? null, rounds, rs: !split && rr.length > 1 ? rr : null, exact: !split, rmax, perRound: one(total / rounds),
       bestRound: split ? one(total / rounds) : Math.max(...rr), cat: [l.bow, l.division].filter(Boolean).join(" · "),
       place: l.place ? `${ordinal(l.place)}${l.of ? ` of ${l.of}` : ""}` : "", rank: l.place || null, podium: !!l.place && l.place <= 3, live: false,
-      src: "manual", of: l.of || null
+      src: "manual", of: l.of || null, bow: bowTag(l.bow, l.division) || bowOf(a.division)
     });
   }
   // Middle-hit counts the family typed in (5s on a 5-spot, 10s at Vegas): no coach approval needed.
@@ -589,6 +609,7 @@ function orgPanel(o, list, seasonLabel) {
       <td class="num">${h.xs ?? ""}</td><td class="num${h.podium ? " pa-gold" : ""}">${placeCell(h)}</td></tr>`).join("")}
     </tbody></table></div></div>`;
 }
+let multiBowNow = false;
 function allEventsBlock(hist) {
   const seasons = [...new Set(hist.map((h) => h.season).filter(Boolean))].sort().reverse();
   let list = hist.filter((h) => (!allF.org || h.org === allF.org) && (!allF.prog || h.program === allF.prog) && (!allF.season || h.season === allF.season));
@@ -605,9 +626,9 @@ function allEventsBlock(hist) {
       <label><span class="pa-lab">Sort by</span><select data-allf="sort">${opt("new", "Newest first", allF.sort)}${opt("score", "Best score", allF.sort)}${opt("place", "Best place", allF.sort)}</select></label>
       <span class="muted-s pa-count">Showing ${shown.length} of ${list.length} event${list.length === 1 ? "" : "s"}</span>
     </div>
-    ${list.length ? `<div class="pa-scroll"><table class="pa-table"><thead><tr><th>Date</th><th>Tournament</th><th>Organization</th><th>Type</th><th class="num">Score</th><th class="num">Per round</th><th class="num">Place</th></tr></thead><tbody>
+    ${list.length ? `<div class="pa-scroll"><table class="pa-table"><thead><tr><th>Date</th><th>Tournament</th><th>Organization</th>${multiBowNow ? "<th>Bow</th>" : ""}<th>Type</th><th class="num">Score</th><th class="num">Per round</th><th class="num">Place</th></tr></thead><tbody>
     ${shown.map((h) => `<tr><td class="muted-s">${esc(fmtDate(parseYmd(h.date)))}</td><td>${nameCell(h)}</td><td><span class="pa-orgtag" style="--oc:${ORG[h.org].color}">${esc(ORG[h.org].name)}</span></td>
-      <td>${h.program === "outdoor" ? "Outdoor" : "Indoor"}</td><td class="num"><span class="pa-score">${h.score ?? "—"}</span>${outOf(h) && h.score ? ` <span class="muted-s">/ ${outOf(h)}</span>` : ""}</td>
+      ${multiBowNow ? `<td>${bowChip(h)}</td>` : ""}<td>${h.program === "outdoor" ? "Outdoor" : "Indoor"}</td><td class="num"><span class="pa-score">${h.score ?? "—"}</span>${outOf(h) && h.score ? ` <span class="muted-s">/ ${outOf(h)}</span>` : ""}</td>
       <td class="num">${h.perRound ?? ""}</td><td class="num${h.podium ? " pa-gold" : ""}">${placeCell(h)}</td></tr>`).join("")}
     </tbody></table></div>` : `<p class="muted">No events match these filters.</p>`}
     ${list.length > shown.length ? `<button type="button" class="btn btn-outline btn-sm pa-more" data-allmore>Show ${Math.min(15, list.length - shown.length)} more</button>` : ""}
@@ -1113,9 +1134,8 @@ const pinBow = (d) => { const b = bowOf(d); return b === "Fixed Pins" || b === "
 // Compound pins need inner-10 scoring: USA Archery, or NFAA/TFAA scoring. Vegas (and other big-10 shoots) don't count.
 const COMPOUND_PIN_ORGS = new Set(["usa", "nfaa", "tfaa", "sywab"]);
 function pinChoices(a, hist) {
-  const comp = pinBow(a.division) === "Compound";
   return hist.filter((h) => !h.manual && !String(h.id).startsWith("fam-") && h.exact && h.bestRound != null && h.date
-    && (h.program === "outdoor" ? h.rmax === 360 || h.rmax === 720 : !!PIN_ROUND[h.org] && (!comp || COMPOUND_PIN_ORGS.has(h.org))));
+    && (h.program === "outdoor" ? h.rmax === 360 || h.rmax === 720 : !!PIN_ROUND[h.org] && (pinBow(h.bow || a.division) !== "Compound" || COMPOUND_PIN_ORGS.has(h.org))));
 }
 let pinShowAll = false;
 function pinPanel(a, hist) {
@@ -1127,9 +1147,9 @@ function pinPanel(a, hist) {
     <p class="muted-s" style="margin-top:14px"><strong>League night?</strong> Use <button type="button" class="link-btn" data-addpanel="league">+ League</button> and tick "Use this score for a Team SPIDERx pin".</p>
     <p class="muted-s"><strong>Online tournament scores add pins on their own</strong> when your coach refreshes results. If one is missing, pick it below; it's official, so no score card is needed.</p>
     ${shown.length ? `<div class="pa-scroll"><table class="pa-table"><thead><tr><th>Date</th><th>Tournament</th><th>Org</th><th class="num">Round score</th><th></th></tr></thead><tbody>
-      ${shown.map((h, i) => `<tr><td class="muted-s">${esc(fmtDate(parseYmd(h.date)))}</td><td>${esc(h.name)}</td><td><span class="pa-orgtag" style="--oc:${ORG[h.org].color}">${esc(ORG[h.org].name)}</span> <span class="muted-s">${h.program}</span></td>
+      ${shown.map((h, i) => `<tr><td class="muted-s">${esc(fmtDate(parseYmd(h.date)))}</td><td>${esc(h.name)}</td><td><span class="pa-orgtag" style="--oc:${ORG[h.org].color}">${esc(ORG[h.org].name)}</span> <span class="muted-s">${h.program}</span>${multiBowNow ? " " + bowChip(h) : ""}</td>
         <td class="num"><strong>${h.bestRound}</strong>${h.rounds > 1 ? ` <span class="muted-s">best of ${h.rounds}</span>` : ""}${h.rounds === 1 && h.xs ? ` <span class="muted-s">${h.xs}X</span>` : ""}</td>
-        <td><button type="button" class="btn btn-red btn-sm" data-pinuse="${esc(h.id)}">Use this score</button></td></tr>`).join("")}
+        <td><button type="button" class="btn btn-red btn-sm" data-pinuse="${esc(h.id)}" data-pinbow="${esc(h.bow || "")}">Use this score</button></td></tr>`).join("")}
     </tbody></table></div>
     ${list.length > shown.length ? `<button type="button" class="link-btn" data-pinall>Show all ${list.length} ▼</button>` : ""}`
     : `<p class="muted">No online tournament scores that work for pins yet.</p>`}
@@ -2158,9 +2178,24 @@ function membershipBlock() {
   </section>`;
 }
 
+// Archers who shoot more than one bow: a Barebow | Compound | All switch on Scores and Goals.
+let bowPick = (() => { try { return JSON.parse(localStorage.getItem("spx-bow") || "{}"); } catch { return {}; } })();
+function bowState(a, all) {
+  const n = {};
+  for (const h of all) if (h.bow) n[h.bow] = (n[h.bow] || 0) + 1;
+  const bows = Object.keys(n).sort((x, y) => n[y] - n[x]);
+  if (bows.length < 2) return { multi: false, sel: "all", bows, n, list: all };
+  let sel = bowPick[a.id];
+  if (sel !== "all" && !bows.includes(sel)) sel = bows.includes(bowOf(a.division)) ? bowOf(a.division) : bows[0];
+  return { multi: true, sel, bows, n, list: sel === "all" ? all : all.filter((h) => h.bow === sel) };
+}
+const bowSwitch = (bs) => bs.multi ? `<div class="pa-bowsw"><div class="pa-seg pa-seg-bow" role="group" aria-label="Which bow">${bs.bows.map((b) => `<button type="button" aria-pressed="${bs.sel === b}" data-bowsel="${esc(b)}">${BOW_ICON[b] || ""} ${esc(b)}<small>${bs.n[b]}</small></button>`).join("")}<button type="button" aria-pressed="${bs.sel === "all"}" data-bowsel="all">All bows</button></div>
+  <span class="muted-s">${bs.sel === "all" ? "Every bow counted together." : `Only ${esc(bs.sel.toLowerCase())} scores are counted below.`}</span></div>` : "";
+const bowChip = (h) => h.bow ? `<span class="pa-bowchip pa-bow-${esc(h.bow.toLowerCase())}">${esc(h.bow)}</span>` : "";
 function render() {
   const a = kids[cur];
-  const hist = historyFor(a);
+  const histAll = historyFor(a), bs = bowState(a, histAll), hist = bs.list;
+  multiBowNow = bs.multi;
   const progs = ["indoor", "outdoor"];
   if (!program) program = (hist[0] || {}).program || (lvl(a.pinOutdoor) > lvl(a.pinIndoor) ? "outdoor" : "indoor");
   const inProg = hist.filter((h) => h.program === program);
@@ -2255,18 +2290,20 @@ function render() {
     </aside>
 
     <div class="pa-main">
-      ${addPanel === "tournament" ? `<div id="pa-addwrap">${addTournamentBlock(a)}</div>` : addPanel === "practice" ? `<div id="pa-addwrap">${practiceBlock(a)}</div>` : addPanel === "league" ? `<div id="pa-addwrap">${leagueBlock(a)}</div>` : addPanel === "me" ? `<div id="pa-addwrap">${parentForm()}</div>` : addPanel === "pin" ? `<div id="pa-addwrap">${pinPanel(a, hist)}</div>` : addPanel === "pickup" ? `<div id="pa-addwrap">${pickupForm(a)}</div>` : ""}
+      ${addPanel === "tournament" ? `<div id="pa-addwrap">${addTournamentBlock(a)}</div>` : addPanel === "practice" ? `<div id="pa-addwrap">${practiceBlock(a)}</div>` : addPanel === "league" ? `<div id="pa-addwrap">${leagueBlock(a)}</div>` : addPanel === "me" ? `<div id="pa-addwrap">${parentForm()}</div>` : addPanel === "pin" ? `<div id="pa-addwrap">${pinPanel(a, histAll)}</div>` : addPanel === "pickup" ? `<div id="pa-addwrap">${pickupForm(a)}</div>` : ""}
 
       <div data-pt="trips">${tripsBlock()}</div>
       <div data-pt="family">${familyArchers()}</div>
-      <div data-pt="overview">${yearStatsBlock(a, hist)}${latestBlock(hist)}</div>
+      <div data-pt="overview">${yearStatsBlock(a, histAll)}${latestBlock(histAll)}</div>
       <section class="pa-sec" data-pt="goals" aria-labelledby="pa-glance-h">
         <div class="pa-sec-h"><h2 class="pa-h2" id="pa-glance-h">Goals &amp; challenges</h2></div>
+        ${bowSwitch(bs)}
         ${goalsBlock(a, hist)}
         ${challengesBlock(a)}
       </section>
       <section class="pa-sec" data-pt="scores" aria-labelledby="pa-scores-h">
         <div class="pa-sec-h"><h2 class="pa-h2" id="pa-scores-h">Scores</h2><span class="muted-s">These filters apply to everything below.</span></div>
+        ${bowSwitch(bs)}
         <div class="pa-filterbar">
           <div class="pa-seg" role="group" aria-label="Indoor or outdoor">${progs.map((p) => `<button type="button" aria-pressed="${p === program}" data-prog="${p}">${p === "indoor" ? "Indoor" : "Outdoor"}<small>${hist.filter((h) => h.program === p).length}</small></button>`).join("")}</div>
           ${seasons.length ? `<div class="pa-chips" role="group" aria-label="Season">${[...seasons, "all"].map((x) => `<button type="button" aria-pressed="${x === seasonSel}" data-season="${x}">${x === "all" ? "All seasons" : `${x} season`}</button>`).join("")}</div>` : ""}
@@ -2296,10 +2333,10 @@ function render() {
               <span class="pa-rfam-err" role="alert"></span></form></td></tr>` : ""}${!coachView && midFace(h) && midOpen === h.midKey ? midForm(h) : ""}`; }).join("")}
       </tbody></table></div>` : `<p class="muted">No ${program} tournaments yet.</p>`}
           <div class="pa-results-cta">
-            <button type="button" class="btn ${allOpen ? "btn-outline" : "btn-red"} btn-sm" data-allopen aria-expanded="${allOpen}" aria-controls="pa-all">${allOpen ? "Hide every event" : `Every event, all orgs &amp; seasons (${hist.length})`}</button>
+            <button type="button" class="btn ${allOpen ? "btn-outline" : "btn-red"} btn-sm" data-allopen aria-expanded="${allOpen}" aria-controls="pa-all">${allOpen ? "Hide every event" : `Every event, all orgs &amp; seasons (${histAll.length})`}</button>
             <a class="btn btn-outline btn-sm" href="results.html">Team results →</a></div>
         </div>
-        ${allOpen ? allEventsBlock(hist) : ""}
+        ${allOpen ? allEventsBlock(histAll) : ""}
         <details class="pa-fold" data-fold="yoy"${folds.yoy ? " open" : ""}><summary><span class="pa-h3">Year over year</span><span class="muted-s">The same event across years</span></summary>${yoyBlock(hist)}</details>
         ${(() => { const g = gapBlock(a, hist); return g ? `<details class="pa-fold" data-fold="gap"${folds.gap ? " open" : ""}><summary><span class="pa-h3">Practice vs. tournament</span><span class="muted-s">Do nerves cost points?</span></summary>${g}</details>` : ""; })()}
       </section>
@@ -2744,9 +2781,10 @@ root.addEventListener("click", async (e) => {
   if (e.target.closest("[data-pinall]")) { pinShowAll = true; render(); return; }
   const pu = e.target.closest("[data-pinuse]");
   if (pu) {
-    const a = kids[cur], h = historyFor(a).find((x) => x.id === pu.dataset.pinuse);
+    const a = kids[cur], h = historyFor(a).find((x) => x.id === pu.dataset.pinuse && (!pu.dataset.pinbow || x.bow === pu.dataset.pinbow));
     if (!h) return;
-    const online = { tid: h.id, program: h.program, bow: pinBow(a.division), round: h.program === "indoor" ? pinRound(h, pinBow(a.division)) : "", score: Math.round(h.bestRound),
+    const pb = pinBow(h.bow || a.division);
+    const online = { tid: h.id, program: h.program, bow: pb, round: h.program === "indoor" ? pinRound(h, pb) : "", score: Math.round(h.bestRound),
       x: h.rounds === 1 && h.xs ? +h.xs : 0, date: h.date, place: h.name.slice(0, 120), org: ORG[h.org].name };
     try { sessionStorage.setItem("spx-prefill", JSON.stringify({ first: a.firstName, last: a.lastName, contact: a.email || viewer.email, online })); } catch { /* */ }
     location.href = "awards.html#report";
@@ -2833,6 +2871,8 @@ root.addEventListener("click", async (e) => {
   }
 });
 root.addEventListener("click", (e) => {
+  const bw = e.target.closest("[data-bowsel]");
+  if (bw) { bowPick[kids[cur].id] = bw.dataset.bowsel; try { localStorage.setItem("spx-bow", JSON.stringify(bowPick)); } catch { /* */ } orgOpen = ""; render(); return; }
   const k = e.target.closest("[data-kid]"), p = e.target.closest("[data-prog]"), r = e.target.closest("[data-season]"), g = e.target.closest("[data-go]");
   const og = e.target.closest("[data-org]"), oa = e.target.closest("[data-orgall]"), ao = e.target.closest("[data-allopen]"), am = e.target.closest("[data-allmore]"), yk = e.target.closest("[data-yoy]"), ym = e.target.closest("[data-yoymode]");
   if (og) {
