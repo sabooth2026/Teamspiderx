@@ -209,7 +209,7 @@ function openTab(name) {
   lastInGroup[g] = name;
   setTimeout(groupState, 0);
   ({ inbox: loadInbox, roster: loadRoster, signups: loadSignups, events: loadEvents, pins: loadPins, tournaments: loadTournaments, photos: loadPhotos, coaches: loadCoaches, shop: loadShop, corner: loadCorner, logins: loadAccess,
-    teampage: loadRoster, challenges: loadRoster, income: loadRoster, members: loadMembers, stats: loadStats }[name] || (() => {}))();
+    teampage: loadRoster, challenges: loadRoster, prices: loadPrices, income: loadRoster, members: loadMembers, stats: loadStats }[name] || (() => {}))();
 }
 // A group opens the tab you last used in it (or its first tab).
 const lastInGroup = {};
@@ -5505,4 +5505,41 @@ if ($("#soc-list")) {
     } catch (err) { $("#soc-msg").textContent = "Couldn't save: " + err.message; }
   });
   onAuthStateChanged(auth, (u) => { if (u) loadSocials().catch(() => {}); });
+}
+
+/* ---------- Membership & prices (public pricing.html, About, Join, My Archers; site/pricing, read by js/prices.js) ---------- */
+const PRICING_FALLBACK = () => (window.PRICING_DEFAULT_C || {
+  team: ["Be a part of the SPIDERx community", "Participation in the Team SPIDERx Pin Program", "Virtual pin shoots",
+    "Exclusive access to Team SPIDERx's private WhatsApp group and Facebook page for updates, tips and team communication",
+    "Inclusion in team dinners and the chance to spend time with coaches during events (great for building friendships and getting direct coaching insights)"],
+  local: ["This cost is separate and is set by your local shop or club", "Your local club sets the practice schedule"],
+  tiers: ["1 archer", "2 archers", "3 archers"], monthly: [30, 50, 65], yearly: [300, 500, 650],
+  note: "Not included: organization memberships (USA Archery, NFAA, S3DA…), tournament entry fees and equipment."
+});
+function prSaves() {
+  const f = $("#pr-form").elements;
+  $("#pr-saves").textContent = [0, 1, 2].map((i) => { const m = +f["m" + i].value, y = +f["y" + i].value, sv = m * 12 - y; return m && y ? `${f["t" + i].value || i + 1}: yearly saves $${sv}` : ""; }).filter(Boolean).join(" · ");
+}
+async function loadPrices() {
+  let d = PRICING_FALLBACK();
+  try { const snap = await getDoc(doc(db, "site", "pricing")); if (snap.exists() && snap.data().json) d = { ...d, ...JSON.parse(snap.data().json) }; } catch { /* */ }
+  const f = $("#pr-form").elements;
+  [0, 1, 2].forEach((i) => { f["t" + i].value = d.tiers[i] || ""; f["m" + i].value = d.monthly[i] ?? ""; f["y" + i].value = d.yearly[i] ?? ""; });
+  f.team.value = (d.team || []).join("\n"); f.local.value = (d.local || []).join("\n"); f.note.value = d.note || "";
+  $("#pr-msg").textContent = ""; prSaves();
+}
+if ($("#pr-form")) {
+  $("#pr-form").addEventListener("input", () => { prSaves(); $("#pr-msg").textContent = "Not saved yet"; });
+  $("#pr-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const f = ev.target.elements, lines = (v) => v.split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 15);
+    const nums = (k) => [0, 1, 2].map((i) => f[k + i].value === "" ? "" : Math.round(Number(f[k + i].value) * 100) / 100);
+    const d = { tiers: [0, 1, 2].map((i) => f["t" + i].value.trim()), monthly: nums("m"), yearly: nums("y"), team: lines(f.team.value), local: lines(f.local.value), note: f.note.value.trim() };
+    if (d.tiers.some((t) => !t)) { $("#pr-msg").textContent = "Each row needs a name (like 1 archer)."; return; }
+    if ([...d.monthly, ...d.yearly].some((n) => n !== "" && !(n >= 0))) { $("#pr-msg").textContent = "Prices should be numbers."; return; }
+    try {
+      await setDoc(doc(db, "site", "pricing"), { json: JSON.stringify(d), updatedAt: serverTimestamp(), updatedBy: auth.currentUser.email });
+      $("#pr-msg").textContent = "Saved ✓ · live on the website";
+    } catch (err) { $("#pr-msg").textContent = "Couldn't save: " + err.message; }
+  });
 }

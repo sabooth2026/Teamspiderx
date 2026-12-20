@@ -366,6 +366,9 @@ onAuthStateChanged(auth, async (user) => {
   { pubIds = new Set(res.map((p) => p.id)); results = [...res, ...priv.filter((p) => !pubIds.has(p.id))]; }
   try { titleMap = titleIndex(res); } catch { titleMap = new Map(); }
   await loadTrips();
+  // Prices coaches set in Coaches → Website → Prices (site/pricing).
+  try { const pr = await loadSite("pricing"); const d = pr.json ? JSON.parse(pr.json) : null; const ok = (a) => Array.isArray(a) && a.length >= 3 && a.slice(0, 3).every((n) => Number(n) > 0);
+    if (d && ok(d.monthly)) RENEW_PRICES.monthly.splice(0, 3, ...d.monthly.slice(0, 3).map(Number)); if (d && ok(d.yearly)) RENEW_PRICES.yearly.splice(0, 3, ...d.yearly.slice(0, 3).map(Number)); } catch { /* keep built-in */ }
   if (!coachView) { try { localStorage.setItem("spx-fam", "1"); } catch { /* */ } }
   // From the homepage "+ My tournaments" button: add that tournament and open it.
   const addKey = new URLSearchParams(location.search).get("trip");
@@ -1331,12 +1334,12 @@ const RANGE_PRICES = { one: 40, family: 65 };
 function pricesPanel() {
   const m = RENEW_PRICES.monthly, y = RENEW_PRICES.yearly;
   return `<div class="pa-prices"><h3 class="pa-mrow-h">Team SPIDERx membership</h3>
-    <table class="pa-ptable"><thead><tr><th></th><th>1 archer</th><th>2 archers</th><th>3+ archers</th></tr></thead><tbody>
+    <table class="pa-ptable"><thead><tr><th></th><th>1 archer</th><th>2 archers</th><th>3 archers</th></tr></thead><tbody>
       <tr><th>Monthly</th><td>$${m[0]}</td><td>$${m[1]}</td><td>$${m[2]}</td></tr>
       <tr><th>Yearly</th><td>$${y[0]}</td><td>$${y[1]}</td><td>$${y[2]}</td></tr></tbody></table>
     <h3 class="pa-mrow-h">Range membership <span class="muted-s">(optional, monthly)</span></h3>
     <table class="pa-ptable"><tbody><tr><th>1 archer</th><td>$${RANGE_PRICES.one} a month</td></tr><tr><th>Family</th><td>$${RANGE_PRICES.family} a month</td></tr></tbody></table>
-    <p class="muted-s">Parents who shoot are free. Organization memberships and tournament entry fees aren't included. Pay or renew in OrgMyRange.</p></div>`;
+    <p class="muted-s">Parents who shoot are free. Organization memberships and tournament entry fees aren't included. Pay or renew in OrgMyRange. <a href="pricing.html" target="_blank" rel="noopener">See what's included →</a></p></div>`;
 }
 function msgPanel(fam) {
   if (msgSent) return `<div class="pa-msg"><p class="pa-sent" role="status">✓ Sent. A coach will reply by email to <strong>${esc(msgSent)}</strong>.</p>
