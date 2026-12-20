@@ -2470,3 +2470,13 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 @media (max-width:699px){.pa-inst-dlg{margin:auto auto 12px}}
 .pa-offline{position:fixed;left:12px;right:12px;bottom:12px;z-index:60;background:#2A1F05;border:1px solid #FACC15;color:#FDE68A;border-radius:12px;padding:10px 14px;font-size:13.5px;text-align:center}
 .pa-offline[hidden]{display:none}
+/* My Archers · alerts */
+.pa-alerts .pa-h2{display:flex;align-items:center;gap:8px}
+.pa-al-on{background:#16A34A;color:#fff;border-radius:999px;padding:1px 9px;font:700 11px Inter,sans-serif;letter-spacing:.04em;text-transform:uppercase}
+.pa-al-row{display:flex;align-items:center;gap:12px;background:#111;border:1px solid #262626;border-radius:12px;padding:10px 12px;margin:8px 0;cursor:pointer}
+.pa-al-row span{flex:1;display:flex;flex-direction:column;gap:2px}.pa-al-row b{font-size:14px}.pa-al-row small{font-size:12px;color:#8a8a8a}
+.pa-al-sw{appearance:none;-webkit-appearance:none;width:42px;height:24px;border-radius:999px;background:#444;position:relative;flex:none;cursor:pointer;margin:0;transition:background .15s}
+.pa-al-sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .15s}
+.pa-al-sw:checked{background:#16A34A}.pa-al-sw:checked::after{left:21px}
+.pa-al-b{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.pa-al-ask{border-color:var(--red,#E11D2E)}
