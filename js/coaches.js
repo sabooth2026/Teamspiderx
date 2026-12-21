@@ -3361,6 +3361,7 @@ async function loadGear(countOnly) {
   const [g, o, c, of] = await Promise.all([getDocs(collection(db, "gear")), getDocs(collection(db, "gearorders")), getDoc(doc(db, "site", "gear")).catch(() => null), getDocs(collection(db, "gearoffers")).catch(() => ({ docs: [] }))]);
   gx.offers = {};
   gx.offList = of.docs.map((d) => ({ id: d.id, ...d.data() }));
+  gx.qs = (await getDocs(collection(db, "gearqs")).catch(() => ({ docs: [] }))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((q) => q.status !== "deleted");
   of.docs.forEach((d) => { const x = d.data(); if (["open", "countered", "accepted"].includes(x.status)) gx.offers[x.gearId] = (gx.offers[x.gearId] || 0) + 1; });
   gx.items = g.docs.map((d) => ({ id: d.id, ...d.data() }));
   gx.orders = o.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -3383,7 +3384,7 @@ function drawGear() {
   const pend = gx.items.filter((x) => x.status === "pending"), live = gx.items.filter((x) => x.status === "live" || x.status === "reserved");
   const paid = gx.orders.filter((x) => x.status === "paid"), owed = gx.orders.filter((x) => x.status === "received"), done = gx.orders.filter((x) => x.status === "paidout");
   const ph = (p, cat) => p ? `<img class="gx-ph" src="${esc(p)}" alt="">` : `<span class="gx-ph">🏷️</span>`;
-  const views = [["todo", `To approve ${pend.length}`], ["live", `For sale ${live.length}`], ["offers", `💬 Offers ${(gx.offList || []).filter((o) => ["open", "countered", "accepted"].includes(o.status)).length}`], ["paid", `Sold · awaiting pickup ${paid.length}`], ...(canMoney ? [["owed", `💸 To pay out ${owed.length}`], ["done", `Done ${done.length}`], ["set", "Settings"]] : [])];
+  const views = [["todo", `To approve ${pend.length}`], ["live", `For sale ${live.length}`], ["qs", `❓ Questions ${(gx.qs || []).filter((q) => q.status === "open").length}`], ["offers", `💬 Offers ${(gx.offList || []).filter((o) => ["open", "countered", "accepted"].includes(o.status)).length}`], ["paid", `Sold · awaiting pickup or delivery ${paid.length}`], ...(canMoney ? [["owed", `💸 To pay out ${owed.length}`], ["done", `Done ${done.length}`], ["set", "Settings"]] : [])];
   let body = "";
   if (gx.view === "todo") body = pend.length ? pend.map((g) => `<div class="gx-row">${ph((g.photos || [])[0])}<div class="gx-main"><strong>${esc(g.title)}</strong>
       <span class="muted-s">${esc([g.bowType, g.hand, g.drawWt, g.drawLen, g.cond].filter(Boolean).join(" · "))} · ${esc(g.seller)} · listed ${when(g.updatedAt || g.createdAt)}</span>
@@ -3391,6 +3392,14 @@ function drawGear() {
       <strong class="gx-amt">${money(g.price)}</strong><span class="gx-acts"><button class="btn btn-red" data-gxok="${g.id}">Approve</button><button class="btn btn-outline" data-gxno="${g.id}">Decline</button></span></div>`).join("") : `<p class="muted">Nothing waiting.</p>`;
   if (gx.view === "live") body = live.length ? live.map((g) => `<div class="gx-row">${ph((g.photos || [])[0])}<div class="gx-main"><strong>${esc(g.title)}</strong><span class="muted-s">${GX_ST[g.status]}${gx.offers && gx.offers[g.id] ? ` · <strong>${gx.offers[g.id]} offer${gx.offers[g.id] > 1 ? "s" : ""}</strong>` : ""}${g.acceptOffers === false ? " · no offers" : ""} · ${esc(g.seller)} · 📍 ${esc((g.pickup || []).join(", "))} · <a href="gear.html?item=${g.id}" target="_blank" rel="noopener">Open</a></span></div>
       <strong class="gx-amt">${money(g.price)}</strong>${g.status === "live" ? `<span class="gx-acts"><button class="link-btn danger" data-gxdown="${g.id}">Take down</button></span>` : ""}</div>`).join("") : `<p class="muted">Nothing for sale right now.</p>`;
+  if (gx.view === "qs") {
+    const QS = { open: ["Waiting for the seller", "hold"], answered: ["Answered", "live"], hidden: ["Hidden by a coach", "no"] };
+    const rows = (gx.qs || []).slice().sort((a, b) => ((b.createdAt && b.createdAt.seconds) || 0) - ((a.createdAt && a.createdAt.seconds) || 0)).slice(0, 80);
+    body = rows.length ? `<p class="muted-s">Questions buyers asked sellers. Coaches don't need to answer; hide anything inappropriate (it disappears from the listing).</p>` + rows.map((q) => { const st = QS[q.status] || [q.status, "no"];
+      return `<div class="gx-row"><div class="gx-main"><strong>${esc(q.title)}</strong><span>❓ ${esc(q.q)}</span>${q.a ? `<span class="muted-s">↳ ${esc(q.a)} ${q.pub ? "(shown on the listing)" : "(sent privately)"}</span>` : ""}
+        <span class="muted-s"><span class="gs-pill gs-p-${st[1]}">${st[0]}</span> ${q.askerUid ? "from a SPIDERx family" : "from a visitor"} · ${when(q.createdAt)}</span></div>
+        <span class="gx-acts">${q.status === "hidden" ? `<button class="btn btn-outline" data-gxqshow="${q.id}" data-was="${q.a ? "answered" : "open"}">Show again</button>` : `<button class="btn btn-outline" data-gxqhide="${q.id}">Hide</button>`}</span></div>`; }).join("") : `<p class="muted">No questions yet.</p>`;
+  }
   if (gx.view === "offers") {
     const OS = { open: ["Waiting for the seller", "hold"], countered: ["Seller countered", "hold"], accepted: ["Accepted · buyer paying", "live"], paid: ["Paid", "sold"], declined: ["Declined", "no"], expired: ["Ran out", "no"], withdrawn: ["Taken back", "no"], closed: ["Item sold to someone else", "no"] };
     const ts = (o) => ((o.answeredAt && o.answeredAt.seconds) || (o.createdAt && o.createdAt.seconds) || 0);
@@ -3402,15 +3411,16 @@ function drawGear() {
         ${o.note ? `<span class="muted-s">“${esc(o.note)}”</span>` : ""}
         <span class="muted-s"><span class="gs-pill gs-p-${st[1]}">${st[0]}</span> ${o.status === "open" || o.status === "countered" ? hrs(o.expiresAt) : o.status === "accepted" ? hrs(o.payBy) : when(o.answeredAt || o.createdAt)}</span></div></div>`; }).join("") : `<p class="muted">No offers yet.</p>`;
   }
-  if (gx.view === "paid") body = paid.length ? paid.map((o) => `<div class="gx-row">${ph(o.photo)}<div class="gx-main"><strong>${esc(o.title)}</strong><span class="muted-s">${o.orderNo ? `<strong>${esc(o.orderNo)}</strong> · ` : ""}Paid ${when(o.paidAt)} · hand-off at <strong>${esc(o.pickup)}</strong> · seller ${esc(o.seller)}</span>
+  if (gx.view === "paid") body = paid.length ? paid.map((o) => `<div class="gx-row">${ph(o.photo)}<div class="gx-main"><strong>${esc(o.title)}</strong><span class="muted-s">${o.orderNo ? `<strong>${esc(o.orderNo)}</strong> · ` : ""}Paid ${when(o.paidAt)} · ${o.delivery === "ship" ? "<strong>shipped to the buyer</strong>" : `hand-off at <strong>${esc(o.pickup)}</strong>`} · seller ${esc(o.seller)}</span>
       <span class="muted-s">Buyer: <strong>${esc((gx.buyer[o.id] || {}).name || "(name not given)")}</strong>${o.guest ? ' <span class="gx-tag">outside the club</span>' : ""}${(gx.buyer[o.id] || {}).phone ? ` · 📞 <a href="tel:${esc(gx.buyer[o.id].phone)}">${esc(gx.buyer[o.id].phone)}</a>` : ""}${(gx.buyer[o.id] || {}).email ? ` · ${esc(gx.buyer[o.id].email)}` : ""}</span>
-      ${o.sellerHanded ? `<span class="muted-s">✓ Seller says it's dropped off at the shop</span>` : `<span class="muted-s">Not dropped off yet</span>`}</div>
+      ${o.delivery === "ship" ? (o.tracking ? `<span class="muted-s">📦 Shipped · tracking <strong>${esc(o.tracking)}</strong> · completes 10 days after shipping if nobody taps it</span>` : `<span class="muted-s">📦 Shipping · not shipped yet${o.paidAt && Date.now() - o.paidAt.toMillis() > 5 * 864e5 ? ' <span class="gx-tag gx-late">Late</span>' : ""}</span>`)
+        : o.sellerHanded ? `<span class="muted-s">✓ Seller says it's dropped off at the shop</span>` : `<span class="muted-s">Not dropped off yet</span>`}</div>
       ${canMoney ? `<strong class="gx-amt">${money(o.total)}</strong>` : ""}<span class="gx-acts"><button class="btn btn-outline" data-gxgot="${o.id}">Handed off</button></span></div>`).join("") : `<p class="muted">No sales waiting for pickup.</p>`;
   if (gx.view === "owed" && canMoney) body = (owed.length ? `<p class="muted-s">Sellers to pay. Each one is paid the item price; the ${gx.cfg.feePct}% fee stays with the team (Stripe's card fee comes out of the team's share).</p>` + owed.map((o) => { const p = gx.priv[o.id] || {}; return `<div class="gx-row">${ph(o.photo)}<div class="gx-main"><strong>${esc(o.title)}</strong>
       <span class="muted-s">${esc(p.name || o.seller)} · ${esc({ zelle: "Zelle", venmo: "Venmo", check: "Check" }[p.payHow] || "?")}: <strong>${esc(p.payTo || "not given")}</strong>${p.email ? ` · ${esc(p.email)}` : ""}</span><span class="muted-s">Picked up ${when(o.receivedAt)} · buyer paid ${money(o.total)} (fee ${money(o.fee)})</span></div>
-      <strong class="gx-amt">${money(o.price)}</strong><span class="gx-acts"><button class="btn btn-red" data-gxpay="${o.id}">Mark paid</button></span></div>`; }).join("") : `<p class="muted">Nobody to pay right now.</p>`);
-  if (gx.view === "done" && canMoney) body = done.length ? `<table class="gx-tbl"><thead><tr><th>Item</th><th>Seller</th><th>Paid out</th><th>Fee kept</th><th>How</th><th>When</th></tr></thead><tbody>${done.map((o) => { const p = gx.priv[o.id] || {}; return `<tr><td>${esc(o.title)}</td><td>${esc(p.name || o.seller)}</td><td>${money(o.price)}</td><td>${money(o.fee)}</td><td>${esc(o.payoutHow || "")}${o.payoutNote ? ` · ${esc(o.payoutNote)}` : ""}</td><td>${when(o.payoutAt)}</td></tr>`; }).join("")}</tbody></table>
-      <p class="muted-s">Totals: sellers paid ${money(done.reduce((s2, o) => s2 + (o.price || 0), 0))} · fees ${money(done.reduce((s2, o) => s2 + (o.fee || 0), 0))}</p>` : `<p class="muted">No finished sales yet.</p>`;
+      <strong class="gx-amt">${money((o.price || 0) + (o.shipCost || 0))}</strong><span class="gx-acts"><button class="btn btn-red" data-gxpay="${o.id}">Mark paid</button></span></div>`; }).join("") : `<p class="muted">Nobody to pay right now.</p>`);
+  if (gx.view === "done" && canMoney) body = done.length ? `<table class="gx-tbl"><thead><tr><th>Item</th><th>Seller</th><th>Paid out</th><th>Fee kept</th><th>How</th><th>When</th></tr></thead><tbody>${done.map((o) => { const p = gx.priv[o.id] || {}; return `<tr><td>${esc(o.title)}</td><td>${esc(p.name || o.seller)}</td><td>${money((o.price || 0) + (o.shipCost || 0))}</td><td>${money(o.fee)}</td><td>${esc(o.payoutHow || "")}${o.payoutNote ? ` · ${esc(o.payoutNote)}` : ""}</td><td>${when(o.payoutAt)}</td></tr>`; }).join("")}</tbody></table>
+      <p class="muted-s">Totals: sellers paid ${money(done.reduce((s2, o) => s2 + (o.price || 0) + (o.shipCost || 0), 0))} · fees ${money(done.reduce((s2, o) => s2 + (o.fee || 0), 0))}</p>` : `<p class="muted">No finished sales yet.</p>`;
   if (gx.view === "set" && canMoney) body = `<form id="gx-set" class="gx-set"><label class="gx-sw"><input type="checkbox" name="on"${gx.cfg.on ? " checked" : ""}> Gear Swap is open (families can buy)</label>
       <label class="gx-sw"><input type="checkbox" name="outside"${gx.cfg.outside !== false ? " checked" : ""}> Buyers outside the club can Buy now (no account needed)</label>
       <label>Service fee <input type="number" name="fee" min="0" max="20" step="0.5" value="${gx.cfg.feePct}">% of the item, added on top for the buyer</label>
@@ -3423,13 +3433,15 @@ $("#panel-gear").addEventListener("click", async (e) => {
   const me = String(auth.currentUser?.email || "").toLowerCase();
   try {
     if (b.dataset.gxv) { gx.view = b.dataset.gxv; return drawGear(); }
+    if (b.dataset.gxqhide) { await updateDoc(doc(db, "gearqs", b.dataset.gxqhide), { status: "hidden" }); flash("Hidden."); return loadGear(); }
+    if (b.dataset.gxqshow) { await updateDoc(doc(db, "gearqs", b.dataset.gxqshow), { status: b.dataset.was }); return loadGear(); }
     if (b.dataset.gxok) { b.disabled = true; await updateDoc(doc(db, "gear", b.dataset.gxok), { status: "live", note: "", reviewedBy: me, reviewedAt: serverTimestamp() }); flash("Approved. It's on Gear Swap now."); return loadGear(); }
     if (b.dataset.gxno) { const note = prompt("Why? The seller sees this (for example: no broadheads, add a photo, price looks off)."); if (note == null) return; await updateDoc(doc(db, "gear", b.dataset.gxno), { status: "declined", note: note.slice(0, 200), reviewedBy: me, reviewedAt: serverTimestamp() }); flash("Declined."); return loadGear(); }
     if (b.dataset.gxdown) { if (!confirm("Take this listing down?")) return; await updateDoc(doc(db, "gear", b.dataset.gxdown), { status: "removed", reviewedBy: me, reviewedAt: serverTimestamp() }); return loadGear(); }
     if (b.dataset.gxgot) { if (!confirm("Did the buyer get it? Check the order number on their receipt with the shop. This moves it to the payout list.")) return; await updateDoc(doc(db, "gearorders", b.dataset.gxgot), { status: "received", receivedAt: serverTimestamp(), receivedBy: me }); flash("Marked handed off."); return loadGear(); }
     if (b.dataset.gxpay) {
       const o = gx.orders.find((x) => x.id === b.dataset.gxpay), p = gx.priv[o.id] || {};
-      const how = prompt(`Paid ${p.name || o.seller} ${money(o.price)} for "${o.title}". How? (Zelle, Venmo, check or cash)`, { zelle: "Zelle", venmo: "Venmo", check: "Check" }[p.payHow] || "");
+      const how = prompt(`Paid ${p.name || o.seller} ${money((o.price || 0) + (o.shipCost || 0))}${o.shipCost ? ` (item ${money(o.price)} + shipping ${money(o.shipCost)})` : ""} for "${o.title}". How? (Zelle, Venmo, check or cash)`, { zelle: "Zelle", venmo: "Venmo", check: "Check" }[p.payHow] || "");
       if (!how) return;
       const note = prompt("Note (optional, e.g. check number):", "") || "";
       await updateDoc(doc(db, "gearorders", o.id), { status: "paidout", payoutHow: how.slice(0, 20), payoutNote: note.slice(0, 120), payoutAt: serverTimestamp(), payoutBy: me });
