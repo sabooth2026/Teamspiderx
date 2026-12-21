@@ -2672,3 +2672,20 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 .pa-gear-sell .gs-sellh { font-size: 26px; margin: 0 0 14px; }
 .pa-gear-sell .gs-sell { max-width: none; }
 .pa-app-n { background: var(--red-bg); color: #fff; border-radius: 99px; padding: 0 7px; font-size: 12px; margin-left: 6px; }
+/* Gear Swap offers */
+.gs-offer { background: #1a1208; border: 1px solid #713F12; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; margin: 12px 0; }
+.gs-offer.gs-offer-hot { background: #0B1A10; border-color: #166534; }
+.gs-offer-btns { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
+.gs-offerform { margin-top: 12px; }
+.gs-offerform > summary { list-style: none; cursor: pointer; display: inline-block; }
+.gs-offerform > summary::-webkit-details-marker { display: none; }
+.gs-offerform[open] > summary { margin-bottom: 4px; }
+.gs-offerform .gs-offer { background: var(--panel); border-color: var(--line); }
+.gs-offerform input:not([type=checkbox]):not([type=radio]), .gs-offset input[type=number] { background: var(--panel); color: var(--white); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: 15px var(--body); }
+.gs-offerform input[name=note] { width: 100%; }
+.gs-offerform .gs-dollar input { width: 140px; }
+.pa-offer { margin: 0 0 8px 64px; background: var(--slot); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.pa-offer.hot { background: #1a1208; border-color: #713F12; }
+.pa-offer-top { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.pa-offer-btns { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
+@media (max-width: 560px) { .pa-offer { margin-left: 0; } }
