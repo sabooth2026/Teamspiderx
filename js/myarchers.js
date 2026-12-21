@@ -2563,20 +2563,24 @@ async function loadGear() {
   gearLoading = true;
   try {
     const uid = viewer.uid;
-    const [ls, buys, sales] = await Promise.all([
+    const [ls, buys, sales, offIn, offOut] = await Promise.all([
       getDocs(query(collection(db, "gear"), where("sellerUid", "==", uid))),
       getDocs(query(collection(db, "gearorders"), where("buyerUid", "==", uid))),
       getDocs(query(collection(db, "gearorders"), where("sellerUid", "==", uid))),
+      getDocs(query(collection(db, "gearoffers"), where("sellerUid", "==", uid))).catch(() => ({ docs: [] })),
+      getDocs(query(collection(db, "gearoffers"), where("buyerUid", "==", uid))).catch(() => ({ docs: [] })),
     ]);
     const ts = (x) => (x && x.seconds) || 0;
     gearData = {
       list: ls.docs.map((d) => ({ id: d.id, ...d.data() })).filter((g) => g.status !== "removed").sort((a, b) => ts(b.createdAt) - ts(a.createdAt)),
       buys: buys.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => ts(b.paidAt) - ts(a.paidAt)),
       sales: Object.fromEntries(sales.docs.map((d) => [d.id, d.data()])),
+      offIn: offIn.docs.map((d) => ({ id: d.id, ...d.data() })),
+      offOut: offOut.docs.map((d) => ({ id: d.id, ...d.data() })).filter((o) => ["open", "countered", "accepted"].includes(o.status) || (["declined", "expired", "closed"].includes(o.status) && ((o.answeredAt && o.answeredAt.seconds) || (o.createdAt && o.createdAt.seconds) || 0) * 1000 > Date.now() - 3 * 864e5)),
     };
   } catch (e) { console.warn("gear", e); gearData = { list: [], buys: [], sales: {} }; }
   gearLoading = false;
-  const n = gearData.buys.filter((o) => o.status === "paid").length, el = document.getElementById("pa-gear-n");
+  const n = gearData.buys.filter((o) => o.status === "paid").length + gearData.offIn.filter((o) => o.status === "open").length + gearData.offOut.filter((o) => ["countered", "accepted"].includes(o.status)).length, el = document.getElementById("pa-gear-n");
   if (el) { el.textContent = n; el.hidden = !n; }
   render();
   if (location.hash === "#gear" && !window.__gearScrolled) { window.__gearScrolled = true; setTimeout(() => document.getElementById("pa-gear")?.scrollIntoView({ block: "start" }), 80); }
@@ -2584,17 +2588,33 @@ async function loadGear() {
 function gearBlock() {
   if (!gearData) { loadGear(); return `<section class="pa-box pa-gear" id="pa-gear"><h2 class="pa-h2">🏷️ Gear</h2><p class="muted-s">Loading…</p></section>`; }
   if (gearSell) return `<section class="pa-box pa-gear" id="pa-gear"><div id="pa-gearsell-slot"></div></section>`;
-  const { list, buys, sales } = gearData;
+  const { list, buys, sales, offIn, offOut } = gearData;
+  const hrs = (ms) => Math.max(1, Math.round((ms - Date.now()) / 36e5));
   const done = (g) => { const o = sales[g.id]; return o && o.status === "paidout"; };
   const openList = list.filter((g) => !done(g)), openBuys = buys.filter((o) => o.status !== "paidout");
   const hist = list.filter(done).length + buys.filter((o) => o.status === "paidout").length;
   const msg = gearMsg ? `<p class="pa-gear-msg">${esc(gearMsg)}</p>` : "";
-  if (!list.length && !buys.length) return `<section class="pa-box pa-gear pa-gear-empty" id="pa-gear">${msg}<p>🏷️ <b>Outgrown gear?</b> Sell it to other SPIDERx families on Gear Swap. Pick up at a team location; the team pays you.</p>
+  if (!list.length && !buys.length && !offOut.length) return `<section class="pa-box pa-gear pa-gear-empty" id="pa-gear">${msg}<p>🏷️ <b>Outgrown gear?</b> Sell it to other SPIDERx families on Gear Swap. Pick up at a team location; the team pays you.</p>
     <div class="pa-gear-btns"><button type="button" class="btn btn-red btn-sm" data-gearsell>＋ Sell something</button><a class="btn btn-outline btn-sm" href="gear.html">Browse Gear Swap →</a></div></section>`;
   const thumb = (src, cat) => src ? `<img class="pa-gear-th" src="${esc(src)}" alt="">` : `<span class="pa-gear-th">${GEAR_ICON[cat] || "🏷️"}</span>`;
   const pill = (t, k) => `<span class="gs-pill gs-p-${k}">${esc(t)}</span>`;
   const forSale = list.filter((g) => g.status === "live").length, soldWait = list.filter((g) => sales[g.id] && sales[g.id].status !== "paidout").length, toPick = buys.filter((o) => o.status === "paid").length;
-  const stats = [forSale && `${forSale} for sale`, soldWait && `${soldWait} sold`, toPick && `<b>${toPick} to pick up</b>`].filter(Boolean);
+  const newOffers = offIn.filter((o) => o.status === "open").length, offerAct = offOut.filter((o) => ["countered", "accepted"].includes(o.status)).length;
+  const stats = [forSale && `${forSale} for sale`, soldWait && `${soldWait} sold`, toPick && `<b>${toPick} to pick up</b>`, newOffers && `<b>${newOffers} new offer${newOffers > 1 ? "s" : ""}</b>`, offerAct && `<b>${offerAct} offer${offerAct > 1 ? "s" : ""} need you</b>`].filter(Boolean);
+  const offersFor = (g) => offIn.filter((o) => o.gearId === g.id && ["open", "countered", "accepted"].includes(o.status)).sort((a, b) => b.amount - a.amount).map((o) => `<div class="pa-offer${o.status === "open" ? " hot" : ""}">
+      <div class="pa-offer-top"><b>${gearMoney(o.amount)} from a SPIDERx family</b><span class="muted-s">${o.status === "open" ? `${hrs(o.expiresAt)} h to answer` : ""}</span></div>
+      ${o.note ? `<span class="muted-s">“${esc(o.note)}”</span>` : ""}
+      ${o.status === "open" ? `<span class="muted-s">You'd get ${gearMoney(o.amount)}.</span><div class="pa-offer-btns"><button type="button" class="btn btn-red btn-sm" data-gearof="accept" data-of="${esc(o.id)}" data-amt="${o.amount}">Accept</button><button type="button" class="btn btn-outline btn-sm" data-gearof="counter" data-of="${esc(o.id)}" data-amt="${o.amount}" data-list="${o.listPrice}">Counter…</button><button type="button" class="link-btn" data-gearof="decline" data-of="${esc(o.id)}">Decline</button></div>`
+        : o.status === "countered" ? `<span class="muted-s">You countered ${gearMoney(o.counter)} · waiting for the buyer (${hrs(o.expiresAt)} h).</span>`
+        : `<span class="muted-s">Accepted at ${gearMoney(o.final)} · held while the buyer pays (${hrs(o.payBy)} h left).</span>`}</div>`).join("");
+  const outRow = (o) => `<div class="pa-gear-row">${thumb(o.photo, "")}<div class="pa-gear-t"><b>${esc(o.title)}</b><span class="muted-s">Listed ${gearMoney(o.listPrice)} · you offered ${gearMoney(o.amount)}</span>
+      ${o.status === "open" ? `${pill(`Waiting for the seller · ${hrs(o.expiresAt)} h`, "pending")}`
+      : o.status === "countered" ? `${pill(`Seller countered ${gearMoney(o.counter)}`, "hold")}`
+      : o.status === "accepted" ? `${pill(`Accepted at ${gearMoney(o.final)} · pay within ${hrs(o.payBy)} h`, "live")}`
+      : pill({ declined: "Not accepted", expired: "Ran out", closed: "Item sold to someone else" }[o.status] || "", "no")}</div>
+      ${o.status === "open" ? `<button type="button" class="link-btn" data-gearof="withdraw" data-of="${esc(o.id)}">Take back</button>`
+      : o.status === "countered" ? `<span class="pa-gear-acts"><button type="button" class="btn btn-red btn-sm" data-gearof="take" data-of="${esc(o.id)}" data-amt="${o.counter}">Accept ${gearMoney(o.counter)}</button><button type="button" class="link-btn" data-gearof="withdraw" data-of="${esc(o.id)}">No thanks</button></span>`
+      : o.status === "accepted" ? `<a class="btn btn-red btn-sm" href="gear.html?item=${esc(o.gearId)}">Pay now</a>` : ""}</div>`;
   const buyRow = (o) => `<div class="pa-gear-row">${thumb(o.photo, "")}<div class="pa-gear-t"><b>${esc(o.title)}</b><span class="muted-s">Paid ${gearMoney(o.total || 0)} · 📍 Hand-off at ${esc(o.pickup)}</span>${o.status === "paid" ? pill("Paid · waiting for hand-off", "hold") : pill("Picked up · thanks!", "live")}</div>${o.status === "paid" ? `<button type="button" class="btn btn-red btn-sm" data-geargot="${esc(o.id)}">I've got it</button>` : ""}</div>`;
   const listRow = (g) => {
     const o = sales[g.id];
@@ -2602,12 +2622,13 @@ function gearBlock() {
       : { pending: ["Waiting for a coach", "pending"], live: ["For sale", "live"], reserved: ["Someone is paying now", "hold"], declined: ["Not approved", "no"], sold: ["Sold", "sold"] }[g.status] || ["", "no"];
     const edit = !o && ["pending", "live", "declined"].includes(g.status);
     return `<div class="pa-gear-row">${thumb((g.photos || [])[0], g.cat)}<div class="pa-gear-t"><b>${esc(g.title)}</b><span class="muted-s">${gearMoney(g.price)} · 📍 ${esc((g.pickup || []).join(", "))}</span>${pill(st[0], st[1])}${g.status === "declined" && g.note ? `<span class="muted-s">Coach: ${esc(g.note)}</span>` : ""}</div>
-      ${edit ? `<span class="pa-gear-acts"><button type="button" class="link-btn" data-gearedit="${esc(g.id)}">Edit</button><button type="button" class="link-btn" data-gearrm="${esc(g.id)}">Take down</button></span>` : ""}</div>`;
+      ${edit ? `<span class="pa-gear-acts"><button type="button" class="link-btn" data-gearedit="${esc(g.id)}">Edit</button><button type="button" class="link-btn" data-gearrm="${esc(g.id)}">Take down</button></span>` : ""}</div>${o ? "" : offersFor(g)}`;
   };
   return `<section class="pa-box pa-gear" id="pa-gear">${msg}
     <div class="pa-gear-head"><div><h2 class="pa-h2">🏷️ Gear</h2>${stats.length ? `<div class="pa-gear-stats">${stats.map((x) => `<span>${x}</span>`).join("")}</div>` : ""}</div>
       <div class="pa-gear-btns"><button type="button" class="btn btn-red btn-sm" data-gearsell>＋ Sell something</button><a class="btn btn-outline btn-sm" href="gear.html">Browse Gear Swap →</a></div></div>
     ${openBuys.length ? `<h3 class="pa-gear-sub">Your buys</h3>${openBuys.map(buyRow).join("")}` : ""}
+    ${offOut.length ? `<h3 class="pa-gear-sub">Your offers</h3>${offOut.map(outRow).join("")}` : ""}
     ${openList.length ? `<h3 class="pa-gear-sub">Your listings</h3>${openList.map(listRow).join("")}` : ""}
     ${hist ? `<details class="pa-gear-hist"><summary>History (${hist})</summary>${buys.filter((o) => o.status === "paidout").map(buyRow).join("")}${list.filter(done).map((g) => `<div class="pa-gear-row">${thumb((g.photos || [])[0], g.cat)}<div class="pa-gear-t"><b>${esc(g.title)}</b><span class="muted-s">${gearMoney(g.price)}</span>${pill("You've been paid ✓", "sold")}</div></div>`).join("")}</details>` : ""}
     <p class="muted-s">Buyers pay the team's service fee on top; you get your full price, paid by the team after the buyer picks it up.</p></section>`;
@@ -2620,7 +2641,7 @@ function gearMount() {
   gearSellEl = document.createElement("div"); gearSellEl.dataset.for = String(gearSell.id); gearSellEl.className = "pa-gear-sell";
   gearSellEl.innerHTML = `<p class="muted-s">Loading the form…</p>`;
   slot.replaceWith(gearSellEl);
-  import("./gear.js?v=3").then((m) => m.openSell(gearSellEl, viewer, gearSell.id, (saved, title) => {
+  import("./gear.js?v=4").then((m) => m.openSell(gearSellEl, viewer, gearSell.id, (saved, title) => {
     gearSell = null; gearSellEl = null;
     gearMsg = saved ? `✓ Sent "${title}" to a coach for approval. It goes up once they OK it, usually within a day.` : "";
     history.replaceState(null, "", location.pathname + "?tab=family");
@@ -2631,6 +2652,30 @@ function gearMount() {
 document.addEventListener("click", async (e) => {
   const s = e.target.closest("[data-gearsell],[data-gearedit]");
   if (s) { gearSell = { id: s.dataset.gearedit || null }; gearMsg = ""; render(); setTimeout(() => document.getElementById("pa-gear")?.scrollIntoView({ block: "start" }), 60); return; }
+  const ob = e.target.closest("[data-gearof]");
+  if (ob) {
+    const act = ob.dataset.gearof, body = { action: act, offer: ob.dataset.of };
+    const amt = +ob.dataset.amt || 0;
+    if (act === "accept" && !confirm(`Accept ${gearMoney(amt)}? The item is held for that buyer for 24 hours while they pay.`)) return;
+    if (act === "take" && !confirm(`Accept the seller's ${gearMoney(amt)}? It's held for you for 24 hours; then pay from the listing.`)) return;
+    if (act === "decline" && !confirm("Decline this offer?")) return;
+    if (act === "withdraw" && !confirm("Take back / turn down this offer?")) return;
+    if (act === "counter") {
+      const v = prompt(`Counter with what price? (between ${gearMoney(amt + 1)} and ${gearMoney((+ob.dataset.list || 0) - 1)})`, "");
+      if (v == null) return;
+      body.amount = Math.round(+String(v).replace(/[^0-9.]/g, ""));
+      if (!(body.amount > amt && body.amount < +ob.dataset.list)) { alert("That's outside the range."); return; }
+    }
+    ob.disabled = true;
+    try {
+      const r = await fetch("https://spx-alerts-435362402938.us-central1.run.app/gear", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (await viewer.getIdToken()) }, body: JSON.stringify(body) }).then((x) => x.json());
+      if (!r.ok) { alert(r.error || "Couldn't do that. Try again."); ob.disabled = false; return; }
+      gearMsg = { accept: "✓ Accepted. The buyer has 24 hours to pay.", counter: `✓ Counter of ${gearMoney(body.amount || 0)} sent.`, decline: "Declined.", take: "✓ Accepted. Pay from the listing within 24 hours.", withdraw: "Done." }[act] || "";
+      if (act === "take") { location.href = `gear.html?item=${encodeURIComponent(ob.dataset.of.split("_")[0])}`; return; }
+      gearData = null; render();
+    } catch { alert("Couldn't reach Gear Swap. Try again."); ob.disabled = false; }
+    return;
+  }
   const got = e.target.closest("[data-geargot]");
   if (got) {
     if (!confirm("Do you have it in hand? This tells the team to pay the seller.")) return;

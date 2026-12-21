@@ -3358,7 +3358,9 @@ function resizeImage(file, max) {
 const GX_ST = { pending: "To approve", live: "For sale", reserved: "Someone paying", sold: "Sold", declined: "Declined", removed: "Taken down" };
 let gx = { items: [], orders: [], priv: {}, cfg: { on: true, feePct: 5 }, view: "todo" };
 async function loadGear(countOnly) {
-  const [g, o, c] = await Promise.all([getDocs(collection(db, "gear")), getDocs(collection(db, "gearorders")), getDoc(doc(db, "site", "gear")).catch(() => null)]);
+  const [g, o, c, of] = await Promise.all([getDocs(collection(db, "gear")), getDocs(collection(db, "gearorders")), getDoc(doc(db, "site", "gear")).catch(() => null), getDocs(collection(db, "gearoffers")).catch(() => ({ docs: [] }))]);
+  gx.offers = {};
+  of.docs.forEach((d) => { const x = d.data(); if (["open", "countered", "accepted"].includes(x.status)) gx.offers[x.gearId] = (gx.offers[x.gearId] || 0) + 1; });
   gx.items = g.docs.map((d) => ({ id: d.id, ...d.data() }));
   gx.orders = o.docs.map((d) => ({ id: d.id, ...d.data() }));
   try { const j = JSON.parse((c && c.exists() && c.data().data) || "{}"); gx.cfg = { on: j.on !== false, feePct: Number.isFinite(+j.feePct) ? +j.feePct : 5 }; } catch { /* */ }
@@ -3383,7 +3385,7 @@ function drawGear() {
       <span class="muted-s">${esc([g.bowType, g.hand, g.drawWt, g.drawLen, g.cond].filter(Boolean).join(" · "))} · ${esc(g.seller)} · listed ${when(g.updatedAt || g.createdAt)}</span>
       ${g.desc ? `<span class="muted-s">“${esc(g.desc.slice(0, 200))}”</span>` : ""}<span class="muted-s">📍 ${esc((g.pickup || []).join(", "))} · ${(g.photos || []).length} photo${(g.photos || []).length === 1 ? "" : "s"} · <a href="gear.html?item=${g.id}" target="_blank" rel="noopener">Open</a></span></div>
       <strong class="gx-amt">${money(g.price)}</strong><span class="gx-acts"><button class="btn btn-red" data-gxok="${g.id}">Approve</button><button class="btn btn-outline" data-gxno="${g.id}">Decline</button></span></div>`).join("") : `<p class="muted">Nothing waiting.</p>`;
-  if (gx.view === "live") body = live.length ? live.map((g) => `<div class="gx-row">${ph((g.photos || [])[0])}<div class="gx-main"><strong>${esc(g.title)}</strong><span class="muted-s">${GX_ST[g.status]} · ${esc(g.seller)} · 📍 ${esc((g.pickup || []).join(", "))} · <a href="gear.html?item=${g.id}" target="_blank" rel="noopener">Open</a></span></div>
+  if (gx.view === "live") body = live.length ? live.map((g) => `<div class="gx-row">${ph((g.photos || [])[0])}<div class="gx-main"><strong>${esc(g.title)}</strong><span class="muted-s">${GX_ST[g.status]}${gx.offers && gx.offers[g.id] ? ` · <strong>${gx.offers[g.id]} offer${gx.offers[g.id] > 1 ? "s" : ""}</strong>` : ""}${g.acceptOffers === false ? " · no offers" : ""} · ${esc(g.seller)} · 📍 ${esc((g.pickup || []).join(", "))} · <a href="gear.html?item=${g.id}" target="_blank" rel="noopener">Open</a></span></div>
       <strong class="gx-amt">${money(g.price)}</strong>${g.status === "live" ? `<span class="gx-acts"><button class="link-btn danger" data-gxdown="${g.id}">Take down</button></span>` : ""}</div>`).join("") : `<p class="muted">Nothing for sale right now.</p>`;
   if (gx.view === "paid") body = paid.length ? paid.map((o) => `<div class="gx-row">${ph(o.photo)}<div class="gx-main"><strong>${esc(o.title)}</strong><span class="muted-s">Paid ${when(o.paidAt)} · hand-off at <strong>${esc(o.pickup)}</strong> · seller ${esc(o.seller)} · buyer ${esc(o.buyerName || "a family")}</span></div>
       ${canMoney ? `<strong class="gx-amt">${money(o.total)}</strong>` : ""}<span class="gx-acts"><button class="btn btn-outline" data-gxgot="${o.id}">Handed off</button></span></div>`).join("") : `<p class="muted">No sales waiting for pickup.</p>`;

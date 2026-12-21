@@ -80,36 +80,84 @@ async function itemView(id) {
   let g = items.find((x) => x.id === id);
   if (!g) { const d = await getDoc(doc(db, "gear", id)).catch(() => null); if (d && d.exists()) g = { id: d.id, ...d.data() }; }
   if (!g) { root.innerHTML = `<p>That listing isn't here anymore. <a href="gear.html">Back to Gear Swap</a></p>`; return; }
-  const c = CAT[g.cat] || CAT.other, f = fee(g.price);
+  const c = CAT[g.cat] || CAT.other;
   const rows = [["Type", c.n], ["Bow type", g.bowType], ["Hand", g.hand], ["Draw weight", g.drawWt], ["Draw length", g.drawLen], ["Condition", g.cond], ["Includes", g.includes]].filter(([, v]) => v);
   const mine = user && g.sellerUid === user.uid;
   const back = params.get("back") === "1";
+  // This buyer's offer on it, if any (gearoffers/{item}_{uid}).
+  let off = null;
+  if (user && !mine) { const d = await getDoc(doc(db, "gearoffers", `${g.id}_${user.uid}`)).catch(() => null); if (d && d.exists()) off = d.data(); }
+  const accepted = off && off.status === "accepted" && g.status === "reserved";
+  const price = accepted ? off.final : g.price, f = fee(price);
+  const hrs = (ms) => Math.max(1, Math.round((ms - Date.now()) / 36e5));
+  const pickRadios = () => `<fieldset><legend>Pick it up at</legend>${(g.pickup || []).map((l, i) => `<label class="gs-radio"><input type="radio" name="pickup" value="${esc(l)}"${i ? "" : " checked"}> 📍 ${esc(l)}</label>`).join("")}</fieldset>`;
+  const sum = (label) => `<div class="gs-sum"><div><span>${label}</span><span>${money(price)}</span></div>${f ? `<div><span>SPIDERx service fee (${cfg.feePct}%)</span><span>${money(f)}</span></div>` : ""}<div class="gs-tot"><span>Total</span><span>${money(price + f)}</span></div></div>`;
+  const buyForm = (label, btn) => `<form class="gs-buy" id="gs-buy">${pickRadios()}${sum(label)}
+    ${user ? `<button class="btn btn-red btn-lg" type="submit">${btn} · ${money(price + f)}</button><p class="muted-s">You'll pay on Stripe's secure page (card, Apple Pay or Google Pay).${accepted ? "" : " The item is held for you for 30 minutes."}</p><p class="gs-err" id="gs-err" role="alert"></p>` : needSignIn("gear.html?item=" + g.id)}</form>`;
+  const offersOn = g.acceptOffers !== false;
+  let offerBox = "";
+  if (off && off.status === "open") offerBox = `<div class="gs-offer"><b>Your offer: ${money(off.amount)}</b><span class="muted-s">Waiting for the seller · about ${hrs(off.expiresAt)} h left for them to answer.</span><div class="gs-offer-btns"><button type="button" class="link-btn" data-ofa="withdraw">Take back my offer</button></div></div>`;
+  else if (off && off.status === "countered") offerBox = `<div class="gs-offer gs-offer-hot"><b>The seller countered: ${money(off.counter)}</b><span class="muted-s">You offered ${money(off.amount)}. With the ${cfg.feePct}% fee you'd pay ${money(off.counter + fee(off.counter))}. About ${hrs(off.expiresAt)} h to answer.</span>
+      <div class="gs-offer-btns"><button type="button" class="btn btn-red btn-sm" data-ofa="take">Accept ${money(off.counter)}</button><button type="button" class="btn btn-outline btn-sm" data-ofa="withdraw">No thanks</button></div></div>`;
+  else if (offersOn && user && g.status === "live") {
+    const last = off && ["declined", "expired", "withdrawn"].includes(off.status) ? `<p class="muted-s">Your last offer (${money(off.amount)}) ${off.status === "withdrawn" ? "was taken back" : off.status === "expired" ? "ran out" : "wasn't accepted"}. You can make a new one.</p>` : "";
+    offerBox = `<details class="gs-offerform"${params.get("offer") ? " open" : ""}><summary class="btn btn-outline">Make an offer</summary>${last}
+      <form id="gs-offer" class="gs-offer"><label class="gs-f"><span class="gs-l">Your offer</span><span class="gs-dollar">$<input name="amount" type="number" min="1" max="${g.price - 1}" step="1" required></span></label>
+      <label class="gs-f"><span class="gs-l">Note to the seller (optional)</span><input name="note" maxlength="200" placeholder="Could pick up Saturday at Texas Archery"></label>
+      <div class="gs-sum" id="gs-offsum" hidden></div>
+      <button class="btn btn-red btn-sm" type="submit">Send offer</button>
+      <p class="muted-s">Nothing is charged now. The seller has 48 hours to accept, counter or pass. If they accept, you get 24 hours to pay.</p><p class="gs-err" id="gs-oerr" role="alert"></p></form></details>`;
+  }
+  let action;
+  if (accepted) action = `<div class="gs-offer gs-offer-hot"><b>✅ Your offer was accepted: ${money(off.final)}</b><span class="muted-s">It's held for you. Pay within about ${hrs(off.payBy)} hours to get it.</span></div>${buyForm("Agreed price", "Pay")}<p><button type="button" class="link-btn" data-ofa="withdraw">I changed my mind (put it back on sale)</button></p>`;
+  else if (g.status === "sold") action = `<p class="gs-banner">Sold.</p>`;
+  else if (g.status === "reserved") action = `<p class="gs-banner">On hold for another family right now. Check back later.</p>${offerBox}`;
+  else if (g.status !== "live") action = `<p class="gs-banner">${g.status === "pending" ? "Waiting for a coach to approve it." : "Not for sale."}</p>`;
+  else if (mine) action = `<p class="gs-banner">This is your listing. <a href="myarchers.html?tab=family#gear">Manage it in My Archers</a></p>`;
+  else if (!cfg.on) action = `<p class="gs-banner">Gear Swap is closed right now.</p>`;
+  else action = `${buyForm(esc(g.title), "Buy now")}${offerBox}`;
   root.innerHTML = `<p><a href="gear.html" data-go="">← Gear Swap</a></p>
-    ${back ? `<p class="gs-banner">No charge was made. The item is back on sale.</p>` : ""}
+    ${back ? `<p class="gs-banner">No charge was made.${accepted ? " It's still held for you." : " The item is back on sale."}</p>` : ""}
     <div class="gs-item"><div class="gs-gal">${(g.photos || []).length ? `<img class="gs-big" id="gs-big" src="${esc(g.photos[0])}" alt="${esc(g.title)}">
       <div class="gs-thumbs">${g.photos.map((p, i) => `<button type="button" data-ph="${esc(p)}"${i ? "" : ' class="on"'}><img src="${esc(p)}" alt=""></button>`).join("")}</div>` : `<div class="gs-big gs-noph">${c.i}</div>`}</div>
-    <div class="gs-info"><h1>${esc(g.title)}</h1><div class="gs-bigprice">${money(g.price)}</div>
+    <div class="gs-info"><h1>${esc(g.title)}</h1><div class="gs-bigprice">${money(g.price)}${offersOn && g.status === "live" ? ` <span class="gs-pill gs-p-live">Accepts offers</span>` : ""}</div>
       <dl class="gs-dl">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
       ${g.desc ? `<p class="gs-desc">${esc(g.desc)}</p>` : ""}
       <p class="muted-s">Seller: a SPIDERx family</p>
-      ${g.status === "sold" ? `<p class="gs-banner">Sold.</p>` : g.status === "reserved" ? `<p class="gs-banner">Someone is checking out with this right now. Check back in half an hour.</p>`
-        : g.status !== "live" ? `<p class="gs-banner">${g.status === "pending" ? "Waiting for a coach to approve it." : "Not for sale."}</p>`
-        : mine ? `<p class="gs-banner">This is your listing. <a href="myarchers.html?tab=family#gear">Manage it in My Archers</a></p>`
-        : !cfg.on ? `<p class="gs-banner">Gear Swap is closed right now.</p>`
-        : `<form class="gs-buy" id="gs-buy"><fieldset><legend>Pick it up at</legend>${(g.pickup || []).map((l, i) => `<label class="gs-radio"><input type="radio" name="pickup" value="${esc(l)}"${i ? "" : " checked"}> 📍 ${esc(l)}</label>`).join("")}</fieldset>
-          <div class="gs-sum"><div><span>${esc(g.title)}</span><span>${money(g.price)}</span></div>${f ? `<div><span>SPIDERx service fee (${cfg.feePct}%)</span><span>${money(f)}</span></div>` : ""}<div class="gs-tot"><span>Total</span><span>${money(g.price + f)}</span></div></div>
-          ${user ? `<button class="btn btn-red btn-lg" type="submit">Buy now · ${money(g.price + f)}</button><p class="muted-s">You'll pay on Stripe's secure page (card, Apple Pay or Google Pay). The item is held for you for 30 minutes.</p><p class="gs-err" id="gs-err" role="alert"></p>` : needSignIn("gear.html?item=" + g.id)}
-        </form>`}
+      ${action}
     </div></div>`;
   root.querySelectorAll("[data-ph]").forEach((b) => b.addEventListener("click", () => { $("#gs-big").src = b.dataset.ph; root.querySelectorAll("[data-ph]").forEach((x) => x.classList.toggle("on", x === b)); }));
   const form = $("#gs-buy");
   if (form && user) form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const btn = form.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = "Opening Stripe…";
+    const btn = form.querySelector("button[type=submit]"), label = btn.textContent; btn.disabled = true; btn.textContent = "Opening Stripe…";
     const r = await api({ action: "checkout", id: g.id, pickup: form.pickup.value }).catch(() => ({ ok: false }));
     if (r.ok && r.url) { location.href = r.url; return; }
-    $("#gs-err").textContent = r.error || "Couldn't start checkout. Try again."; btn.disabled = false; btn.textContent = `Buy now · ${money(g.price + f)}`;
+    $("#gs-err").textContent = r.error || "Couldn't start checkout. Try again."; btn.disabled = false; btn.textContent = label;
   });
+  const of = $("#gs-offer");
+  if (of) {
+    of.amount.addEventListener("input", () => { const a = Math.round(+of.amount.value), s = $("#gs-offsum"); s.hidden = !(a > 0); if (a > 0) s.innerHTML = `<div><span>Your offer</span><span>${money(a)}</span></div><div><span>Team fee (${cfg.feePct}%)</span><span>${money(fee(a))}</span></div><div class="gs-tot"><span>If accepted, you pay</span><span>${money(a + fee(a))}</span></div>`; });
+    of.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const a = Math.round(+of.amount.value), err = $("#gs-oerr");
+      if (!(a >= 1 && a < g.price)) { err.textContent = `Offer between $1 and ${money(g.price - 1)}.`; return; }
+      const btn = of.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = "Sending…";
+      const r = await api({ action: "offer", id: g.id, amount: a, note: of.note.value.trim() }).catch(() => ({ ok: false }));
+      if (r.ok && r.status === "declined") { err.textContent = r.msg; btn.disabled = false; btn.textContent = "Send offer"; return; }
+      if (r.ok) return itemView(g.id);
+      err.textContent = r.error || "Couldn't send. Try again."; btn.disabled = false; btn.textContent = "Send offer";
+    });
+  }
+  root.querySelectorAll("[data-ofa]").forEach((b) => b.addEventListener("click", async () => {
+    const act = b.dataset.ofa;
+    if (act === "withdraw" && !confirm(accepted ? "Put it back on sale? Your accepted offer will be closed." : "Take back your offer?")) return;
+    b.disabled = true;
+    const r = await api({ action: act, offer: `${g.id}_${user.uid}` }).catch(() => ({ ok: false }));
+    if (!r.ok) { alert(r.error || "Couldn't do that. Try again."); b.disabled = false; return; }
+    const d = await getDoc(doc(db, "gear", g.id)).catch(() => null); if (d && d.exists()) { const i = items.findIndex((x) => x.id === g.id); const ng = { id: d.id, ...d.data() }; if (i >= 0) items[i] = ng; else items.push(ng); }
+    itemView(g.id);
+  }));
 }
 
 /* ---------- back from Stripe ---------- */
@@ -200,6 +248,9 @@ async function sellView(editId) {
       <label class="gs-f"><span class="gs-l">Includes</span><input name="includes" maxlength="120" value="${esc(g.includes || "")}" placeholder="Rest, stabilizer"></label></div>
     <label class="gs-f"><span class="gs-l">Anything else buyers should know</span><textarea name="desc" maxlength="1000" rows="3" placeholder="Outgrew it. Strings replaced in October.">${esc(g.desc || "")}</textarea></label>
     <label class="gs-f gs-price-f"><span class="gs-l">Your price</span><span class="gs-dollar">$<input name="price" type="number" min="1" max="5000" step="1" value="${g.price || ""}" required></span><span class="muted-s" id="gs-buyer"></span></label>
+    <fieldset class="gs-f gs-offset"><legend class="gs-l">Offers</legend>
+      <label class="gs-check"><input type="checkbox" name="acceptOffers"${g.acceptOffers === false ? "" : " checked"}> Let buyers make an offer</label>
+      <label class="gs-f gs-floor"><span class="gs-l">Lowest I'll take (optional, private)</span><span class="gs-dollar">$<input name="floor" type="number" min="1" max="5000" step="1" value="${priv.floor || ""}"></span><span class="muted-s">Offers below this are turned down automatically. Buyers never see it.</span></label></fieldset>
     <fieldset class="gs-f"><legend class="gs-l">Pick up at (tick all that work)</legend>${locs.map((l) => `<label class="gs-check"><input type="checkbox" name="pickup" value="${esc(l)}"${(g.pickup || []).includes(l) ? " checked" : ""}> 📍 ${esc(l)}</label>`).join("")}</fieldset>
     <fieldset class="gs-f gs-pay"><legend class="gs-l">How should the team pay you?</legend>
       <div class="gs-paybtns">${[["zelle", "Zelle"], ["venmo", "Venmo"], ["check", "Check"]].map(([k, n]) => `<label class="gs-radio"><input type="radio" name="payHow" value="${k}"${priv.payHow === k ? " checked" : ""}> ${n}</label>`).join("")}</div>
@@ -227,6 +278,7 @@ async function sellView(editId) {
   });
   const sync = () => {
     $(".gs-bowonly").hidden = form.cat.value !== "bow";
+    $(".gs-floor").hidden = !form.acceptOffers.checked;
     const p = +form.price.value; $("#gs-buyer").textContent = p > 0 ? `You get ${money(p)}. Buyers pay ${money(p + fee(p))} (with the ${cfg.feePct}% team fee).` : "";
     $("#gs-payl").textContent = { zelle: "Zelle phone or email", venmo: "Venmo @username", check: "Mailing address for the check" }[form.payHow.value] || "";
   };
@@ -245,13 +297,15 @@ async function sellView(editId) {
     const last = v("name").split(/\s+/).pop() || "";
     const data = { sellerUid: user.uid, seller: last ? `${last[0].toUpperCase()}. family` : "A family", title: v("title"), cat: form.cat.value,
       bowType: bow ? form.bowType.value : "", hand: bow ? form.hand.value : "", drawWt: bow ? v("drawWt") : "", drawLen: bow ? v("drawLen") : "",
-      cond: form.cond.value, includes: v("includes"), desc: v("desc"), price, pickup, photos, status: "pending", updatedAt: serverTimestamp() };
+      cond: form.cond.value, includes: v("includes"), desc: v("desc"), price, pickup, photos, acceptOffers: form.acceptOffers.checked, status: "pending", updatedAt: serverTimestamp() };
+    const floor = Math.round(+form.floor.value) || 0;
+    if (form.acceptOffers.checked && floor && floor > price) return (err.textContent = "Your lowest price can't be more than your asking price.");
     const btn = form.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = "Sending…";
     try {
       let id = editId;
       if (id) await setDoc(doc(db, "gear", id), { ...data, createdAt: g.createdAt });
       else id = (await addDoc(collection(db, "gear"), { ...data, createdAt: serverTimestamp() })).id;
-      await setDoc(doc(db, "gearpriv", id), { sellerUid: user.uid, name: v("name"), email: String(user.email || "").toLowerCase(), payHow: form.payHow.value, payTo: v("payTo") });
+      await setDoc(doc(db, "gearpriv", id), { sellerUid: user.uid, name: v("name"), email: String(user.email || "").toLowerCase(), payHow: form.payHow.value, payTo: v("payTo"), ...(form.acceptOffers.checked && floor ? { floor } : {}) });
       try { localStorage.setItem("spx-gearpay", JSON.stringify({ uid: user.uid, p: { name: v("name"), payHow: form.payHow.value, payTo: v("payTo") } })); } catch {}
       if (embed) return embed.done(true, data.title);
       root.innerHTML = `<div class="gs-done"><div class="gs-okmark">✓</div><h1>Sent for approval</h1><p>A coach will look at <strong>${esc(data.title)}</strong> and put it up, usually within a day.</p><div class="btn-row"><a class="btn btn-red" href="gear.html?mine=1">My listings</a><a class="btn btn-outline" href="gear.html">Gear Swap</a></div></div>`;
