@@ -30,7 +30,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <script>try{if((navigator.standalone||matchMedia("(display-mode: standalone)").matches)&&!/myarchers/.test(location.pathname)&&!sessionStorage.getItem("spx-app-in")){sessionStorage.setItem("spx-app-in","1");location.replace("myarchers.html");}}catch(e){}</script>
 <meta name="theme-color" content="#0A0A0A">
-<link rel="stylesheet" href="css/style.css?v=168">
+<link rel="stylesheet" href="css/style.css?v=169">
 </head>
 <body>
 
@@ -40,12 +40,12 @@
     <nav class="nav" aria-label="Main">
       <a href="results.html">Results</a>
       <a href="team.html">Our Team</a>
-      <a href="corner.html">Coaches Corner</a>
-      <a href="awards.html">Pins &amp; Jerseys</a>
-      <a href="archemon.html">Archémon Cards</a>
       <a href="about.html">Youth Program</a>
       <a href="myarchers.html" class="nav-parents">My Archers</a>
-      <a href="coaches.html" class="nav-coaches">Coaches</a>
+      <details class="nav-more"><summary>More</summary>
+        <div class="nav-more-menu"><a href="corner.html">Coaches Corner</a><a href="awards.html">Pins &amp; Jerseys</a><a href="archemon.html">Archémon Cards</a></div>
+      </details>
+      <a href="coaches.html" class="nav-coaches" hidden>Coaches</a>
     </nav>
     <a class="btn btn-red" href="join.html">Join the team</a>
   </div>
@@ -827,6 +827,7 @@
       <div class="footer-label">Contact</div>
       <a href="mailto:IamTeamSPIDERx@gmail.com">IamTeamSPIDERx@gmail.com</a>
       <a class="footer-sub" href="about.html#prices">Membership &amp; prices</a>
+      <a class="footer-sub" href="coaches.html">Coach sign-in</a>
     </div>
     <div id="spx-follow" hidden>
       <div class="footer-label">Follow</div>
@@ -838,7 +839,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script type="module" src="js/coaches.js?v=159"></script>
 <script src="js/socials.js?v=1" defer></script>
-<script>try { if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } catch (e) {}</script>
+<script>try { if (localStorage.getItem("spx-coach") === "1" || /coaches/.test(location.pathname)) { document.querySelectorAll(".nav-coaches").forEach(function (a) { a.hidden = false; }); if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } } catch (e) {}
+document.addEventListener("click", function (e) { document.querySelectorAll(".nav-more[open]").forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute("open"); }); });</script>
 <script>(function(){try{if((navigator.standalone||matchMedia("(display-mode: standalone)").matches)&&!/myarchers/.test(location.pathname)){var a=document.createElement("a");a.href="myarchers.html";a.className="app-back";a.textContent="← My Archers";document.body.appendChild(a);}}catch(e){}})();</script>
 </body>
 </html>
