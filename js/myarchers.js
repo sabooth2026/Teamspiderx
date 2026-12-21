@@ -261,6 +261,16 @@ document.addEventListener("click", (e) => {
   if (cs) { appGo("goals"); chalForm = true; render(); setTimeout(() => (document.getElementById("pa-ch-h") || {}).scrollIntoView?.({ block: "start" }), 60); }
 });
 // Home: challenge invites, live standings and a quick start (installed app, or whenever there's a challenge).
+// Monthly payments are recurring: assume each month's charge went through, so a "paid through" date that has passed
+// rolls forward a month at a time to the current period. The head admin confirms with the OrgMyRange import every few weeks.
+function rollPaid(d, cap) {
+  if (!d) return null;
+  const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+  let x = new Date(d), i = 0;
+  while (x < t0 && i++ < 60) { const day = x.getDate(); x = new Date(x.getFullYear(), x.getMonth() + 1, 1); x.setDate(Math.min(day, new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate())); }
+  if (cap && x > cap) x = new Date(cap);
+  return x;
+}
 function homeChalCard(a) {
   if (coachView) return "";
   const today = todayYmd();
@@ -2536,8 +2546,9 @@ function membershipBlock() {
   const planLabel = [plan === "yearly" ? "Yearly" : plan === "monthly" ? "Monthly" : "", fam.length > 1 ? `${n}-archer family plan` : "1 archer"].filter(Boolean).join(" · ");
   const earliest = (f) => fam.map((a) => parseYmd(a[f])).filter(Boolean).sort((x, y) => x - y)[0] || null;
   const dayText = (d) => { const k = Math.round((d - today0()) / 864e5); return k < 0 ? `${-k} day${k === -1 ? "" : "s"} ago` : k === 0 ? "Today" : `In ${k} day${k === 1 ? "" : "s"}`; };
-  const paid = plan === "monthly" ? earliest("paidThrough") : null;
-  const rPaid = earliest("rangePaidThrough");
+  const paidC = plan === "monthly" ? earliest("paidThrough") : null, rPaidC = earliest("rangePaidThrough");
+  const paid = rollPaid(paidC, exp), rPaid = rollPaid(rPaidC);
+  const autoTxt = (d, c) => d && c && d > c ? "Monthly auto-pay" : "";
   const hasRange = fam.some((a) => a.rangePlan || a.rangeFee != null || a.rangePaidThrough);
   let status, scls = "";
   if (!members.length) { status = "Not confirmed yet"; scls = "pa-warn"; }
@@ -2550,12 +2561,12 @@ function membershipBlock() {
   const teamRow = waived ? `<div class="pa-mrow"><h3 class="pa-mrow-h">Team SPIDERx</h3><div class="pa-mgrid pa-mgrid-3">${cell("Fee", "Waived")}</div></div>`
     : `<div class="pa-mrow"><h3 class="pa-mrow-h">Team SPIDERx</h3><div class="pa-mgrid pa-mgrid-3">
       ${cell("Amount", team ? esc(money(team) + per(plan)) : "—", esc(planLabel))}
-      ${paid ? cell(pastDue(paid) ? "⚠ Past due · paid through" : "Paid through", esc(fmtDate(paid)), esc(dayText(paid)), pastDue(paid) ? "pa-bad" : "") : ""}
+      ${paid ? cell("Paid through", esc(fmtDate(paid)), esc(autoTxt(paid, paidC) || dayText(paid))) : ""}
       ${cell(days != null && days < 0 ? "Ended" : "Membership ends", exp ? esc(fmtDate(exp)) : "—", days == null ? "" : esc(dayText(exp)), days != null && days <= 30 ? (days < 0 ? "pa-bad" : "pa-warn") : "")}
     </div></div>`;
   const rangeRow = hasRange ? `<div class="pa-mrow"><h3 class="pa-mrow-h">Range membership</h3><div class="pa-mgrid pa-mgrid-3">
       ${cell("Amount", range ? esc(money(range)) + " a month" : "—", fam.length > 1 && range >= 65 ? "Family" : "")}
-      ${cell(pastDue(rPaid) ? "⚠ Past due · paid through" : "Paid through", rPaid ? esc(fmtDate(rPaid)) : "—", rPaid ? esc(dayText(rPaid)) : "", pastDue(rPaid) ? "pa-bad" : "")}
+      ${cell("Paid through", rPaid ? esc(fmtDate(rPaid)) : "—", rPaid ? esc(autoTxt(rPaid, rPaidC) || dayText(rPaid)) : "")}
     </div></div>` : "";
   return `<section class="pa-box pa-member" id="pa-member" aria-labelledby="pa-mem-h">
     <div class="pa-member-head"><div><p class="eyebrow">Family</p><h2 class="pa-h2" id="pa-mem-h">Membership</h2>

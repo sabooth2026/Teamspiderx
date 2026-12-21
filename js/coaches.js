@@ -928,6 +928,16 @@ function scheduleText(plan, v) {
 let paidResolve = null, paidMoney = false;
 // Membership end: a year from the date paid unless a coach sets another date.
 const defaultExpiry = (paid) => { const d = parseYmd(paid); return d ? ymd(addMonths(d, 12)) : ""; };
+// Monthly payments are recurring: assume each month's charge went through, so a "paid through" date that has passed
+// rolls forward a month at a time to the current period. The head admin confirms with the OrgMyRange import every few weeks.
+function rollPaid(d, cap) {
+  if (!d) return null;
+  const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+  let x = new Date(d), i = 0;
+  while (x < t0 && i++ < 60) { const day = x.getDate(); x = new Date(x.getFullYear(), x.getMonth() + 1, 1); x.setDate(Math.min(day, new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate())); }
+  if (cap && x > cap) x = new Date(cap);
+  return x;
+}
 const expiryOf = (a) => a.expiresDate || defaultExpiry(a.paidDate);
 const EXPIRING_DAYS = 30;
 function expiryState(v) {
@@ -1069,12 +1079,12 @@ function memberCell(a) {
   }
   if (exp) expLine = `<div class="exp exp-${st}">${st === "expired" ? "Expired" : "Expires"} ${fmtDate(parseYmd(exp))}${st === "soon" ? " · soon" : ""}</div>`;
   if (a.rangePaidThrough && parseYmd(a.rangePaidThrough)) {
-    const rp = parseYmd(a.rangePaidThrough), t0 = new Date(); t0.setHours(0, 0, 0, 0);
-    expLine += `<div class="exp ${rp < t0 ? "exp-expired" : ""}" title="Range monthly, from OrgMyRange">${rp < t0 ? "⚠ Range past due · paid through" : "Range paid through"} ${fmtDate(rp)}</div>`;
+    const rc = parseYmd(a.rangePaidThrough), rp = rollPaid(rc);
+    expLine += `<div class="exp" title="Range monthly. Last confirmed by the OrgMyRange import: ${fmtDate(rc)}">Range paid through ${fmtDate(rp)}${rp > rc ? ` <span class="muted-s">· auto-pay, confirmed ${fmtDate(rc)}</span>` : ""}</div>`;
   }
   if (a.plan === "monthly" && a.paidThrough && parseYmd(a.paidThrough)) {
-    const pt = parseYmd(a.paidThrough), today = new Date(); today.setHours(0, 0, 0, 0);
-    expLine = `<div class="exp ${pt < today ? "exp-expired" : ""}" title="From OrgMyRange">${pt < today ? "⚠ Past due · paid through" : "Paid through"} ${fmtDate(pt)}</div>` + expLine;
+    const pc = parseYmd(a.paidThrough), pt = rollPaid(pc, parseYmd(expiryOf(a)));
+    expLine = `<div class="exp" title="Monthly. Last confirmed by the OrgMyRange import: ${fmtDate(pc)}">Paid through ${fmtDate(pt)}${pt > pc ? ` <span class="muted-s">· auto-pay, confirmed ${fmtDate(pc)}</span>` : ""}</div>` + expLine;
   }
   const head = st === "expired" ? `<span class="member-exp">⚠ Expired</span>` : `<span class="member-ok" title="${esc((a.membership || "") + (by ? " · confirmed" + by : ""))}">✓ ${a.memberStatus === "verified" ? "Verified" : "Paid"}</span>`;
   const team = a.feeWaived ? `Team <strong>$0</strong> <span class="muted-s">(waived)</span>` : a.teamFee != null ? `Team <strong>${money(a.teamFee)}${perPlan(a.plan)}</strong>` : "";
@@ -6195,7 +6205,7 @@ function memberState() {
     const paying = list.filter((a) => isMember(a) && !omWaived(a));
     const ends = paying.map((a) => parseYmd(expiryOf(a))).filter(Boolean).sort((x, y) => x - y)[0];
     if (ends) { const d = Math.round((ends - t0) / 864e5); if (d <= 30) ending.push({ list: paying, d, date: ends }); }
-    const due = paying.map((a) => { const p = a.plan === "monthly" ? parseYmd(a.paidThrough) : null, r = parseYmd(a.rangePaidThrough);
+    const due = paying.map((a) => { const p = a.plan === "monthly" ? rollPaid(parseYmd(a.paidThrough), parseYmd(expiryOf(a))) : null, r = rollPaid(parseYmd(a.rangePaidThrough));
       return [p && p < t0 ? ["Team", p] : null, r && r < t0 ? ["Range", r] : null]; }).flat().filter(Boolean);
     if (due.length) pastDue.push({ list: paying, due: due.sort((x, y) => x[1] - y[1])[0] });
     const np = list.filter((a) => !isMember(a) && !omWaived(a));
