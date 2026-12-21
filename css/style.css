@@ -2696,3 +2696,16 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 .nav-new { font: 600 10px var(--body); background: var(--red-bg); color: #fff; border-radius: 99px; padding: 1px 6px; margin-left: 5px; vertical-align: 2px; letter-spacing: 0; }
 .pa-gearalert { border-color: #713F12 !important; background: #1a1208 !important; }
 .pa-gearalert li a { margin-left: 6px; }
+/* Gear Swap: questions + shipping */
+.gs-qa:empty { display: none; }
+.gs-qah { font-size: 20px; margin: 22px 0 6px; }
+.gs-qai { border-top: 1px solid var(--line); padding: 10px 0; }
+.gs-qai p { margin: 0; } .gs-qaa { color: #BBF7D0; margin-top: 4px !important; }
+.gs-ask { margin-top: 14px; }
+.gs-ask > summary { list-style: none; cursor: pointer; display: inline-block; } .gs-ask > summary::-webkit-details-marker { display: none; }
+.gs-ask .gs-offer { background: var(--panel); border-color: var(--line); }
+.gs-ask textarea, .gs-ask input[type=email], .pa-gear-in, .gs-shipf input { background: var(--panel); color: var(--white); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; font: 15px var(--body); width: 100%; box-sizing: border-box; }
+.gs-shipf .gs-dollar input { width: 140px; }
+.pa-offer-btns .pa-gear-in { flex: 1; min-width: 200px; width: auto; }
+.gx-late { background: #7F1D1D; color: #FECACA; }
+.gs-radio small { color: var(--text-muted); }
