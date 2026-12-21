@@ -2734,3 +2734,4 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 .pa-bb-dot{position:absolute;top:-2px;right:-6px;width:9px;height:9px;border-radius:50%;background:#E11D2E}
 .gx-mgr { background: rgba(225,29,46,.08); border: 1px solid rgba(225,29,46,.35); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
 .gx-ro .gx-acts, .gx-ro .gx-approve, .gx-ro form button, .gx-ro [data-gxpay], .gx-ro [data-gxok], .gx-ro [data-gxno] { display: none !important; }
+.pa-bottombar .pa-bb-log{justify-content:center}.pa-bottombar .pa-bb-log span{width:56px;height:56px;font-size:34px;margin-top:-18px}
