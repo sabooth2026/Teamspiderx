@@ -121,7 +121,7 @@ async function paidView(session) {
   if (!r.ok) { root.innerHTML = `<div class="gs-done"><h1>Almost there</h1><p>Stripe hasn't confirmed the payment yet. If you were charged, it will show up in <a href="myarchers.html?tab=family#gear">My Archers → Family → Gear</a> within the hour, and a coach can see it too.</p></div>`; return; }
   const o = await getDoc(doc(db, "gearorders", r.id)).catch(() => null);
   const d = o && o.exists() ? o.data() : {};
-  root.innerHTML = `<div class="gs-done"><div class="gs-check">✓</div><h1>It's yours!</h1><p><strong>${esc(d.title || "Your item")}</strong> · paid ${d.total ? money(d.total) : ""}</p>
+  root.innerHTML = `<div class="gs-done"><div class="gs-okmark">✓</div><h1>It's yours!</h1><p><strong>${esc(d.title || "Your item")}</strong> · paid ${d.total ? money(d.total) : ""}</p>
     <p>📍 Hand-off at <strong>${esc(d.pickup || "the team location")}</strong>. The seller has been told. When you have it, tap <strong>I've got it</strong> in My Archers (Family → Gear) so the seller gets paid.</p>
     <p>Stripe emailed your receipt.</p><div class="btn-row"><a class="btn btn-red" href="myarchers.html?tab=family#gear">Go to My Archers</a><a class="btn btn-outline" href="gear.html">Keep looking</a></div></div>`;
   history.replaceState(null, "", "gear.html");
@@ -254,7 +254,7 @@ async function sellView(editId) {
       await setDoc(doc(db, "gearpriv", id), { sellerUid: user.uid, name: v("name"), email: String(user.email || "").toLowerCase(), payHow: form.payHow.value, payTo: v("payTo") });
       try { localStorage.setItem("spx-gearpay", JSON.stringify({ uid: user.uid, p: { name: v("name"), payHow: form.payHow.value, payTo: v("payTo") } })); } catch {}
       if (embed) return embed.done(true, data.title);
-      root.innerHTML = `<div class="gs-done"><div class="gs-check">✓</div><h1>Sent for approval</h1><p>A coach will look at <strong>${esc(data.title)}</strong> and put it up, usually within a day.</p><div class="btn-row"><a class="btn btn-red" href="gear.html?mine=1">My listings</a><a class="btn btn-outline" href="gear.html">Gear Swap</a></div></div>`;
+      root.innerHTML = `<div class="gs-done"><div class="gs-okmark">✓</div><h1>Sent for approval</h1><p>A coach will look at <strong>${esc(data.title)}</strong> and put it up, usually within a day.</p><div class="btn-row"><a class="btn btn-red" href="gear.html?mine=1">My listings</a><a class="btn btn-outline" href="gear.html">Gear Swap</a></div></div>`;
       window.scrollTo(0, 0);
     } catch (x) { console.error(x); btn.disabled = false; btn.textContent = "Send for approval"; err.textContent = "Couldn't save. Check the fields and try again."; }
   });

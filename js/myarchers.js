@@ -2620,7 +2620,7 @@ function gearMount() {
   gearSellEl = document.createElement("div"); gearSellEl.dataset.for = String(gearSell.id); gearSellEl.className = "pa-gear-sell";
   gearSellEl.innerHTML = `<p class="muted-s">Loading the form…</p>`;
   slot.replaceWith(gearSellEl);
-  import("./gear.js?v=2").then((m) => m.openSell(gearSellEl, viewer, gearSell.id, (saved, title) => {
+  import("./gear.js?v=3").then((m) => m.openSell(gearSellEl, viewer, gearSell.id, (saved, title) => {
     gearSell = null; gearSellEl = null;
     gearMsg = saved ? `✓ Sent "${title}" to a coach for approval. It goes up once they OK it, usually within a day.` : "";
     history.replaceState(null, "", location.pathname + "?tab=family");
