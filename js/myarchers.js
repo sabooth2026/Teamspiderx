@@ -747,6 +747,12 @@ function bowTag(cat, sec) {
   return "";
 }
 const BOW_ICON = { Barebow: "🏹", Compound: "🎯", Recurve: "🏹", Bowhunter: "🦌" };
+// An archer's photo: an uploaded / approved photo first, else their built-in Elite card photo (same as Our Team).
+function kidPhoto(k) {
+  if (k.photoUrl) return k.cutUrl || cutMap[k.photoUrl] || k.photoUrl;
+  const def = (window.DEFAULT_PHOTOS || {})["elite-" + `${k.firstName || ""} ${k.lastName || ""}`.trim().toLowerCase().replace(/ /g, "-")];
+  return def ? cutMap[def] || def : "";
+}
 const bowLabel = (b) => (b === "Bowhunter" ? "Bowhunter / Fixed Pins" : b);
 function historyFor(a) {
   const key = nameKey(`${a.firstName}${a.lastName}`);
@@ -1603,7 +1609,7 @@ function memLine(k) {
 function familyArchers() {
   const row = (k, i) => {
     const st = stateCode(k.state), open = famEdit === i;
-    const ph = k.photoUrl ? `<img src="${esc((k.photoUrl && (k.cutUrl || cutMap[k.photoUrl])) || k.photoUrl)}" alt="" loading="lazy">` : `<span>${esc((k.firstName || "?")[0])}</span>`;
+    const kp = kidPhoto(k), ph = kp ? `<img src="${esc(kp)}" alt="" loading="lazy">` : `<span>${esc((k.firstName || "?")[0])}</span>`;
     const dv = divisionsOf(k);
     return `<div class="pa-frow${open ? " is-open" : ""}">
       <div class="pa-frow-main">
@@ -1611,7 +1617,7 @@ function familyArchers() {
         <div class="pa-fname"><b>${esc(k.firstName)}</b><small>${esc([k.division || k.bow, isAdultRec(k) ? "adult" : ""].filter(Boolean).join(" · "))}</small></div>
         <div class="pa-fcell"><small>Division</small>${dv ? esc(["50+", "60+", "70+"].includes(dv.usa) ? `${dv.usa} or Senior` : dv.usa) : "—"}</div>
         <div class="pa-fcell"><small>State</small>${st ? `${esc(stateName(st))} ${flagImg(st)}` : `<span class="pa-warn">Not set</span>`}</div>
-        <div class="pa-fcell"><small>Card photo</small>${k.photoUrl ? "✓ On file" : `<span class="pa-warn">None yet</span>`}</div>
+        <div class="pa-fcell"><small>Card photo</small>${kidPhoto(k) ? "✓ On file" : `<span class="pa-warn">None yet</span>`}</div>
         <button type="button" class="link-btn" data-famedit="${i}" aria-expanded="${open}">${open ? "Done" : "Edit"}</button>
       </div>
       ${memLine(k)}
