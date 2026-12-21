@@ -94,7 +94,7 @@ async function itemView(id) {
   const hrs = (ms) => Math.max(1, Math.round((ms - Date.now()) / 36e5));
   const canShip = g.ship && g.shipCost > 0, pu = g.pickup || [];
   const pickRadios = () => `<fieldset><legend>${canShip && pu.length ? "Pick it up or have it shipped" : canShip ? "Delivery" : "Pick it up at"}</legend>${pu.map((l, i) => `<label class="gs-radio"><input type="radio" name="pickup" value="${esc(l)}"${i ? "" : " checked"}> 📍 Pick up at ${esc(l)}</label>`).join("")}${canShip ? `<label class="gs-radio"><input type="radio" name="pickup" value="__ship"${pu.length ? "" : " checked"}> 📦 Ship it to me · +${money(g.shipCost)}<small class="muted-s">&nbsp;The seller ships within 5 days.</small></label>` : ""}</fieldset>`;
-  const sum = (label) => `<div class="gs-sum" id="gs-sumbox"><div><span>${label}</span><span>${money(price)}</span></div>${f ? `<div><span>SPIDERx service fee (${cfg.feePct}%)</span><span>${money(f)}</span></div>` : ""}<div class="gs-shipline"${pu.length ? " hidden" : ""}><span>Shipping</span><span>${money(g.shipCost || 0)}</span></div><div class="gs-tot"><span>Total</span><span class="gs-totv">${money(price + f + (pu.length ? 0 : g.shipCost || 0))}</span></div></div>`;
+  const sum = (label) => `<div class="gs-sum" id="gs-sumbox"><div><span>${label}</span><span>${money(price)}</span></div>${f ? `<div><span>Service fee (${cfg.feePct}%)</span><span>${money(f)}</span></div>` : ""}<div class="gs-shipline"${pu.length ? " hidden" : ""}><span>Shipping</span><span>${money(g.shipCost || 0)}</span></div><div class="gs-tot"><span>Total</span><span class="gs-totv">${money(price + f + (pu.length ? 0 : g.shipCost || 0))}</span></div></div>`;
   const teamOnly = g.buyers === "team", guestOk = !user && cfg.outside && !teamOnly;
   const buyForm = (label, btn) => `<form class="gs-buy" id="gs-buy">${pickRadios()}${sum(label)}
     ${user || guestOk ? `<button class="btn btn-red btn-lg" type="submit" data-btn="${btn}">${btn} · ${money(price + f + (pu.length ? 0 : g.shipCost || 0))}</button><p class="muted-s">You'll pay on Stripe's secure page (card, Apple Pay or Google Pay).${user ? "" : " No account needed: Stripe asks for your name, email and phone and emails your receipt. Show that receipt at the shop to pick it up."}${accepted ? "" : " The item is held for you for 30 minutes."}</p><p class="gs-err" id="gs-err" role="alert"></p>`
@@ -176,7 +176,7 @@ async function itemView(id) {
   });
   const of = $("#gs-offer");
   if (of) {
-    of.amount.addEventListener("input", () => { const a = Math.round(+of.amount.value), s = $("#gs-offsum"); s.hidden = !(a > 0); if (a > 0) s.innerHTML = `<div><span>Your offer</span><span>${money(a)}</span></div><div><span>Team fee (${cfg.feePct}%)</span><span>${money(fee(a))}</span></div><div class="gs-tot"><span>If accepted, you pay</span><span>${money(a + fee(a))}</span></div>`; });
+    of.amount.addEventListener("input", () => { const a = Math.round(+of.amount.value), s = $("#gs-offsum"); s.hidden = !(a > 0); if (a > 0) s.innerHTML = `<div><span>Your offer</span><span>${money(a)}</span></div><div><span>Service fee (${cfg.feePct}%)</span><span>${money(fee(a))}</span></div><div class="gs-tot"><span>If accepted, you pay</span><span>${money(a + fee(a))}</span></div>`; });
     of.addEventListener("submit", async (e) => {
       e.preventDefault();
       const a = Math.round(+of.amount.value), err = $("#gs-oerr");
@@ -329,7 +329,7 @@ async function sellView(editId) {
     $(".gs-bowonly").hidden = form.cat.value !== "bow";
     $(".gs-floor").hidden = !form.acceptOffers.checked;
     $(".gs-shipf").hidden = !form.ship.checked;
-    const p = +form.price.value; $("#gs-buyer").textContent = p > 0 ? `You get ${money(p)}. Buyers pay ${money(p + fee(p))} (with the ${cfg.feePct}% team fee).` : "";
+    const p = +form.price.value; $("#gs-buyer").textContent = p > 0 ? `You get ${money(p)}. Buyers pay ${money(p + fee(p))} (with the ${cfg.feePct}% service fee).` : "";
     $("#gs-payl").textContent = { zelle: "Zelle phone or email", venmo: "Venmo @username", check: "Mailing address for the check" }[form.payHow.value] || "";
   };
   form.addEventListener("input", sync); form.addEventListener("change", sync); sync();
