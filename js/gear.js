@@ -22,6 +22,7 @@ let embed = null; // set when My Archers shows the sell form: { done(saved) }
 const CATS = [["bow", "Bows", "🏹"], ["arrows", "Arrows", "➶"], ["sight", "Sights & rests", "🔭"], ["release", "Releases", "✋"], ["case", "Cases", "🧳"], ["clothing", "Clothing", "👕"], ["accessories", "Accessories", "🧰"], ["other", "Other", "🎯"]];
 const CAT = Object.fromEntries(CATS.map(([k, n, i]) => [k, { n, i }]));
 const BOWS = ["Compound", "Recurve", "Barebow", "Bowhunter / Fixed Pins", "Traditional"];
+const SHOPS = ["Texas Archery", "Griffin Archery"]; // the shops that take drop-offs and give shop credit
 const CONDS = ["New", "Like new", "Good", "Used", "Needs work"];
 let cfg = { on: true, outside: true, feePct: 5 }, locs = ["Texas Archery", "Griffin Archery", "Bayou Bowmen Archery"];
 let user = null, items = [], filt = { cat: "", bow: "", hand: "", loc: "" };
@@ -53,6 +54,7 @@ async function loadItems() {
     .filter((g) => g.status !== "sold" || ((g.soldAt && g.soldAt.toMillis()) || 0) > month)
     .sort((a, b) => (a.status === "sold") - (b.status === "sold") || ((b.createdAt && b.createdAt.seconds) || 0) - ((a.createdAt && a.createdAt.seconds) || 0));
 }
+const whereLine = (g) => g.where === "shop" ? `📍 At ${esc(g.shop || (g.pickup || [])[0] || "the shop")} · ready now` : g.where === "archer" || !g.where ? `🏠 Pick up at ${esc(g.shop || (g.pickup || [])[0] || "the shop")} · ready in a few days` : "";
 function card(g) {
   const c = CAT[g.cat] || CAT.other;
   const tag = g.status === "sold" ? `<span class="gs-tag gs-sold">SOLD</span>` : g.status === "reserved" ? `<span class="gs-tag gs-hold">On hold</span>` : "";
@@ -60,7 +62,7 @@ function card(g) {
   return `<a class="gs-card${g.status === "sold" ? " is-sold" : ""}" href="gear.html?item=${g.id}" data-item="${g.id}">
     <div class="gs-ph">${g.photos && g.photos[0] ? `<img src="${esc(g.photos[0])}" alt="" loading="lazy">` : `<span>${c.i}</span>`}${tag}</div>
     <div class="gs-cb"><strong>${esc(g.title)}</strong><span class="gs-spec">${esc(spec)}</span>
-    <span class="gs-price">${money(g.price)}</span><span class="gs-loc">${(g.pickup || []).length ? `📍 ${esc(g.pickup.join(" · "))}` : ""}${g.ship ? `${(g.pickup || []).length ? " · " : ""}📦 Ships` : ""}</span></div></a>`;
+    <span class="gs-price">${money(g.price)}</span><span class="gs-loc">${g.status === "sold" ? "" : whereLine(g)}${g.ship ? " · 📦 Ships" : ""}</span></div></a>`;
 }
 function browse() {
   const list = items.filter((g) => (user || g.buyers !== "team") && (!filt.cat || g.cat === filt.cat) && (!filt.bow || g.bowType === filt.bow) && (!filt.hand || g.hand === filt.hand) && (!filt.loc || (g.pickup || []).includes(filt.loc)));
@@ -68,6 +70,8 @@ function browse() {
   root.innerHTML = `<div class="gs-head"><div><h1>Gear Swap</h1><p class="muted">Bows and gear from SPIDERx families. Buy now, pick it up at a team location.</p></div>
     <div class="gs-hbtns"><a class="btn btn-outline" href="myarchers.html?tab=family#gear">My listings &amp; buys</a><a class="btn btn-red" href="myarchers.html?tab=family&sell=1#gear">＋ Sell your gear</a></div></div>
     ${cfg.on ? "" : `<p class="gs-banner">Gear Swap is closed right now. You can still look.</p>`}
+    ${(() => { const nw = items.filter((g) => g.status === "live" && (user || g.buyers !== "team") && (((g.reviewedAt || g.createdAt || {}).seconds || 0) * 1000 > Date.now() - 7 * 864e5)).slice(0, 10);
+      return nw.length ? `<div class="gs-new"><h2>🆕 New this week</h2><div class="gs-newstrip">${nw.map((g) => `<a class="gs-newi" href="gear.html?item=${g.id}">${g.photos && g.photos[0] ? `<img src="${esc(g.photos[0])}" alt="" loading="lazy">` : `<span>${(CAT[g.cat] || CAT.other).i}</span>`}<b>${money(g.price)}</b><small>${esc(g.title)}</small></a>`).join("")}</div></div>` : ""; })()}
     <div class="gs-chips"><button class="gs-chip${filt.cat ? "" : " on"}" data-cat="">All ${items.filter((g) => g.status !== "sold").length}</button>${CATS.map(([k, nm]) => `<button class="gs-chip${filt.cat === k ? " on" : ""}" data-cat="${k}">${nm} ${n(k) || ""}</button>`).join("")}</div>
     <div class="gs-filters">
       <select data-f="bow" aria-label="Bow type"><option value="">Any bow type</option>${BOWS.map((b) => `<option${filt.bow === b ? " selected" : ""}>${b}</option>`).join("")}</select>
@@ -93,7 +97,7 @@ async function itemView(id) {
   const price = accepted ? off.final : g.price, f = fee(price);
   const hrs = (ms) => Math.max(1, Math.round((ms - Date.now()) / 36e5));
   const canShip = g.ship && g.shipCost > 0, pu = g.pickup || [];
-  const pickRadios = () => `<fieldset><legend>${canShip && pu.length ? "Pick it up or have it shipped" : canShip ? "Delivery" : "Pick it up at"}</legend>${pu.map((l, i) => `<label class="gs-radio"><input type="radio" name="pickup" value="${esc(l)}"${i ? "" : " checked"}> 📍 Pick up at ${esc(l)}</label>`).join("")}${canShip ? `<label class="gs-radio"><input type="radio" name="pickup" value="__ship"${pu.length ? "" : " checked"}> 📦 Ship it to me · +${money(g.shipCost)}<small class="muted-s">&nbsp;The seller ships within 5 days.</small></label>` : ""}</fieldset>`;
+  const pickRadios = () => `<fieldset><legend>${canShip && pu.length ? "Pick it up or have it shipped" : canShip ? "Delivery" : "Pick it up at"}</legend>${pu.map((l, i) => `<label class="gs-radio"><input type="radio" name="pickup" value="${esc(l)}"${i ? "" : " checked"}> 📍 Pick up at ${esc(l)}</label>`).join("")}${canShip ? `<label class="gs-radio"><input type="radio" name="pickup" value="__ship"${pu.length ? "" : " checked"}> 📦 Ship it to me · +${money(g.shipCost)}<small class="muted-s">&nbsp;The shop ships it, usually within a week.</small></label>` : ""}</fieldset>`;
   const sum = (label) => `<div class="gs-sum" id="gs-sumbox"><div><span>${label}</span><span>${money(price)}</span></div>${f ? `<div><span>Service fee (${cfg.feePct}%)</span><span>${money(f)}</span></div>` : ""}<div class="gs-shipline"${pu.length ? " hidden" : ""}><span>Shipping</span><span>${money(g.shipCost || 0)}</span></div><div class="gs-tot"><span>Total</span><span class="gs-totv">${money(price + f + (pu.length ? 0 : g.shipCost || 0))}</span></div></div>`;
   const teamOnly = g.buyers === "team", guestOk = !user && cfg.outside && !teamOnly;
   const buyForm = (label, btn) => `<form class="gs-buy" id="gs-buy">${pickRadios()}${sum(label)}
@@ -129,7 +133,8 @@ async function itemView(id) {
     <div class="gs-info"><h1>${esc(g.title)}</h1><div class="gs-bigprice">${money(g.price)}${offersOn && g.status === "live" ? ` <span class="gs-pill gs-p-live">Accepts offers</span>` : ""}</div>
       <dl class="gs-dl">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
       ${g.desc ? `<p class="gs-desc">${esc(g.desc)}</p>` : ""}
-      <p class="muted-s">Seller: a SPIDERx family${teamOnly ? " · SPIDERx families only" : ""}</p>
+      ${["live", "reserved"].includes(g.status) && whereLine(g) ? `<p class="gs-whereline">${whereLine(g)}</p>` : ""}
+      <p class="muted-s">Seller: a SPIDERx family${teamOnly ? " · SPIDERx families only" : ""} · the shop handles pickup and shipping</p>
       ${action}
       <div class="gs-qa" id="gs-qa"></div>
       ${["live", "reserved"].includes(g.status) && !mine ? `<details class="gs-ask"><summary class="btn btn-outline btn-sm">💬 Ask the seller</summary>
@@ -208,10 +213,11 @@ async function paidView(session) {
   const d = r;
   root.innerHTML = `<div class="gs-done"><div class="gs-okmark">✓</div><h1>It's yours!</h1><p><strong>${esc(d.title || "Your item")}</strong> · paid ${d.total ? money(d.total) : ""}</p>
     ${d.orderNo ? `<p class="gs-orderno">Order <strong>${esc(d.orderNo)}</strong></p>` : ""}
-    ${user && d.ship ? `<p>📦 The seller ships it within 5 days. You'll get the tracking number in My Archers and by email. When it arrives, tap <strong>I've got it</strong> in My Archers (Family → Gear).</p><div class="btn-row"><a class="btn btn-red" href="myarchers.html?tab=family#gear">Go to My Archers</a><a class="btn btn-outline" href="gear.html">Keep looking</a></div>`
-    : user ? `<p>📍 Pick it up at <strong>${esc(d.pickup || "the shop you picked")}</strong>: show your receipt email at the counter. The seller has been told to drop it off there. When you have it, tap <strong>I've got it</strong> in My Archers (Family → Gear) so the seller gets paid.</p>
+    ${user && d.ship ? `<p>📦 The shop ships it, usually within a week. You'll get the tracking number in My Archers and by email. When it arrives, tap <strong>I've got it</strong> in My Archers (Family → Gear).</p><div class="btn-row"><a class="btn btn-red" href="myarchers.html?tab=family#gear">Go to My Archers</a><a class="btn btn-outline" href="gear.html">Keep looking</a></div>`
+    : user ? `<p>📍 Pick it up at <strong>${esc(d.pickup || "the shop you picked")}</strong>${d.where === "shop" ? ": it's there now. Show your receipt email at the counter." : ". The seller is bringing it in; we'll alert you when it's ready."} When you have it, tap <strong>I've got it</strong> in My Archers (Family → Gear) so the seller gets paid.</p>
     <p>Stripe emailed your receipt.</p><div class="btn-row"><a class="btn btn-red" href="myarchers.html?tab=family#gear">Go to My Archers</a><a class="btn btn-outline" href="gear.html">Keep looking</a></div>`
-    : d.ship ? `<p>📦 The seller ships it within 5 days. We'll email you the tracking number (order ${esc(d.orderNo || "")}).</p>`
+    : d.ship ? `<p>📦 The shop ships it, usually within a week. We'll email you the tracking number (order ${esc(d.orderNo || "")}).</p>`
+    : d.where !== "shop" ? `<p>📍 You'll pick it up at <strong>${esc(d.pickup || "the shop")}</strong>. The seller is bringing it in; we'll email you when it's ready (usually within a few days). Show your receipt (order ${esc(d.orderNo || "")}) at the counter.</p>`
     : `<p>📍 Pick it up at <strong>${esc(d.pickup || "the shop you picked")}</strong>: show your receipt email (order ${esc(d.orderNo || "")}) at the counter. Stripe emailed it to you.</p>
     <p class="muted-s">The seller drops it off at the shop; we'll let you know if there's any delay. Questions? Reply to your receipt email.</p><div class="btn-row"><a class="btn btn-outline" href="gear.html">Keep looking</a></div>`}</div>`;
   history.replaceState(null, "", "gear.html");
@@ -296,17 +302,11 @@ async function sellView(editId) {
     <fieldset class="gs-f gs-offset"><legend class="gs-l">Offers</legend>
       <label class="gs-check"><input type="checkbox" name="acceptOffers"${g.acceptOffers === false ? "" : " checked"}> Let buyers make an offer</label>
       <label class="gs-f gs-floor"><span class="gs-l">Lowest I'll take (optional, private)</span><span class="gs-dollar">$<input name="floor" type="number" min="1" max="5000" step="1" value="${priv.floor || ""}"></span><span class="muted-s">Offers below this are turned down automatically. Buyers never see it.</span></label></fieldset>
-    <fieldset class="gs-f"><legend class="gs-l">Pick up at (tick all that work)</legend><p class="muted-s" style="margin:0 0 8px">When it sells, drop it off at the shop the buyer picked. They pick it up there with their receipt.</p>${locs.map((l) => `<label class="gs-check"><input type="checkbox" name="pickup" value="${esc(l)}"${(g.pickup || []).includes(l) ? " checked" : ""}> 📍 ${esc(l)}</label>`).join("")}</fieldset>
-    <fieldset class="gs-f"><legend class="gs-l">Shipping (optional)</legend>
-      <label class="gs-check"><input type="checkbox" name="ship"${g.ship ? " checked" : ""}> 📦 I can ship it</label>
-      <label class="gs-f gs-shipf"><span class="gs-l">Shipping cost the buyer pays</span><span class="gs-dollar">$<input name="shipCost" type="number" min="1" max="300" step="1" value="${g.shipCost || ""}"></span>
-        <span class="muted-s">Suggested: bow $40–60 · arrows $12–15 · sight, rest or release $8–10. You box it, ship within 5 days and add the tracking number; the shipping money comes with your payout.</span></label></fieldset>
-    <fieldset class="gs-f gs-pay"><legend class="gs-l">How should the team pay you?</legend>
-      <div class="gs-paybtns">${[["zelle", "Zelle"], ["venmo", "Venmo"], ["check", "Check"]].map(([k, n]) => `<label class="gs-radio"><input type="radio" name="payHow" value="${k}"${priv.payHow === k ? " checked" : ""}> ${n}</label>`).join("")}</div>
-      <label class="gs-f"><span class="gs-l" id="gs-payl">Zelle phone or email</span><input name="payTo" maxlength="120" value="${esc(priv.payTo || "")}" required></label>
-      <label class="gs-f"><span class="gs-l">Your name (for the coaches)</span><input name="name" maxlength="80" value="${esc(priv.name || user.displayName || "")}" required autocomplete="name"></label>
-      <p class="muted-s">Only you and the coaches who handle money see this. A coach pays you within about a week of the buyer picking it up.</p></fieldset>
-    <p class="muted-s">Parents only, please. No broadheads or anything dangerous. A coach checks every listing before it goes up${editId ? ", and again after an edit" : ""}.</p>
+    <fieldset class="gs-f"><legend class="gs-l">Drop it off at (your shop credit goes here too)</legend>
+      ${SHOPS.map((l, i) => `<label class="gs-radio"><input type="radio" name="shop" value="${esc(l)}"${(g.shop || (g.pickup || [])[0] || priv.payTo || SHOPS[0]) === l ? " checked" : ""}> 📍 ${esc(l)}</label>`).join("")}
+      <p class="muted-s">💳 You're paid in shop credit: your full price as credit at this shop once the buyer has it. Drop the item at the counter (say it's for Gear Swap) any time, or right after it sells. The shop handles pickup and shipping.</p></fieldset>
+    <label class="gs-f"><span class="gs-l">Your name (for the shop credit)</span><input name="name" maxlength="80" value="${esc(priv.name || user.displayName || "")}" required autocomplete="name"></label>
+    <p class="muted-s">Parents only, please. No broadheads or anything dangerous. The shop checks every listing before it goes up${editId ? ", and again after an edit" : ""}.</p>
     <p class="gs-err" id="gs-serr" role="alert"></p>
     <div class="btn-row"><button class="btn btn-red btn-lg" type="submit">${editId ? "Save and send for approval" : "Send for approval"}</button><button type="button" class="btn btn-outline" id="gs-cancel">Cancel</button></div>
   </form>`;
@@ -328,28 +328,24 @@ async function sellView(editId) {
   const sync = () => {
     $(".gs-bowonly").hidden = form.cat.value !== "bow";
     $(".gs-floor").hidden = !form.acceptOffers.checked;
-    $(".gs-shipf").hidden = !form.ship.checked;
     const p = +form.price.value; $("#gs-buyer").textContent = p > 0 ? `You get ${money(p)}. Buyers pay ${money(p + fee(p))} (with the ${cfg.feePct}% service fee).` : "";
-    $("#gs-payl").textContent = { zelle: "Zelle phone or email", venmo: "Venmo @username", check: "Mailing address for the check" }[form.payHow.value] || "";
   };
   form.addEventListener("input", sync); form.addEventListener("change", sync); sync();
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const err = $("#gs-serr"); err.textContent = "";
-    const pickup = [...form.querySelectorAll("[name=pickup]:checked")].map((x) => x.value);
+    const shop = (form.querySelector("[name=shop]:checked") || {}).value || "";
     const price = Math.round(+form.price.value);
     const v = (n) => form[n].value.trim();
     if (v("title").length < 3) return (err.textContent = "Add the brand and model.");
     if (!(price >= 1 && price <= 5000)) return (err.textContent = "Price should be between $1 and $5,000.");
-    const ship = form.ship.checked, shipCost = Math.round(+form.shipCost.value) || 0;
-    if (ship && !(shipCost >= 1 && shipCost <= 300)) return (err.textContent = "Add a shipping cost between $1 and $300.");
-    if (!pickup.length && !ship) return (err.textContent = "Tick at least one pickup location, or \"I can ship it\".");
-    if (!v("payTo") || !v("name")) return (err.textContent = "Add your name and how the team should pay you.");
+    if (!SHOPS.includes(shop)) return (err.textContent = "Pick the shop you'll drop it at.");
+    if (!v("name")) return (err.textContent = "Add your name (for the shop credit).");
     const bow = form.cat.value === "bow";
     const last = v("name").split(/\s+/).pop() || "";
     const data = { sellerUid: user.uid, seller: last ? `${last[0].toUpperCase()}. family` : "A family", title: v("title"), cat: form.cat.value,
       bowType: bow ? form.bowType.value : "", hand: bow ? form.hand.value : "", drawWt: bow ? v("drawWt") : "", drawLen: bow ? v("drawLen") : "",
-      cond: form.cond.value, includes: v("includes"), desc: v("desc"), price, pickup, photos, acceptOffers: form.acceptOffers.checked, buyers: form.buyers.value === "team" ? "team" : "all", ship, shipCost: ship ? shipCost : 0, status: "pending", updatedAt: serverTimestamp() };
+      cond: form.cond.value, includes: v("includes"), desc: v("desc"), price, pickup: [shop], shop, where: g.where || "archer", photos, acceptOffers: form.acceptOffers.checked, buyers: form.buyers.value === "team" ? "team" : "all", ship: !!g.ship, shipCost: g.ship ? g.shipCost || 0 : 0, status: "pending", updatedAt: serverTimestamp() };
     const floor = Math.round(+form.floor.value) || 0;
     if (form.acceptOffers.checked && floor && floor > price) return (err.textContent = "Your lowest price can't be more than your asking price.");
     const btn = form.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = "Sending…";
@@ -357,11 +353,11 @@ async function sellView(editId) {
       let id = editId;
       if (id) await setDoc(doc(db, "gear", id), { ...data, createdAt: g.createdAt });
       else id = (await addDoc(collection(db, "gear"), { ...data, createdAt: serverTimestamp() })).id;
-      await setDoc(doc(db, "gearpriv", id), { sellerUid: user.uid, name: v("name"), email: String(user.email || "").toLowerCase(), payHow: form.payHow.value, payTo: v("payTo"), ...(form.acceptOffers.checked && floor ? { floor } : {}) });
-      try { localStorage.setItem("spx-gearpay", JSON.stringify({ uid: user.uid, p: { name: v("name"), payHow: form.payHow.value, payTo: v("payTo") } })); } catch {}
+      await setDoc(doc(db, "gearpriv", id), { sellerUid: user.uid, name: v("name"), email: String(user.email || "").toLowerCase(), payHow: "credit", payTo: shop, ...(form.acceptOffers.checked && floor ? { floor } : {}) });
+      try { localStorage.setItem("spx-gearpay", JSON.stringify({ uid: user.uid, p: { name: v("name"), payTo: shop } })); } catch {}
       api({ action: "submitted", id }).catch(() => {}); // tells the coaches it's waiting for approval
-      if (embed) return embed.done(true, data.title);
-      root.innerHTML = `<div class="gs-done"><div class="gs-okmark">✓</div><h1>Sent for approval</h1><p>A coach will look at <strong>${esc(data.title)}</strong> and put it up, usually within a day.</p><div class="btn-row"><a class="btn btn-red" href="gear.html?mine=1">My listings</a><a class="btn btn-outline" href="gear.html">Gear Swap</a></div></div>`;
+      if (embed) return embed.done(true, data.title, shop);
+      root.innerHTML = `<div class="gs-done"><div class="gs-okmark">✓</div><h1>Sent for approval</h1><p>${esc(shop)} will look at <strong>${esc(data.title)}</strong> and put it up, usually within a day. Drop it at their counter any time (say it's for Gear Swap).</p><div class="btn-row"><a class="btn btn-red" href="gear.html?mine=1">My listings</a><a class="btn btn-outline" href="gear.html">Gear Swap</a></div></div>`;
       window.scrollTo(0, 0);
     } catch (x) { console.error(x); btn.disabled = false; btn.textContent = "Send for approval"; err.textContent = "Couldn't save. Check the fields and try again."; }
   });

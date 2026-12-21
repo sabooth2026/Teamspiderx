@@ -3426,7 +3426,11 @@ function drawGear() {
       <label>Service fee <input type="number" name="fee" min="0" max="20" step="0.5" value="${gx.cfg.feePct}">% of the item, added on top for the buyer</label>
       <button class="btn btn-red" type="submit">Save</button></form>
       <p class="muted-s">Buy now needs the Stripe key set on the checkout service (head admin, one time). Families pick up at a team location; the team pays sellers by Zelle, Venmo or check.</p>`;
-  $("#gx-body").innerHTML = `<div class="gx-tabs">${views.map(([k, n]) => `<button type="button" class="gs-chip${gx.view === k ? " on" : ""}" data-gxv="${k}">${n}</button>`).join("")}</div>${body}`;
+  // Gear Swap is now run by the shops (Texas Archery, Griffin Archery) on its own manager page.
+  // Coaches get a read-only look; approving, shipping and shop credit happen in the manager page.
+  $("#gx-body").innerHTML = `<div class="gx-mgr"><b>🏷️ Gear Swap is run by the shops now.</b> Approving listings, shipping, where each item is and shop credit all happen in the Gear Swap manager.
+      <a class="btn btn-red btn-sm" href="gear-manage.html">Open Gear Swap manager →</a></div>
+    <div class="gx-tabs">${views.filter(([k]) => !["owed", "set"].includes(k)).map(([k, n]) => `<button type="button" class="gs-chip${gx.view === k ? " on" : ""}" data-gxv="${k}">${n}</button>`).join("")}</div><div class="gx-ro">${["owed", "set"].includes(gx.view) ? "" : body}</div>`;
 }
 $("#panel-gear").addEventListener("click", async (e) => {
   const b = e.target.closest("button"); if (!b) return;
