@@ -1,5 +1,5 @@
 {
-  "name": "My Archers · Team SPIDERx",
+  "name": "My Archers \u00b7 Team SPIDERx",
   "short_name": "My Archers",
   "description": "Next-gen archer management for SPIDERx families: scores, goals, pins, memberships and tournament trips.",
   "id": "/",
@@ -42,6 +42,17 @@
       ]
     },
     {
+      "name": "Gear Swap",
+      "short_name": "Gear Swap",
+      "url": "/gear.html",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
       "name": "Scores",
       "url": "/myarchers.html?app=1&tab=scores",
       "icons": [
@@ -54,16 +65,6 @@
     {
       "name": "My tournaments",
       "url": "/myarchers.html?app=1&tab=trips",
-      "icons": [
-        {
-          "src": "/icon-192.png",
-          "sizes": "192x192"
-        }
-      ]
-    },
-    {
-      "name": "Family",
-      "url": "/myarchers.html?app=1&tab=family",
       "icons": [
         {
           "src": "/icon-192.png",
