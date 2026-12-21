@@ -29,7 +29,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <script>try{if((navigator.standalone||matchMedia("(display-mode: standalone)").matches)&&!/myarchers/.test(location.pathname)&&!sessionStorage.getItem("spx-app-in")){sessionStorage.setItem("spx-app-in","1");location.replace("myarchers.html");}}catch(e){}</script>
 <meta name="theme-color" content="#0A0A0A">
-<link rel="stylesheet" href="css/style.css?v=173">
+<link rel="stylesheet" href="css/style.css?v=174">
 </head>
 <body>
 
@@ -40,9 +40,10 @@
       <a href="results.html">Results</a>
       <a href="team.html">Our Team</a>
       <a href="about.html">Youth Program</a>
+      <a href="gear.html">Gear Swap<span class="nav-new" data-until="2027-01-20">NEW</span></a>
       <a href="myarchers.html" class="nav-parents">My Archers</a>
       <details class="nav-more"><summary>More</summary>
-        <div class="nav-more-menu"><a href="corner.html">Coaches Corner</a><a href="awards.html">Pins &amp; Jerseys</a><a href="archemon.html">Archémon Cards</a><a href="gear.html">Gear Swap</a></div>
+        <div class="nav-more-menu"><a href="corner.html">Coaches Corner</a><a href="awards.html">Pins &amp; Jerseys</a><a href="archemon.html">Archémon Cards</a></div>
       </details>
       <a href="coaches.html" class="nav-coaches" hidden>Coaches</a>
     </nav>
@@ -149,6 +150,7 @@
 <script type="module" src="js/archemon-shop.js?v=2"></script>
 <script src="js/socials.js?v=1" defer></script>
 <script>try { if (localStorage.getItem("spx-coach") === "1" || /coaches/.test(location.pathname)) { document.querySelectorAll(".nav-coaches").forEach(function (a) { a.hidden = false; }); if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } } catch (e) {}
+document.querySelectorAll(".nav-new[data-until]").forEach(function (n) { if (new Date() > new Date(n.dataset.until + "T00:00:00")) n.remove(); });
 document.addEventListener("click", function (e) { document.querySelectorAll(".nav-more[open]").forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute("open"); }); });</script>
 <script>(function(){try{if((navigator.standalone||matchMedia("(display-mode: standalone)").matches)&&!/myarchers/.test(location.pathname)){var a=document.createElement("a");a.href="myarchers.html";a.className="app-back";a.textContent="← My Archers";document.body.appendChild(a);}}catch(e){}})();</script>
 </body>
