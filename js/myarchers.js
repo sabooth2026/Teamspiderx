@@ -180,7 +180,7 @@ if (IS_APP) {
   const vp = document.querySelector('meta[name="viewport"]');
   if (vp && !/viewport-fit/.test(vp.content)) vp.content += ", viewport-fit=cover";
 }
-const APP_LINKS = [["🏆", "Results", "results.html"], ["📅", "Upcoming tournaments", "index.html#events"], ["👥", "Our Team", "team.html"], ["🎯", "Coaches Corner", "corner.html"], ["📌", "Pins & jerseys", "awards.html"]];
+const APP_LINKS = [["🏆", "Results", "results.html"], ["📅", "Upcoming tournaments", "index.html#events"], ["👥", "Our Team", "team.html"], ["🎯", "Coaches Corner", "corner.html"], ["📌", "Pins & jerseys", "awards.html"], ["🏷️", "Gear Swap", "gear.html"]];
 function appChrome() {
   if (!IS_APP || coachView || !viewer || document.getElementById("pa-appbar")) return;
   const hd = document.createElement("div");
@@ -558,6 +558,8 @@ onAuthStateChanged(auth, async (user) => {
     return;
   }
   if (requesting) return;
+  // Signed in to buy or sell on Gear Swap: go back there.
+  try { const nx = JSON.parse(localStorage.getItem("spx-next") || "null"); if (nx) { localStorage.removeItem("spx-next"); if (Date.now() - nx.at < 36e5 && /^gear\.html(\?[\w=&-]*)?$/.test(nx.url)) { location.replace(nx.url); return; } } } catch {}
   viewer = user;
   root.innerHTML = `<p class="muted pa-loading">Loading your archers…</p>`;
   const viewId = new URLSearchParams(location.search).get("view");
@@ -2528,7 +2530,7 @@ function membershipBlock() {
       <li>Go to "Gift Cards / Range Time / Memberships / Range Passes".</li>
       <li>Click "Buy a Range Pass or Membership" and choose <strong>"${esc(pkg)}"</strong>${members.length ? " (that's the name OrgMyRange uses for renewals too)" : ""}.</li></ol>
       <p class="muted-s">Once it's paid, a coach marks it here. Questions? Email iamteamspiderx@gmail.com.</p></details>` : ""}
-    <div class="pa-links"><a href="docs/Team-SPIDERx-Registration-2026-2027.pdf" data-packet target="_blank" rel="noopener">Registration packet (PDF)</a><button type="button" class="link-btn" data-prices aria-expanded="${pricesOpen}">Membership prices</button><button type="button" class="link-btn" data-msgopen aria-expanded="${msgOpen}">Message the coaches</button></div>
+    <div class="pa-links"><a href="docs/Team-SPIDERx-Registration-2026-2027.pdf" data-packet target="_blank" rel="noopener">Registration packet (PDF)</a><button type="button" class="link-btn" data-prices aria-expanded="${pricesOpen}">Membership prices</button><button type="button" class="link-btn" data-msgopen aria-expanded="${msgOpen}">Message the coaches</button><a href="gear.html?sell=1">🏷️ Sell your gear (Gear Swap)</a></div>
     ${pricesOpen ? pricesPanel() : ""}${msgOpen || msgSent ? msgPanel(fam) : ""}
     <div class="pa-orglinks"><h3 class="pa-mrow-h">Organization memberships</h3>
       <p class="muted-s">Renew a membership or register for an event. Then add or update the number under Your archers → Edit.</p>
