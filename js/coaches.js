@@ -3363,10 +3363,13 @@ async function loadGear(countOnly) {
   of.docs.forEach((d) => { const x = d.data(); if (["open", "countered", "accepted"].includes(x.status)) gx.offers[x.gearId] = (gx.offers[x.gearId] || 0) + 1; });
   gx.items = g.docs.map((d) => ({ id: d.id, ...d.data() }));
   gx.orders = o.docs.map((d) => ({ id: d.id, ...d.data() }));
-  try { const j = JSON.parse((c && c.exists() && c.data().data) || "{}"); gx.cfg = { on: j.on !== false, feePct: Number.isFinite(+j.feePct) ? +j.feePct : 5 }; } catch { /* */ }
+  try { const j = JSON.parse((c && c.exists() && c.data().data) || "{}"); gx.cfg = { on: j.on !== false, outside: j.outside !== false, feePct: Number.isFinite(+j.feePct) ? +j.feePct : 5 }; } catch { /* */ }
   const todo = gx.items.filter((x) => x.status === "pending").length + gx.orders.filter((x) => x.status === "paid").length + (canMoney ? gx.orders.filter((x) => x.status === "received").length : 0);
   const b = $("#gear-badge"); b.textContent = todo; b.hidden = !todo; groupState();
   if (countOnly) return;
+  // Who bought it (for the hand-off): every coach can see these.
+  const waiting = gx.orders.filter((x) => x.status === "paid").map((x) => x.id);
+  gx.buyer = Object.fromEntries(await Promise.all(waiting.map((id) => getDoc(doc(db, "gearorderpriv", id)).then((d) => [id, d.exists() ? d.data() : null]).catch(() => [id, null]))));
   if (canMoney) {
     const need = gx.orders.filter((x) => x.status === "received" || x.status === "paidout").map((x) => x.id);
     const got = await Promise.all(need.map((id) => getDoc(doc(db, "gearpriv", id)).then((d) => [id, d.exists() ? d.data() : null]).catch(() => [id, null])));
@@ -3387,7 +3390,9 @@ function drawGear() {
       <strong class="gx-amt">${money(g.price)}</strong><span class="gx-acts"><button class="btn btn-red" data-gxok="${g.id}">Approve</button><button class="btn btn-outline" data-gxno="${g.id}">Decline</button></span></div>`).join("") : `<p class="muted">Nothing waiting.</p>`;
   if (gx.view === "live") body = live.length ? live.map((g) => `<div class="gx-row">${ph((g.photos || [])[0])}<div class="gx-main"><strong>${esc(g.title)}</strong><span class="muted-s">${GX_ST[g.status]}${gx.offers && gx.offers[g.id] ? ` · <strong>${gx.offers[g.id]} offer${gx.offers[g.id] > 1 ? "s" : ""}</strong>` : ""}${g.acceptOffers === false ? " · no offers" : ""} · ${esc(g.seller)} · 📍 ${esc((g.pickup || []).join(", "))} · <a href="gear.html?item=${g.id}" target="_blank" rel="noopener">Open</a></span></div>
       <strong class="gx-amt">${money(g.price)}</strong>${g.status === "live" ? `<span class="gx-acts"><button class="link-btn danger" data-gxdown="${g.id}">Take down</button></span>` : ""}</div>`).join("") : `<p class="muted">Nothing for sale right now.</p>`;
-  if (gx.view === "paid") body = paid.length ? paid.map((o) => `<div class="gx-row">${ph(o.photo)}<div class="gx-main"><strong>${esc(o.title)}</strong><span class="muted-s">Paid ${when(o.paidAt)} · hand-off at <strong>${esc(o.pickup)}</strong> · seller ${esc(o.seller)} · buyer ${esc(o.buyerName || "a family")}</span></div>
+  if (gx.view === "paid") body = paid.length ? paid.map((o) => `<div class="gx-row">${ph(o.photo)}<div class="gx-main"><strong>${esc(o.title)}</strong><span class="muted-s">${o.orderNo ? `<strong>${esc(o.orderNo)}</strong> · ` : ""}Paid ${when(o.paidAt)} · hand-off at <strong>${esc(o.pickup)}</strong> · seller ${esc(o.seller)}</span>
+      <span class="muted-s">Buyer: <strong>${esc((gx.buyer[o.id] || {}).name || "(name not given)")}</strong>${o.guest ? ' <span class="gx-tag">outside the club</span>' : ""}${(gx.buyer[o.id] || {}).phone ? ` · 📞 <a href="tel:${esc(gx.buyer[o.id].phone)}">${esc(gx.buyer[o.id].phone)}</a>` : ""}${(gx.buyer[o.id] || {}).email ? ` · ${esc(gx.buyer[o.id].email)}` : ""}</span>
+      ${o.sellerHanded ? `<span class="muted-s">✓ Seller says they handed it over</span>` : ""}</div>
       ${canMoney ? `<strong class="gx-amt">${money(o.total)}</strong>` : ""}<span class="gx-acts"><button class="btn btn-outline" data-gxgot="${o.id}">Handed off</button></span></div>`).join("") : `<p class="muted">No sales waiting for pickup.</p>`;
   if (gx.view === "owed" && canMoney) body = (owed.length ? `<p class="muted-s">Sellers to pay. Each one is paid the item price; the ${gx.cfg.feePct}% fee stays with the team (Stripe's card fee comes out of the team's share).</p>` + owed.map((o) => { const p = gx.priv[o.id] || {}; return `<div class="gx-row">${ph(o.photo)}<div class="gx-main"><strong>${esc(o.title)}</strong>
       <span class="muted-s">${esc(p.name || o.seller)} · ${esc({ zelle: "Zelle", venmo: "Venmo", check: "Check" }[p.payHow] || "?")}: <strong>${esc(p.payTo || "not given")}</strong>${p.email ? ` · ${esc(p.email)}` : ""}</span><span class="muted-s">Picked up ${when(o.receivedAt)} · buyer paid ${money(o.total)} (fee ${money(o.fee)})</span></div>
@@ -3395,6 +3400,7 @@ function drawGear() {
   if (gx.view === "done" && canMoney) body = done.length ? `<table class="gx-tbl"><thead><tr><th>Item</th><th>Seller</th><th>Paid out</th><th>Fee kept</th><th>How</th><th>When</th></tr></thead><tbody>${done.map((o) => { const p = gx.priv[o.id] || {}; return `<tr><td>${esc(o.title)}</td><td>${esc(p.name || o.seller)}</td><td>${money(o.price)}</td><td>${money(o.fee)}</td><td>${esc(o.payoutHow || "")}${o.payoutNote ? ` · ${esc(o.payoutNote)}` : ""}</td><td>${when(o.payoutAt)}</td></tr>`; }).join("")}</tbody></table>
       <p class="muted-s">Totals: sellers paid ${money(done.reduce((s2, o) => s2 + (o.price || 0), 0))} · fees ${money(done.reduce((s2, o) => s2 + (o.fee || 0), 0))}</p>` : `<p class="muted">No finished sales yet.</p>`;
   if (gx.view === "set" && canMoney) body = `<form id="gx-set" class="gx-set"><label class="gx-sw"><input type="checkbox" name="on"${gx.cfg.on ? " checked" : ""}> Gear Swap is open (families can buy)</label>
+      <label class="gx-sw"><input type="checkbox" name="outside"${gx.cfg.outside !== false ? " checked" : ""}> Buyers outside the club can Buy now (no account needed)</label>
       <label>Service fee <input type="number" name="fee" min="0" max="20" step="0.5" value="${gx.cfg.feePct}">% of the item, added on top for the buyer</label>
       <button class="btn btn-red" type="submit">Save</button></form>
       <p class="muted-s">Buy now needs the Stripe key set on the checkout service (head admin, one time). Families pick up at a team location; the team pays sellers by Zelle, Venmo or check.</p>`;
@@ -3408,7 +3414,7 @@ $("#panel-gear").addEventListener("click", async (e) => {
     if (b.dataset.gxok) { b.disabled = true; await updateDoc(doc(db, "gear", b.dataset.gxok), { status: "live", note: "", reviewedBy: me, reviewedAt: serverTimestamp() }); flash("Approved. It's on Gear Swap now."); return loadGear(); }
     if (b.dataset.gxno) { const note = prompt("Why? The seller sees this (for example: no broadheads, add a photo, price looks off)."); if (note == null) return; await updateDoc(doc(db, "gear", b.dataset.gxno), { status: "declined", note: note.slice(0, 200), reviewedBy: me, reviewedAt: serverTimestamp() }); flash("Declined."); return loadGear(); }
     if (b.dataset.gxdown) { if (!confirm("Take this listing down?")) return; await updateDoc(doc(db, "gear", b.dataset.gxdown), { status: "removed", reviewedBy: me, reviewedAt: serverTimestamp() }); return loadGear(); }
-    if (b.dataset.gxgot) { if (!confirm("Did the buyer get it? This moves it to the payout list.")) return; await updateDoc(doc(db, "gearorders", b.dataset.gxgot), { status: "received", receivedAt: serverTimestamp(), receivedBy: me }); flash("Marked handed off."); return loadGear(); }
+    if (b.dataset.gxgot) { if (!confirm("Did the buyer get it? Check the order number on their receipt. This moves it to the payout list.")) return; await updateDoc(doc(db, "gearorders", b.dataset.gxgot), { status: "received", receivedAt: serverTimestamp(), receivedBy: me }); flash("Marked handed off."); return loadGear(); }
     if (b.dataset.gxpay) {
       const o = gx.orders.find((x) => x.id === b.dataset.gxpay), p = gx.priv[o.id] || {};
       const how = prompt(`Paid ${p.name || o.seller} ${money(o.price)} for "${o.title}". How? (Zelle, Venmo, check or cash)`, { zelle: "Zelle", venmo: "Venmo", check: "Check" }[p.payHow] || "");
@@ -3423,7 +3429,7 @@ $("#panel-gear").addEventListener("submit", async (e) => {
   if (e.target.id !== "gx-set") return;
   e.preventDefault();
   const f = e.target, pct = Math.min(20, Math.max(0, +f.fee.value || 0));
-  try { await setDoc(doc(db, "site", "gear"), { data: JSON.stringify({ on: f.on.checked, feePct: pct }) }); gx.cfg = { on: f.on.checked, feePct: pct }; flash("Saved."); } catch { flash("Couldn't save.", "err"); }
+  try { await setDoc(doc(db, "site", "gear"), { data: JSON.stringify({ on: f.on.checked, outside: f.outside.checked, feePct: pct }) }); gx.cfg = { on: f.on.checked, outside: f.outside.checked, feePct: pct }; flash("Saved."); } catch { flash("Couldn't save.", "err"); }
 });
 
 /* ---------------- Coaches (head admin) ---------------- */

@@ -2618,11 +2618,12 @@ function gearBlock() {
   const buyRow = (o) => `<div class="pa-gear-row">${thumb(o.photo, "")}<div class="pa-gear-t"><b>${esc(o.title)}</b><span class="muted-s">Paid ${gearMoney(o.total || 0)} · 📍 Hand-off at ${esc(o.pickup)}</span>${o.status === "paid" ? pill("Paid · waiting for hand-off", "hold") : pill("Picked up · thanks!", "live")}</div>${o.status === "paid" ? `<button type="button" class="btn btn-red btn-sm" data-geargot="${esc(o.id)}">I've got it</button>` : ""}</div>`;
   const listRow = (g) => {
     const o = sales[g.id];
-    const st = o ? (o.status === "paid" ? [`Sold · hand-off at ${o.pickup}`, "sold"] : ["Picked up · the team will pay you", "live"])
+    const st = o ? (o.status === "paid" ? [`Sold${o.guest ? " (buyer outside the club)" : ""} · hand-off at ${o.pickup}`, "sold"] : ["Picked up · the team will pay you", "live"])
       : { pending: ["Waiting for a coach", "pending"], live: ["For sale", "live"], reserved: ["Someone is paying now", "hold"], declined: ["Not approved", "no"], sold: ["Sold", "sold"] }[g.status] || ["", "no"];
     const edit = !o && ["pending", "live", "declined"].includes(g.status);
     return `<div class="pa-gear-row">${thumb((g.photos || [])[0], g.cat)}<div class="pa-gear-t"><b>${esc(g.title)}</b><span class="muted-s">${gearMoney(g.price)} · 📍 ${esc((g.pickup || []).join(", "))}</span>${pill(st[0], st[1])}${g.status === "declined" && g.note ? `<span class="muted-s">Coach: ${esc(g.note)}</span>` : ""}</div>
-      ${edit ? `<span class="pa-gear-acts"><button type="button" class="link-btn" data-gearedit="${esc(g.id)}">Edit</button><button type="button" class="link-btn" data-gearrm="${esc(g.id)}">Take down</button></span>` : ""}</div>${o ? "" : offersFor(g)}`;
+      ${edit ? `<span class="pa-gear-acts"><button type="button" class="link-btn" data-gearedit="${esc(g.id)}">Edit</button><button type="button" class="link-btn" data-gearrm="${esc(g.id)}">Take down</button></span>` : ""}
+      ${o && o.status === "paid" ? (o.sellerHanded ? `<span class="muted-s">✓ You handed it over${o.orderNo ? ` · ${esc(o.orderNo)}` : ""}. A coach confirms.</span>` : `<button type="button" class="btn btn-outline btn-sm" data-gearhand="${esc(g.id)}">I handed it over</button>`) : ""}</div>${o ? "" : offersFor(g)}`;
   };
   return `<section class="pa-box pa-gear" id="pa-gear">${msg}
     <div class="pa-gear-head"><div><h2 class="pa-h2">🏷️ Gear</h2>${stats.length ? `<div class="pa-gear-stats">${stats.map((x) => `<span>${x}</span>`).join("")}</div>` : ""}</div>
@@ -2641,7 +2642,7 @@ function gearMount() {
   gearSellEl = document.createElement("div"); gearSellEl.dataset.for = String(gearSell.id); gearSellEl.className = "pa-gear-sell";
   gearSellEl.innerHTML = `<p class="muted-s">Loading the form…</p>`;
   slot.replaceWith(gearSellEl);
-  import("./gear.js?v=4").then((m) => m.openSell(gearSellEl, viewer, gearSell.id, (saved, title) => {
+  import("./gear.js?v=5").then((m) => m.openSell(gearSellEl, viewer, gearSell.id, (saved, title) => {
     gearSell = null; gearSellEl = null;
     gearMsg = saved ? `✓ Sent "${title}" to a coach for approval. It goes up once they OK it, usually within a day.` : "";
     history.replaceState(null, "", location.pathname + "?tab=family");
@@ -2674,6 +2675,14 @@ document.addEventListener("click", async (e) => {
       if (act === "take") { location.href = `gear.html?item=${encodeURIComponent(ob.dataset.of.split("_")[0])}`; return; }
       gearData = null; render();
     } catch { alert("Couldn't reach Gear Swap. Try again."); ob.disabled = false; }
+    return;
+  }
+  const hand = e.target.closest("[data-gearhand]");
+  if (hand) {
+    if (!confirm("Did you hand it to the buyer (or leave it with a coach for them)? A coach confirms, then the team pays you.")) return;
+    hand.disabled = true;
+    try { await updateDoc(doc(db, "gearorders", hand.dataset.gearhand), { sellerHanded: true, sellerHandedAt: serverTimestamp() }); gearMsg = "✓ Thanks! A coach will confirm the hand-off."; gearData = null; render(); }
+    catch { hand.disabled = false; alert("Couldn't save. Try again."); }
     return;
   }
   const got = e.target.closest("[data-geargot]");

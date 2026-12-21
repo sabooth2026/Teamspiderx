@@ -23,13 +23,13 @@ const CATS = [["bow", "Bows", "🏹"], ["arrows", "Arrows", "➶"], ["sight", "S
 const CAT = Object.fromEntries(CATS.map(([k, n, i]) => [k, { n, i }]));
 const BOWS = ["Compound", "Recurve", "Barebow", "Bowhunter / Fixed Pins", "Traditional"];
 const CONDS = ["New", "Like new", "Good", "Used", "Needs work"];
-let cfg = { on: true, feePct: 5 }, locs = ["Texas Archery", "Griffin Archery", "Bayou Bowmen Archery"];
+let cfg = { on: true, outside: true, feePct: 5 }, locs = ["Texas Archery", "Griffin Archery", "Bayou Bowmen Archery"];
 let user = null, items = [], filt = { cat: "", bow: "", hand: "", loc: "" };
 const params = new URLSearchParams(location.search);
 
 async function loadCfg() {
   const [g, c] = await Promise.all([getDoc(doc(db, "site", "gear")).catch(() => null), getDoc(doc(db, "site", "corner")).catch(() => null)]);
-  try { const j = JSON.parse((g && g.exists() && g.data().data) || "{}"); cfg = { on: j.on !== false, feePct: Number.isFinite(+j.feePct) ? +j.feePct : 5 }; } catch {}
+  try { const j = JSON.parse((g && g.exists() && g.data().data) || "{}"); cfg = { on: j.on !== false, outside: j.outside !== false, feePct: Number.isFinite(+j.feePct) ? +j.feePct : 5 }; } catch {}
   try { const l = (JSON.parse((c && c.exists() && c.data().data) || "{}").locations || []).map((x) => x.name).filter(Boolean); if (l.length) locs = l; } catch {}
 }
 const fee = (p) => Math.round(p * cfg.feePct) / 100;
@@ -39,7 +39,9 @@ function needSignIn(next) {
   return `<div class="gs-signin"><p>Sign in with your My Archers email first. You'll come right back here.</p><a class="btn btn-red" href="myarchers.html">Sign in on My Archers</a></div>`;
 }
 async function api(body) {
-  const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (await user.getIdToken()) }, body: JSON.stringify(body) });
+  const h = { "Content-Type": "application/json" };
+  if (user) h.Authorization = "Bearer " + (await user.getIdToken());
+  const r = await fetch(API, { method: "POST", headers: h, body: JSON.stringify(body) });
   return r.json().catch(() => ({ ok: false }));
 }
 
@@ -61,7 +63,7 @@ function card(g) {
     <span class="gs-price">${money(g.price)}</span><span class="gs-loc">📍 ${esc((g.pickup || []).join(" · "))}</span></div></a>`;
 }
 function browse() {
-  const list = items.filter((g) => (!filt.cat || g.cat === filt.cat) && (!filt.bow || g.bowType === filt.bow) && (!filt.hand || g.hand === filt.hand) && (!filt.loc || (g.pickup || []).includes(filt.loc)));
+  const list = items.filter((g) => (user || g.buyers !== "team") && (!filt.cat || g.cat === filt.cat) && (!filt.bow || g.bowType === filt.bow) && (!filt.hand || g.hand === filt.hand) && (!filt.loc || (g.pickup || []).includes(filt.loc)));
   const n = (k) => items.filter((g) => g.cat === k && g.status !== "sold").length;
   root.innerHTML = `<div class="gs-head"><div><h1>Gear Swap</h1><p class="muted">Bows and gear from SPIDERx families. Buy now, pick it up at a team location.</p></div>
     <div class="gs-hbtns"><a class="btn btn-outline" href="myarchers.html?tab=family#gear">My listings &amp; buys</a><a class="btn btn-red" href="myarchers.html?tab=family&sell=1#gear">＋ Sell your gear</a></div></div>
@@ -92,13 +94,16 @@ async function itemView(id) {
   const hrs = (ms) => Math.max(1, Math.round((ms - Date.now()) / 36e5));
   const pickRadios = () => `<fieldset><legend>Pick it up at</legend>${(g.pickup || []).map((l, i) => `<label class="gs-radio"><input type="radio" name="pickup" value="${esc(l)}"${i ? "" : " checked"}> 📍 ${esc(l)}</label>`).join("")}</fieldset>`;
   const sum = (label) => `<div class="gs-sum"><div><span>${label}</span><span>${money(price)}</span></div>${f ? `<div><span>SPIDERx service fee (${cfg.feePct}%)</span><span>${money(f)}</span></div>` : ""}<div class="gs-tot"><span>Total</span><span>${money(price + f)}</span></div></div>`;
+  const teamOnly = g.buyers === "team", guestOk = !user && cfg.outside && !teamOnly;
   const buyForm = (label, btn) => `<form class="gs-buy" id="gs-buy">${pickRadios()}${sum(label)}
-    ${user ? `<button class="btn btn-red btn-lg" type="submit">${btn} · ${money(price + f)}</button><p class="muted-s">You'll pay on Stripe's secure page (card, Apple Pay or Google Pay).${accepted ? "" : " The item is held for you for 30 minutes."}</p><p class="gs-err" id="gs-err" role="alert"></p>` : needSignIn("gear.html?item=" + g.id)}</form>`;
+    ${user || guestOk ? `<button class="btn btn-red btn-lg" type="submit">${btn} · ${money(price + f)}</button><p class="muted-s">You'll pay on Stripe's secure page (card, Apple Pay or Google Pay).${user ? "" : " No account needed: Stripe asks for your name, email and phone and emails your receipt."}${accepted ? "" : " The item is held for you for 30 minutes."}</p><p class="gs-err" id="gs-err" role="alert"></p>`
+      : teamOnly ? `<p class="gs-banner">This one is for SPIDERx families only.</p>${needSignIn("gear.html?item=" + g.id)}` : needSignIn("gear.html?item=" + g.id)}</form>`;
   const offersOn = g.acceptOffers !== false;
   let offerBox = "";
   if (off && off.status === "open") offerBox = `<div class="gs-offer"><b>Your offer: ${money(off.amount)}</b><span class="muted-s">Waiting for the seller · about ${hrs(off.expiresAt)} h left for them to answer.</span><div class="gs-offer-btns"><button type="button" class="link-btn" data-ofa="withdraw">Take back my offer</button></div></div>`;
   else if (off && off.status === "countered") offerBox = `<div class="gs-offer gs-offer-hot"><b>The seller countered: ${money(off.counter)}</b><span class="muted-s">You offered ${money(off.amount)}. With the ${cfg.feePct}% fee you'd pay ${money(off.counter + fee(off.counter))}. About ${hrs(off.expiresAt)} h to answer.</span>
       <div class="gs-offer-btns"><button type="button" class="btn btn-red btn-sm" data-ofa="take">Accept ${money(off.counter)}</button><button type="button" class="btn btn-outline btn-sm" data-ofa="withdraw">No thanks</button></div></div>`;
+  else if (offersOn && !user && g.status === "live") offerBox = `<p class="muted-s gs-offnote">💬 SPIDERx families can make an offer. <a href="myarchers.html" data-signin>Sign in</a></p>`;
   else if (offersOn && user && g.status === "live") {
     const last = off && ["declined", "expired", "withdrawn"].includes(off.status) ? `<p class="muted-s">Your last offer (${money(off.amount)}) ${off.status === "withdrawn" ? "was taken back" : off.status === "expired" ? "ran out" : "wasn't accepted"}. You can make a new one.</p>` : "";
     offerBox = `<details class="gs-offerform"${params.get("offer") ? " open" : ""}><summary class="btn btn-outline">Make an offer</summary>${last}
@@ -123,16 +128,24 @@ async function itemView(id) {
     <div class="gs-info"><h1>${esc(g.title)}</h1><div class="gs-bigprice">${money(g.price)}${offersOn && g.status === "live" ? ` <span class="gs-pill gs-p-live">Accepts offers</span>` : ""}</div>
       <dl class="gs-dl">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
       ${g.desc ? `<p class="gs-desc">${esc(g.desc)}</p>` : ""}
-      <p class="muted-s">Seller: a SPIDERx family</p>
+      <p class="muted-s">Seller: a SPIDERx family${teamOnly ? " · SPIDERx families only" : ""}</p>
       ${action}
+      <div class="gs-sharebar"><button type="button" class="btn btn-outline btn-sm" id="gs-share">Share</button><a class="btn btn-outline btn-sm" target="_blank" rel="noopener" href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(`https://teamspiderx.com/gear.html?item=${g.id}`)}">Facebook</a></div>
     </div></div>`;
+  const sh = $("#gs-share");
+  if (sh) sh.addEventListener("click", async () => {
+    const url = `https://teamspiderx.com/gear.html?item=${g.id}`, text = `${g.title}: ${money(g.price)} on Team SPIDERx Gear Swap`;
+    if (navigator.share) { try { await navigator.share({ title: text, url }); } catch {} return; }
+    try { await navigator.clipboard.writeText(url); sh.textContent = "✓ Link copied"; } catch { prompt("Copy this link:", url); }
+  });
+  root.querySelectorAll("[data-signin]").forEach((a) => a.addEventListener("click", () => { try { localStorage.setItem("spx-next", JSON.stringify({ url: "gear.html?item=" + g.id, at: Date.now() })); } catch {} }));
   root.querySelectorAll("[data-ph]").forEach((b) => b.addEventListener("click", () => { $("#gs-big").src = b.dataset.ph; root.querySelectorAll("[data-ph]").forEach((x) => x.classList.toggle("on", x === b)); }));
   const form = $("#gs-buy");
-  if (form && user) form.addEventListener("submit", async (e) => {
+  if (form && (user || guestOk)) form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = form.querySelector("button[type=submit]"), label = btn.textContent; btn.disabled = true; btn.textContent = "Opening Stripe…";
     const r = await api({ action: "checkout", id: g.id, pickup: form.pickup.value }).catch(() => ({ ok: false }));
-    if (r.ok && r.url) { location.href = r.url; return; }
+    if (r.ok && r.url) { try { sessionStorage.setItem("gs-sess-" + g.id, r.session || ""); } catch {} location.href = r.url; return; }
     $("#gs-err").textContent = r.error || "Couldn't start checkout. Try again."; btn.disabled = false; btn.textContent = label;
   });
   const of = $("#gs-offer");
@@ -163,15 +176,16 @@ async function itemView(id) {
 /* ---------- back from Stripe ---------- */
 async function paidView(session) {
   root.innerHTML = `<p class="muted">Checking your payment…</p>`;
-  if (!user) { root.innerHTML = needSignIn("gear.html"); return; }
   let r = { ok: false };
   for (let i = 0; i < 4 && !r.ok; i++) { r = await api({ action: "confirm", session }).catch(() => ({ ok: false })); if (!r.ok) await new Promise((z) => setTimeout(z, 2500)); }
-  if (!r.ok) { root.innerHTML = `<div class="gs-done"><h1>Almost there</h1><p>Stripe hasn't confirmed the payment yet. If you were charged, it will show up in <a href="myarchers.html?tab=family#gear">My Archers → Family → Gear</a> within the hour, and a coach can see it too.</p></div>`; return; }
-  const o = await getDoc(doc(db, "gearorders", r.id)).catch(() => null);
-  const d = o && o.exists() ? o.data() : {};
+  if (!r.ok) { root.innerHTML = `<div class="gs-done"><h1>Almost there</h1><p>Stripe hasn't confirmed the payment yet. If you were charged, a coach will see it within the hour${user ? ` and it will show in <a href="myarchers.html?tab=family#gear">My Archers → Family → Gear</a>` : ""}. Keep your Stripe receipt email.</p></div>`; return; }
+  const d = r;
   root.innerHTML = `<div class="gs-done"><div class="gs-okmark">✓</div><h1>It's yours!</h1><p><strong>${esc(d.title || "Your item")}</strong> · paid ${d.total ? money(d.total) : ""}</p>
-    <p>📍 Hand-off at <strong>${esc(d.pickup || "the team location")}</strong>. The seller has been told. When you have it, tap <strong>I've got it</strong> in My Archers (Family → Gear) so the seller gets paid.</p>
-    <p>Stripe emailed your receipt.</p><div class="btn-row"><a class="btn btn-red" href="myarchers.html?tab=family#gear">Go to My Archers</a><a class="btn btn-outline" href="gear.html">Keep looking</a></div></div>`;
+    ${d.orderNo ? `<p class="gs-orderno">Order <strong>${esc(d.orderNo)}</strong></p>` : ""}
+    ${user ? `<p>📍 Hand-off at <strong>${esc(d.pickup || "the team location")}</strong>. The seller has been told. When you have it, tap <strong>I've got it</strong> in My Archers (Family → Gear) so the seller gets paid.</p>
+    <p>Stripe emailed your receipt.</p><div class="btn-row"><a class="btn btn-red" href="myarchers.html?tab=family#gear">Go to My Archers</a><a class="btn btn-outline" href="gear.html">Keep looking</a></div>`
+    : `<p>📍 Pick up at <strong>${esc(d.pickup || "the team location")}</strong>. Show your receipt email (order ${esc(d.orderNo || "")}) to a SPIDERx coach at practice. Stripe emailed it to you.</p>
+    <p class="muted-s">Practice times and locations are on <a href="corner.html">Coaches Corner</a>. Questions? Reply to your receipt email.</p><div class="btn-row"><a class="btn btn-outline" href="gear.html">Keep looking</a></div>`}</div>`;
   history.replaceState(null, "", "gear.html");
 }
 
@@ -248,6 +262,9 @@ async function sellView(editId) {
       <label class="gs-f"><span class="gs-l">Includes</span><input name="includes" maxlength="120" value="${esc(g.includes || "")}" placeholder="Rest, stabilizer"></label></div>
     <label class="gs-f"><span class="gs-l">Anything else buyers should know</span><textarea name="desc" maxlength="1000" rows="3" placeholder="Outgrew it. Strings replaced in October.">${esc(g.desc || "")}</textarea></label>
     <label class="gs-f gs-price-f"><span class="gs-l">Your price</span><span class="gs-dollar">$<input name="price" type="number" min="1" max="5000" step="1" value="${g.price || ""}" required></span><span class="muted-s" id="gs-buyer"></span></label>
+    <fieldset class="gs-f"><legend class="gs-l">Who can buy it</legend>
+      <label class="gs-radio"><input type="radio" name="buyers" value="all"${g.buyers === "team" ? "" : " checked"}> Anyone (more buyers: other clubs, friends, Facebook)</label>
+      <label class="gs-radio"><input type="radio" name="buyers" value="team"${g.buyers === "team" ? " checked" : ""}> SPIDERx families only</label></fieldset>
     <fieldset class="gs-f gs-offset"><legend class="gs-l">Offers</legend>
       <label class="gs-check"><input type="checkbox" name="acceptOffers"${g.acceptOffers === false ? "" : " checked"}> Let buyers make an offer</label>
       <label class="gs-f gs-floor"><span class="gs-l">Lowest I'll take (optional, private)</span><span class="gs-dollar">$<input name="floor" type="number" min="1" max="5000" step="1" value="${priv.floor || ""}"></span><span class="muted-s">Offers below this are turned down automatically. Buyers never see it.</span></label></fieldset>
@@ -297,7 +314,7 @@ async function sellView(editId) {
     const last = v("name").split(/\s+/).pop() || "";
     const data = { sellerUid: user.uid, seller: last ? `${last[0].toUpperCase()}. family` : "A family", title: v("title"), cat: form.cat.value,
       bowType: bow ? form.bowType.value : "", hand: bow ? form.hand.value : "", drawWt: bow ? v("drawWt") : "", drawLen: bow ? v("drawLen") : "",
-      cond: form.cond.value, includes: v("includes"), desc: v("desc"), price, pickup, photos, acceptOffers: form.acceptOffers.checked, status: "pending", updatedAt: serverTimestamp() };
+      cond: form.cond.value, includes: v("includes"), desc: v("desc"), price, pickup, photos, acceptOffers: form.acceptOffers.checked, buyers: form.buyers.value === "team" ? "team" : "all", status: "pending", updatedAt: serverTimestamp() };
     const floor = Math.round(+form.floor.value) || 0;
     if (form.acceptOffers.checked && floor && floor > price) return (err.textContent = "Your lowest price can't be more than your asking price.");
     const btn = form.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = "Sending…";
@@ -321,7 +338,11 @@ async function route() {
   try {
     if (p.get("paid")) return await paidView(p.get("paid"));
     if (p.get("item")) {
-      if (p.get("back") === "1" && user) await api({ action: "release", id: p.get("item") }).catch(() => {});
+      if (p.get("back") === "1") {
+        let sess = ""; try { sess = sessionStorage.getItem("gs-sess-" + p.get("item")) || ""; sessionStorage.removeItem("gs-sess-" + p.get("item")); } catch {}
+        if (user) await api({ action: "release", id: p.get("item") }).catch(() => {});
+        else if (sess) await api({ action: "release", id: p.get("item"), session: sess }).catch(() => {});
+      }
       await loadItems(); return await itemView(p.get("item"));
     }
     // Your listings, buys and the sell form live in My Archers → Family → Gear.
