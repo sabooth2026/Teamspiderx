@@ -180,13 +180,14 @@ if (IS_APP) {
   const vp = document.querySelector('meta[name="viewport"]');
   if (vp && !/viewport-fit/.test(vp.content)) vp.content += ", viewport-fit=cover";
 }
-const APP_LINKS = [["🏆", "Results", "results.html"], ["📅", "Upcoming tournaments", "index.html#events"], ["👥", "Our Team", "team.html"], ["🎯", "Coaches Corner", "corner.html"], ["📌", "Pins & jerseys", "awards.html"], ["🏷️", "Gear Swap", "gear.html"]];
+const APP_LINKS = [["🏆", "Results", "results.html"], ["📅", "Upcoming tournaments", "index.html#events"], ["👥", "Our Team", "team.html"], ["🎯", "Coaches Corner", "corner.html"], ["📌", "Pins & jerseys", "awards.html"]];
 function appChrome() {
   if (!IS_APP || coachView || !viewer || document.getElementById("pa-appbar")) return;
   const hd = document.createElement("div");
   hd.id = "pa-appbar"; hd.className = "pa-appbar";
   hd.innerHTML = `<img src="icon-192.png" alt="" width="28" height="28"><b>My Archers</b><button type="button" class="pa-app-more" data-appmore aria-label="More" aria-expanded="false">⋯</button>
     <div class="pa-app-menu" id="pa-app-menu" hidden><div class="pa-app-mh">Team website</div>${APP_LINKS.map(([i, n, h]) => `<a href="${h}">${i} ${n}</a>`).join("")}
+      <div class="pa-app-mh">Yours</div><button type="button" data-appgo="gear">🏷️ My gear <span class="pa-app-n" id="pa-gear-n" hidden></span></button><a href="gear.html">🛒 Browse Gear Swap</a>
       <div class="pa-app-mh">Settings</div><button type="button" data-appgo="alerts">📲 Alerts</button><button type="button" data-appgo="msg">💬 Message the coaches</button><button type="button" class="pa-app-out" data-signout>Sign out</button></div>`;
   document.body.prepend(hd);
   const bar = document.createElement("nav");
@@ -237,7 +238,7 @@ document.addEventListener("click", (e) => {
     if (menu) menu.hidden = true;
     if (g.dataset.appgo === "msg") msgOpen = true;
     appGo("family");
-    setTimeout(() => (document.querySelector(g.dataset.appgo === "msg" ? "#pa-msg" : ".pa-alerts") || {}).scrollIntoView?.({ block: "start" }), 80);
+    setTimeout(() => (document.querySelector({ msg: "#pa-msg", gear: "#pa-gear" }[g.dataset.appgo] || ".pa-alerts") || {}).scrollIntoView?.({ block: "start" }), 80);
     return;
   }
   const n = e.target.closest("[data-appnav]");
@@ -2530,7 +2531,7 @@ function membershipBlock() {
       <li>Go to "Gift Cards / Range Time / Memberships / Range Passes".</li>
       <li>Click "Buy a Range Pass or Membership" and choose <strong>"${esc(pkg)}"</strong>${members.length ? " (that's the name OrgMyRange uses for renewals too)" : ""}.</li></ol>
       <p class="muted-s">Once it's paid, a coach marks it here. Questions? Email iamteamspiderx@gmail.com.</p></details>` : ""}
-    <div class="pa-links"><a href="docs/Team-SPIDERx-Registration-2026-2027.pdf" data-packet target="_blank" rel="noopener">Registration packet (PDF)</a><button type="button" class="link-btn" data-prices aria-expanded="${pricesOpen}">Membership prices</button><button type="button" class="link-btn" data-msgopen aria-expanded="${msgOpen}">Message the coaches</button><a href="gear.html?sell=1">🏷️ Sell your gear (Gear Swap)</a></div>
+    <div class="pa-links"><a href="docs/Team-SPIDERx-Registration-2026-2027.pdf" data-packet target="_blank" rel="noopener">Registration packet (PDF)</a><button type="button" class="link-btn" data-prices aria-expanded="${pricesOpen}">Membership prices</button><button type="button" class="link-btn" data-msgopen aria-expanded="${msgOpen}">Message the coaches</button></div>
     ${pricesOpen ? pricesPanel() : ""}${msgOpen || msgSent ? msgPanel(fam) : ""}
     <div class="pa-orglinks"><h3 class="pa-mrow-h">Organization memberships</h3>
       <p class="muted-s">Renew a membership or register for an event. Then add or update the number under Your archers → Edit.</p>
@@ -2552,6 +2553,102 @@ function bowState(a, all) {
 const bowSwitch = (bs) => bs.multi ? `<div class="pa-bowsw"><div class="pa-seg pa-seg-bow" role="group" aria-label="Which bow">${bs.bows.map((b) => `<button type="button" aria-pressed="${bs.sel === b}" data-bowsel="${esc(b)}">${BOW_ICON[b] || ""} ${esc(bowLabel(b))}<small>${bs.n[b]}</small></button>`).join("")}<button type="button" aria-pressed="${bs.sel === "all"}" data-bowsel="all">All bows</button></div>
   <span class="muted-s">${bs.sel === "all" ? "Every bow counted together." : `Only ${esc(bs.sel.toLowerCase())} scores are counted below.`}</span></div>` : "";
 const bowChip = (h) => h.bow ? `<span class="pa-bowchip pa-bow-${esc(h.bow.toLowerCase())}">${esc(h.bow)}</span>` : "";
+/* ---------- Gear Swap: your listings, buys and the sell form (gear.js does the form) ---------- */
+let gearData = null, gearLoading = false, gearSell = null, gearSellEl = null, gearMsg = "";
+const GEAR_ICON = { bow: "🏹", arrows: "➶", sight: "🔭", release: "✋", case: "🧳", clothing: "👕", other: "🎯" };
+const gearMoney = (n) => "$" + (Math.round(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+(() => { const q = new URLSearchParams(location.search); if (q.get("sell") === "1") gearSell = { id: null }; else if (q.get("gearedit")) gearSell = { id: q.get("gearedit") }; })();
+async function loadGear() {
+  if (gearLoading || !viewer || coachView) return;
+  gearLoading = true;
+  try {
+    const uid = viewer.uid;
+    const [ls, buys, sales] = await Promise.all([
+      getDocs(query(collection(db, "gear"), where("sellerUid", "==", uid))),
+      getDocs(query(collection(db, "gearorders"), where("buyerUid", "==", uid))),
+      getDocs(query(collection(db, "gearorders"), where("sellerUid", "==", uid))),
+    ]);
+    const ts = (x) => (x && x.seconds) || 0;
+    gearData = {
+      list: ls.docs.map((d) => ({ id: d.id, ...d.data() })).filter((g) => g.status !== "removed").sort((a, b) => ts(b.createdAt) - ts(a.createdAt)),
+      buys: buys.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => ts(b.paidAt) - ts(a.paidAt)),
+      sales: Object.fromEntries(sales.docs.map((d) => [d.id, d.data()])),
+    };
+  } catch (e) { console.warn("gear", e); gearData = { list: [], buys: [], sales: {} }; }
+  gearLoading = false;
+  const n = gearData.buys.filter((o) => o.status === "paid").length, el = document.getElementById("pa-gear-n");
+  if (el) { el.textContent = n; el.hidden = !n; }
+  render();
+  if (location.hash === "#gear" && !window.__gearScrolled) { window.__gearScrolled = true; setTimeout(() => document.getElementById("pa-gear")?.scrollIntoView({ block: "start" }), 80); }
+}
+function gearBlock() {
+  if (!gearData) { loadGear(); return `<section class="pa-box pa-gear" id="pa-gear"><h2 class="pa-h2">🏷️ Gear</h2><p class="muted-s">Loading…</p></section>`; }
+  if (gearSell) return `<section class="pa-box pa-gear" id="pa-gear"><div id="pa-gearsell-slot"></div></section>`;
+  const { list, buys, sales } = gearData;
+  const done = (g) => { const o = sales[g.id]; return o && o.status === "paidout"; };
+  const openList = list.filter((g) => !done(g)), openBuys = buys.filter((o) => o.status !== "paidout");
+  const hist = list.filter(done).length + buys.filter((o) => o.status === "paidout").length;
+  const msg = gearMsg ? `<p class="pa-gear-msg">${esc(gearMsg)}</p>` : "";
+  if (!list.length && !buys.length) return `<section class="pa-box pa-gear pa-gear-empty" id="pa-gear">${msg}<p>🏷️ <b>Outgrown gear?</b> Sell it to other SPIDERx families on Gear Swap. Pick up at a team location; the team pays you.</p>
+    <div class="pa-gear-btns"><button type="button" class="btn btn-red btn-sm" data-gearsell>＋ Sell something</button><a class="btn btn-outline btn-sm" href="gear.html">Browse Gear Swap →</a></div></section>`;
+  const thumb = (src, cat) => src ? `<img class="pa-gear-th" src="${esc(src)}" alt="">` : `<span class="pa-gear-th">${GEAR_ICON[cat] || "🏷️"}</span>`;
+  const pill = (t, k) => `<span class="gs-pill gs-p-${k}">${esc(t)}</span>`;
+  const forSale = list.filter((g) => g.status === "live").length, soldWait = list.filter((g) => sales[g.id] && sales[g.id].status !== "paidout").length, toPick = buys.filter((o) => o.status === "paid").length;
+  const stats = [forSale && `${forSale} for sale`, soldWait && `${soldWait} sold`, toPick && `<b>${toPick} to pick up</b>`].filter(Boolean);
+  const buyRow = (o) => `<div class="pa-gear-row">${thumb(o.photo, "")}<div class="pa-gear-t"><b>${esc(o.title)}</b><span class="muted-s">Paid ${gearMoney(o.total || 0)} · 📍 Hand-off at ${esc(o.pickup)}</span>${o.status === "paid" ? pill("Paid · waiting for hand-off", "hold") : pill("Picked up · thanks!", "live")}</div>${o.status === "paid" ? `<button type="button" class="btn btn-red btn-sm" data-geargot="${esc(o.id)}">I've got it</button>` : ""}</div>`;
+  const listRow = (g) => {
+    const o = sales[g.id];
+    const st = o ? (o.status === "paid" ? [`Sold · hand-off at ${o.pickup}`, "sold"] : ["Picked up · the team will pay you", "live"])
+      : { pending: ["Waiting for a coach", "pending"], live: ["For sale", "live"], reserved: ["Someone is paying now", "hold"], declined: ["Not approved", "no"], sold: ["Sold", "sold"] }[g.status] || ["", "no"];
+    const edit = !o && ["pending", "live", "declined"].includes(g.status);
+    return `<div class="pa-gear-row">${thumb((g.photos || [])[0], g.cat)}<div class="pa-gear-t"><b>${esc(g.title)}</b><span class="muted-s">${gearMoney(g.price)} · 📍 ${esc((g.pickup || []).join(", "))}</span>${pill(st[0], st[1])}${g.status === "declined" && g.note ? `<span class="muted-s">Coach: ${esc(g.note)}</span>` : ""}</div>
+      ${edit ? `<span class="pa-gear-acts"><button type="button" class="link-btn" data-gearedit="${esc(g.id)}">Edit</button><button type="button" class="link-btn" data-gearrm="${esc(g.id)}">Take down</button></span>` : ""}</div>`;
+  };
+  return `<section class="pa-box pa-gear" id="pa-gear">${msg}
+    <div class="pa-gear-head"><div><h2 class="pa-h2">🏷️ Gear</h2>${stats.length ? `<div class="pa-gear-stats">${stats.map((x) => `<span>${x}</span>`).join("")}</div>` : ""}</div>
+      <div class="pa-gear-btns"><button type="button" class="btn btn-red btn-sm" data-gearsell>＋ Sell something</button><a class="btn btn-outline btn-sm" href="gear.html">Browse Gear Swap →</a></div></div>
+    ${openBuys.length ? `<h3 class="pa-gear-sub">Your buys</h3>${openBuys.map(buyRow).join("")}` : ""}
+    ${openList.length ? `<h3 class="pa-gear-sub">Your listings</h3>${openList.map(listRow).join("")}` : ""}
+    ${hist ? `<details class="pa-gear-hist"><summary>History (${hist})</summary>${buys.filter((o) => o.status === "paidout").map(buyRow).join("")}${list.filter(done).map((g) => `<div class="pa-gear-row">${thumb((g.photos || [])[0], g.cat)}<div class="pa-gear-t"><b>${esc(g.title)}</b><span class="muted-s">${gearMoney(g.price)}</span>${pill("You've been paid ✓", "sold")}</div></div>`).join("")}</details>` : ""}
+    <p class="muted-s">Buyers pay the team's service fee on top; you get your full price, paid by the team after the buyer picks it up.</p></section>`;
+}
+// The sell form keeps its own DOM between renders, so typing isn't lost.
+function gearMount() {
+  const slot = document.getElementById("pa-gearsell-slot");
+  if (!slot || !gearSell) return;
+  if (gearSellEl && gearSellEl.dataset.for === String(gearSell.id)) { slot.replaceWith(gearSellEl); return; }
+  gearSellEl = document.createElement("div"); gearSellEl.dataset.for = String(gearSell.id); gearSellEl.className = "pa-gear-sell";
+  gearSellEl.innerHTML = `<p class="muted-s">Loading the form…</p>`;
+  slot.replaceWith(gearSellEl);
+  import("./gear.js?v=2").then((m) => m.openSell(gearSellEl, viewer, gearSell.id, (saved, title) => {
+    gearSell = null; gearSellEl = null;
+    gearMsg = saved ? `✓ Sent "${title}" to a coach for approval. It goes up once they OK it, usually within a day.` : "";
+    history.replaceState(null, "", location.pathname + "?tab=family");
+    gearData = null; render();
+    setTimeout(() => document.getElementById("pa-gear")?.scrollIntoView({ block: "start" }), 60);
+  })).catch((e) => { console.error(e); gearSellEl.innerHTML = `<p class="muted-s">Couldn't open the form. <a href="gear.html">Try Gear Swap</a></p>`; });
+}
+document.addEventListener("click", async (e) => {
+  const s = e.target.closest("[data-gearsell],[data-gearedit]");
+  if (s) { gearSell = { id: s.dataset.gearedit || null }; gearMsg = ""; render(); setTimeout(() => document.getElementById("pa-gear")?.scrollIntoView({ block: "start" }), 60); return; }
+  const got = e.target.closest("[data-geargot]");
+  if (got) {
+    if (!confirm("Do you have it in hand? This tells the team to pay the seller.")) return;
+    got.disabled = true;
+    try { await updateDoc(doc(db, "gearorders", got.dataset.geargot), { status: "received", receivedAt: serverTimestamp() }); gearMsg = "✓ Thanks! The team will pay the seller."; gearData = null; render(); }
+    catch { got.disabled = false; alert("Couldn't save. Try again."); }
+    return;
+  }
+  const rm = e.target.closest("[data-gearrm]");
+  if (rm) {
+    const g = (gearData?.list || []).find((x) => x.id === rm.dataset.gearrm);
+    if (!g || !confirm(`Take down "${g.title}"?`)) return;
+    const { id, ...rest } = g;
+    try { await setDoc(doc(db, "gear", id), { ...rest, status: "removed", updatedAt: serverTimestamp() }); gearMsg = "Taken down."; gearData = null; render(); }
+    catch { alert("Couldn't take it down. Try again."); }
+  }
+});
+
 function render() {
   const a = kids[cur];
   const histAll = historyFor(a), bs = bowState(a, histAll), hist = bs.list;
@@ -2705,6 +2802,7 @@ function render() {
       </section>
     </div>
   </div>
+  ${coachView ? "" : `<div data-pt="family">${gearBlock()}</div>`}
   <div data-pt="family">${cardOrdersBlock()}</div>
   ${coachView ? "" : `<div data-pt="family">${alertsBox()}</div>`}`;
   root.dataset.patab = paTab;
@@ -2712,6 +2810,7 @@ function render() {
   installOffer();
   pushRefresh();
   appSync();
+  gearMount();
   if (appLogParam && !window.__appLogDone) { window.__appLogDone = true; history.replaceState(null, "", location.pathname); if (["practice", "league", "tournament", "pin"].includes(appLogParam)) openLog(appLogParam); }
 }
 // Scores can only be saved by a parent signed in with the emailed link (that confirms the email).
