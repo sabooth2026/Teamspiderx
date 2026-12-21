@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gear Swap | Team SPIDERx</title>
+<meta name="description" content="Buy and sell used archery gear with other Team SPIDERx families. Pick up at a team location.">
+<!-- Link previews (Facebook, Messages, etc.). Change SITE_URL when the site moves to teamspiderx.com. -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Team SPIDERx">
+<meta property="og:title" content="Gear Swap | Team SPIDERx">
+<meta property="og:description" content="Buy and sell used archery gear with other Team SPIDERx families. Pick up at a team location.">
+<meta property="og:image" content="https://teamspiderx.com/images/og-image.jpg?v=1">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Team SPIDERx: youth competitive archery in Texas">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://teamspiderx.com/images/og-image.jpg?v=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="My Archers">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<script>try{if((navigator.standalone||matchMedia("(display-mode: standalone)").matches)&&!/myarchers/.test(location.pathname)&&!sessionStorage.getItem("spx-app-in")){sessionStorage.setItem("spx-app-in","1");location.replace("myarchers.html");}}catch(e){}</script>
+<meta name="theme-color" content="#0A0A0A">
+<link rel="stylesheet" href="css/style.css?v=170">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="logo" href="index.html"><span class="logo-text">Team SPIDER<span>x</span></span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="results.html">Results</a>
+      <a href="team.html">Our Team</a>
+      <a href="about.html">Youth Program</a>
+      <a href="myarchers.html" class="nav-parents">My Archers</a>
+      <details class="nav-more"><summary>More</summary>
+        <div class="nav-more-menu"><a href="corner.html">Coaches Corner</a><a href="awards.html">Pins &amp; Jerseys</a><a href="archemon.html">Archémon Cards</a><a href="gear.html">Gear Swap</a></div>
+      </details>
+      <a href="coaches.html" class="nav-coaches" hidden>Coaches</a>
+    </nav>
+    <a class="btn btn-red" href="join.html">Join the team</a>
+  </div>
+</header>
+
+<main>
+  <section class="wrap section gs-page" id="gs-root" aria-live="polite">
+    <p class="muted">Loading Gear Swap…</p>
+  </section>
+</main>
+
+<footer class="site-footer" id="about">
+  <div class="wrap">
+    <div>
+      <a class="logo-text footer-top" href="#" onclick="window.scrollTo({top:0,behavior:'smooth'});return false" title="Back to the top">Team SPIDER<span>x</span></a>
+      <p class="muted">A community of youth archers · Texas</p>
+    </div>
+    <div>
+      <div class="footer-label">Contact</div>
+      <a href="mailto:IamTeamSPIDERx@gmail.com">IamTeamSPIDERx@gmail.com</a>
+      <a class="footer-sub" href="about.html#prices">Membership &amp; prices</a>
+      <a class="footer-sub" href="coaches.html">Coach sign-in</a>
+    </div>
+    <div id="spx-follow" hidden>
+      <div class="footer-label">Follow</div>
+      <div class="socials" id="spx-socials"></div>
+    </div>
+  </div>
+</footer>
+<script type="module" src="js/gear.js?v=1"></script>
+<script src="js/socials.js?v=1" defer></script>
+<script>try { if (localStorage.getItem("spx-coach") === "1" || /coaches/.test(location.pathname)) { document.querySelectorAll(".nav-coaches").forEach(function (a) { a.hidden = false; }); if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } } catch (e) {}
+document.addEventListener("click", function (e) { document.querySelectorAll(".nav-more[open]").forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute("open"); }); });</script>
+<script>(function(){try{if((navigator.standalone||matchMedia("(display-mode: standalone)").matches)&&!/myarchers/.test(location.pathname)){var a=document.createElement("a");a.href="myarchers.html";a.className="app-back";a.textContent="← My Archers";document.body.appendChild(a);}}catch(e){}})();</script>
+</body>
+</html>
