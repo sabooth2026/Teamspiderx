@@ -2689,3 +2689,8 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 .pa-offer-top { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .pa-offer-btns { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
 @media (max-width: 560px) { .pa-offer { margin-left: 0; } }
+.gs-sharebar { display: flex; gap: 8px; margin-top: 18px; }
+.gs-orderno { font: 700 20px var(--display); letter-spacing: .05em; }
+.gs-offnote { margin-top: 12px; }
+.gx-tag { background: #1E3A8A; color: #BFDBFE; border-radius: 99px; padding: 1px 8px; font-size: 11.5px; font-weight: 600; }
+.nav-new { font: 600 10px var(--body); background: var(--red-bg); color: #fff; border-radius: 99px; padding: 1px 6px; margin-left: 5px; vertical-align: 2px; letter-spacing: 0; }
