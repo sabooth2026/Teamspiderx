@@ -2551,3 +2551,12 @@ tr.row-hi > :first-child { box-shadow: inset 3px 0 0 var(--red, #C8102E); }
 .pa-hc-nudge{background:#0B1A10;border:1px solid #166534;color:#d1fae5;border-radius:9px;padding:7px 10px;font:500 13px Inter,sans-serif;text-align:left;cursor:pointer}
 .pa-hc-start{flex-direction:row;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .app-back{position:fixed;left:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:70;background:#E11D2E;color:#fff;border-radius:999px;padding:11px 18px;font:700 15px var(--font-display,'Barlow Condensed',sans-serif);letter-spacing:.08em;text-transform:uppercase;text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.5)}
+/* App view: no iPhone bounce, and a bottom bar that never moves or clips its labels */
+html.is-app,html.is-app body{overscroll-behavior:none}
+html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+.is-app .pa-bottombar{height:calc(64px + env(safe-area-inset-bottom));padding:6px 6px env(safe-area-inset-bottom);box-sizing:border-box;align-items:center;transform:translateZ(0);will-change:transform;touch-action:none}
+.is-app .pa-bottombar button{height:52px;justify-content:center;line-height:1.15;white-space:nowrap}
+.is-app .pa-bottombar .pa-bb-log{justify-content:flex-end}
+.is-app .pa-bottombar .pa-bb-log span{position:absolute;top:-22px;margin:0}
+.is-app .pa-bottombar .pa-bb-log{position:relative}
+.is-app .pa-appbar{padding-top:calc(8px + env(safe-area-inset-top))}
