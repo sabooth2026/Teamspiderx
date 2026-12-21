@@ -1,7 +1,7 @@
 /* Team SPIDERx · My Archers home-screen app.
    Only My Archers is handled: its page comes from the network when there's signal and from the saved copy when
    there isn't; the files it uses are kept so it opens offline. Every other page of the site is left alone. */
-const CACHE = "spx-myarchers-v2";
+const CACHE = "spx-myarchers-v3";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith("spx-") && k !== CACHE) await caches.delete(k);
@@ -16,7 +16,8 @@ async function fromMA(e) {
 async function netFirst(req, key, ms) {
   const cache = await caches.open(CACHE);
   try {
-    const res = await Promise.race([fetch(req), new Promise((_, no) => setTimeout(() => no(new Error("slow")), ms))]);
+    // The page itself skips the browser's 10-minute copy, so a new version shows the next time the app opens.
+    const res = await Promise.race([fetch(req.mode === "navigate" ? new Request(req.url, { cache: "no-cache", credentials: "include" }) : req), new Promise((_, no) => setTimeout(() => no(new Error("slow")), ms))]);
     if (res && (res.ok || res.type === "opaque")) cache.put(key || req, res.clone());
     return res;
   } catch (err) {
