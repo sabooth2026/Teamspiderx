@@ -2655,3 +2655,20 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 .gx-tbl { width: 100%; border-collapse: collapse; font-size: 14px; } .gx-tbl th, .gx-tbl td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); }
 .gx-set { display: flex; flex-direction: column; gap: 12px; max-width: 520px; } .gx-set input[type=number] { width: 80px; background: var(--panel); color: var(--white); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; margin: 0 6px; }
 .gx-sw { display: flex; gap: 8px; align-items: center; }
+/* My Archers → Family → Gear */
+.pa-gear-head { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-start; }
+.pa-gear-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.pa-gear-stats { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.pa-gear-stats span { background: var(--slot); border: 1px solid var(--line); border-radius: 99px; padding: 3px 10px; font-size: 13px; color: var(--text-soft); }
+.pa-gear-stats b { color: #fff; }
+.pa-gear-sub { font: 700 14px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--text-soft); margin: 16px 0 2px; }
+.pa-gear-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.pa-gear-th { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; background: var(--slot); display: grid; place-items: center; font-size: 24px; flex: none; }
+.pa-gear-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.pa-gear-acts { display: flex; gap: 12px; }
+.pa-gear-hist { margin-top: 10px; } .pa-gear-hist summary { cursor: pointer; color: var(--text-muted); font-size: 14px; }
+.pa-gear-msg { background: #0B1A10; border: 1px solid #166534; color: #d1fae5; border-radius: 8px; padding: 8px 12px; margin: 0 0 12px; }
+.pa-gear-empty p { margin: 0 0 10px; }
+.pa-gear-sell .gs-sellh { font-size: 26px; margin: 0 0 14px; }
+.pa-gear-sell .gs-sell { max-width: none; }
+.pa-app-n { background: var(--red-bg); color: #fff; border-radius: 99px; padding: 0 7px; font-size: 12px; margin-left: 6px; }
