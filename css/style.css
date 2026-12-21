@@ -2709,3 +2709,28 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 .pa-offer-btns .pa-gear-in { flex: 1; min-width: 200px; width: auto; }
 .gx-late { background: #7F1D1D; color: #FECACA; }
 .gs-radio small { color: var(--text-muted); }
+/* Gear Swap: new strip, where line, manager page */
+.gs-new { margin: 0 0 18px; } .gs-new h2 { font-size: 22px; margin: 0 0 10px; }
+.gs-newstrip { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory; }
+.gs-newi { flex: 0 0 140px; scroll-snap-align: start; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; color: var(--white); display: flex; flex-direction: column; }
+.gs-newi img, .gs-newi > span { width: 140px; height: 105px; object-fit: cover; background: var(--slot); display: grid; place-items: center; font-size: 34px; }
+.gs-newi b { padding: 6px 8px 0; font: 700 18px var(--display); } .gs-newi small { padding: 0 8px 8px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gs-whereline { font-weight: 600; margin: 6px 0; }
+.gm-page h1 { font-size: clamp(30px, 4vw, 44px); margin: 0; }
+.gm-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.gm-head select, .gm-form input, .gm-form select, .gm-in, .gm-approve input[type=number] { background: var(--panel); color: var(--white); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: 15px var(--body); }
+.gm-approve input[type=number] { width: 80px; margin-left: 4px; }
+.gm-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 8px; }
+.gm-card .gx-row { background: none; border: 0; padding: 0; margin: 0; }
+.gm-where { display: flex; gap: 6px; flex-wrap: wrap; }
+.gm-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.gm-in { flex: 1; min-width: 180px; }
+.gm-form { max-width: 520px; } .gm-form input, .gm-form select { width: 100%; box-sizing: border-box; }
+.gm-flash { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #14532D; color: #fff; padding: 10px 16px; border-radius: 10px; z-index: 50; font-weight: 600; }
+.gm-flash.bad { background: #7F1D1D; }
+.gm-tot { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.pa-bottombar .pa-bb-gear{background:none;border:0;color:#8a8a8a;display:flex;flex-direction:column;align-items:center;gap:2px;font:600 11px Inter,system-ui,sans-serif;text-decoration:none;position:relative}
+.pa-bottombar .pa-bb-gear i{font-style:normal;font-size:21px;line-height:1.1}
+.pa-bb-dot{position:absolute;top:-2px;right:-6px;width:9px;height:9px;border-radius:50%;background:#E11D2E}
+.gx-mgr { background: rgba(225,29,46,.08); border: 1px solid rgba(225,29,46,.35); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+.gx-ro .gx-acts, .gx-ro .gx-approve, .gx-ro form button, .gx-ro [data-gxpay], .gx-ro [data-gxok], .gx-ro [data-gxno] { display: none !important; }
