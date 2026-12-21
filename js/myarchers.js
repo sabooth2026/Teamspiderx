@@ -75,7 +75,10 @@ document.addEventListener("click", async (e) => {
 const PUSH_VAPID = "BJJkK3f6ryPGd39sIy0zMJ5kGlyOyym4rLJLkRuUiY67K6D0jNhlDRJbtb7Uv9njB3uuNnMzjcpt9NzY33vvFVA"; // the project's public Web Push key (Firebase → Cloud Messaging → Web Push certificates). Public by design.
 const ALERT_PREFS = [["renew", "⏰ Membership renewals", "30 days, 7 days and the day a membership runs out", true], ["results", "🏆 New results", "When your archer's scores are posted after a tournament", true],
   ["trips", "🧳 Trip reminders", "The day before check-in, flights and rental car pick-up", true], ["news", "📣 Coach announcements", "Practice changes, closures and deadlines from the coaches", true],
-  ["chal", "⚔️ Challenges", "New challenges, 1 day left, and when it's over", true], ["events", "📅 New team tournaments", "When coaches add an event to Upcoming", false]];
+  ["chal", "⚔️ Challenges", "New challenges, 1 day left, and when it's over", true], ["events", "📅 New team tournaments", "When coaches add an event to Upcoming", false],
+  ["gear", "🏷️ Gear Swap", "Offers on your gear, counters, sales, drop-offs and pickups", true],
+  ["gearcoach", "📋 Gear Swap approvals (coaches)", "When a family lists gear that needs a coach to approve it", true, "coach"]];
+let amCoach = false; // this login is a coach: shows coach-only alert choices and Gear Swap approvals
 // Locations for coach announcements: the team's locations (Coaches Corner). Ticked from the family's archers to start.
 let teamLocs = [];
 loadSite("corner").then((d) => { try { teamLocs = (JSON.parse(d.data || "{}").locations || []).map((l) => String(l.name || "").trim()).filter(Boolean); } catch { /* */ } }).catch(() => {});
@@ -120,7 +123,7 @@ function pushRefresh() {
   pushSave(pushState.prefs, pushState.locs).catch(() => {});
 }
 const prefsFrom = (box) => Object.fromEntries(ALERT_PREFS.map(([k]) => [k, !!(box.querySelector(`[name="pp-${k}"]`) || {}).checked]));
-const prefToggles = (prefs) => ALERT_PREFS.map(([k, t, sub, def]) => `<label class="pa-al-row"><span><b>${t}</b><small>${sub}</small></span><input type="checkbox" class="pa-al-sw" name="pp-${k}"${(prefs && k in prefs ? prefs[k] : def) ? " checked" : ""}></label>`).join("");
+const prefToggles = (prefs) => ALERT_PREFS.filter((p) => p[4] !== "coach" || amCoach).map(([k, t, sub, def]) => `<label class="pa-al-row"><span><b>${t}</b><small>${sub}</small></span><input type="checkbox" class="pa-al-sw" name="pp-${k}"${(prefs && k in prefs ? prefs[k] : def) ? " checked" : ""}></label>`).join("");
 function locChecks(locs) {
   const mine = kidLocs(), on = Array.isArray(locs) ? locs : mine, list = [...new Set([...teamLocs, ...mine, ...on])];
   if (!list.length) return "";
@@ -562,6 +565,7 @@ onAuthStateChanged(auth, async (user) => {
   // Signed in to buy or sell on Gear Swap: go back there.
   try { const nx = JSON.parse(localStorage.getItem("spx-next") || "null"); if (nx) { localStorage.removeItem("spx-next"); if (Date.now() - nx.at < 36e5 && /^gear\.html(\?[\w=&-]*)?$/.test(nx.url)) { location.replace(nx.url); return; } } } catch {}
   viewer = user;
+  isCoach(user).then((c) => { if (c && !amCoach) { amCoach = true; gearData = null; try { render(); } catch { /* not ready yet */ } } }).catch(() => {});
   root.innerHTML = `<p class="muted pa-loading">Loading your archers…</p>`;
   const viewId = new URLSearchParams(location.search).get("view");
   coachView = !!viewId && await isCoach(user);
@@ -2450,10 +2454,11 @@ let memSnooze = (() => { try { return JSON.parse(localStorage.getItem("spx-memsn
 // Gear Swap things waiting on this family: offers to answer, counters, accepted offers to pay, drop-offs, pickups.
 function gearAlert() {
   if (coachView || !gearData) return "";
-  const { list, sales, offIn, offOut, buys } = gearData;
+  const { list, sales, offIn, offOut, buys, pend } = gearData;
   const hrs = (ms) => Math.max(1, Math.round((ms - Date.now()) / 36e5));
   const title = (id) => (list.find((g) => g.id === id) || {}).title || "your item";
   const rows = [
+    ...(pend ? [`<li>📋 <b>${pend} Gear Swap listing${pend > 1 ? "s" : ""} waiting for a coach to approve</b> <a href="coaches.html#gear">Review in Coaches →</a></li>`] : []),
     ...offIn.filter((o) => o.status === "open").map((o) => `<li>💬 <b>New offer: ${gearMoney(o.amount)}</b> on your ${esc(o.title || title(o.gearId))} (${gearMoney(o.listPrice)}) · ${hrs(o.expiresAt)} h to answer</li>`),
     ...offOut.filter((o) => o.status === "countered").map((o) => `<li>↩️ <b>The seller countered ${gearMoney(o.counter)}</b> on ${esc(o.title)} (you offered ${gearMoney(o.amount)})</li>`),
     ...offOut.filter((o) => o.status === "accepted").map((o) => `<li>✅ <b>Your offer was accepted: ${gearMoney(o.final)}</b> for ${esc(o.title)} · pay within ${hrs(o.payBy)} h <a href="gear.html?item=${esc(o.gearId)}">Pay now →</a></li>`),
@@ -2594,7 +2599,9 @@ async function loadGear() {
       getDocs(query(collection(db, "gearoffers"), where("buyerUid", "==", uid))).catch(() => ({ docs: [] })),
     ]);
     const ts = (x) => (x && x.seconds) || 0;
+    const pend = amCoach ? (await getDocs(query(collection(db, "gear"), where("status", "==", "pending"))).catch(() => ({ size: 0 }))).size : 0;
     gearData = {
+      pend,
       list: ls.docs.map((d) => ({ id: d.id, ...d.data() })).filter((g) => g.status !== "removed").sort((a, b) => ts(b.createdAt) - ts(a.createdAt)),
       buys: buys.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => ts(b.paidAt) - ts(a.paidAt)),
       sales: Object.fromEntries(sales.docs.map((d) => [d.id, d.data()])),
@@ -2665,7 +2672,7 @@ function gearMount() {
   gearSellEl = document.createElement("div"); gearSellEl.dataset.for = String(gearSell.id); gearSellEl.className = "pa-gear-sell";
   gearSellEl.innerHTML = `<p class="muted-s">Loading the form…</p>`;
   slot.replaceWith(gearSellEl);
-  import("./gear.js?v=6").then((m) => m.openSell(gearSellEl, viewer, gearSell.id, (saved, title) => {
+  import("./gear.js?v=7").then((m) => m.openSell(gearSellEl, viewer, gearSell.id, (saved, title) => {
     gearSell = null; gearSellEl = null;
     gearMsg = saved ? `✓ Sent "${title}" to a coach for approval. It goes up once they OK it, usually within a day.` : "";
     history.replaceState(null, "", location.pathname + "?tab=family");

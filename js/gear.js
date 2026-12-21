@@ -324,6 +324,7 @@ async function sellView(editId) {
       else id = (await addDoc(collection(db, "gear"), { ...data, createdAt: serverTimestamp() })).id;
       await setDoc(doc(db, "gearpriv", id), { sellerUid: user.uid, name: v("name"), email: String(user.email || "").toLowerCase(), payHow: form.payHow.value, payTo: v("payTo"), ...(form.acceptOffers.checked && floor ? { floor } : {}) });
       try { localStorage.setItem("spx-gearpay", JSON.stringify({ uid: user.uid, p: { name: v("name"), payHow: form.payHow.value, payTo: v("payTo") } })); } catch {}
+      api({ action: "submitted", id }).catch(() => {}); // tells the coaches it's waiting for approval
       if (embed) return embed.done(true, data.title);
       root.innerHTML = `<div class="gs-done"><div class="gs-okmark">✓</div><h1>Sent for approval</h1><p>A coach will look at <strong>${esc(data.title)}</strong> and put it up, usually within a day.</p><div class="btn-row"><a class="btn btn-red" href="gear.html?mine=1">My listings</a><a class="btn btn-outline" href="gear.html">Gear Swap</a></div></div>`;
       window.scrollTo(0, 0);

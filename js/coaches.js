@@ -4525,7 +4525,8 @@ const ALERTS = [
   ["photo-badge", "photo", "photos", "photos", ""],
   ["famt-badge", "tournament from families", "tournaments from families", "tournaments", "#famt-box"],
   ["evreq-badge", "event from parents", "events from parents", "events", "#evreq-box"],
-  ["creq-badge", "coach request", "coach requests", "coaches", "#creq-box"]
+  ["creq-badge", "coach request", "coach requests", "coaches", "#creq-box"],
+  ["gear-badge", "Gear Swap item needing you", "Gear Swap items needing you", "gear", ""]
 ];
 function updateCoachAlert() {
   const items = ALERTS.map(([id, one, many, tab, box]) => {
@@ -6152,6 +6153,7 @@ $("#om-undo").addEventListener("click", async () => {
 
 /* ---------------- Inbox: everything waiting for a coach, in one list ---------------- */
 const INBOX_INFO = {
+  "gear-badge": ["Gear Swap", "Listings to approve, items waiting for pickup, and sellers to pay."],
   "signup-badge": ["Sign-ups", "Check the payment in OrgMyRange, then mark Paid or Verified."],
   "acc-badge": ["My Archers logins", "Check with the family, tick their archer(s), then approve."],
   "pin-badge": ["Pins", "Parents reported a pin. Check the score and approve."],
