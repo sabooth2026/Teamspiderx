@@ -173,7 +173,13 @@ document.addEventListener("click", async (e) => {
 /* ---------- App mode: opened from the home-screen icon ----------
    Only My Archers: a slim header (⋯ More for the website), a bottom bar (Home · Scores · ＋ Log · Trips · Family),
    a Log sheet, and a challenge card on Home. In a normal browser tab none of this shows. */
-if (IS_APP) document.documentElement.classList.add("is-app");
+if (IS_APP) {
+  document.documentElement.classList.add("is-app");
+  try { sessionStorage.setItem("spx-app-in", "1"); } catch { /* */ }
+  // Let the bottom bar sit above the iPhone home indicator (safe-area sizes need viewport-fit=cover).
+  const vp = document.querySelector('meta[name="viewport"]');
+  if (vp && !/viewport-fit/.test(vp.content)) vp.content += ", viewport-fit=cover";
+}
 const APP_LINKS = [["🏆", "Results", "results.html"], ["📅", "Upcoming tournaments", "index.html#events"], ["👥", "Our Team", "team.html"], ["🎯", "Coaches Corner", "corner.html"], ["📌", "Pins & jerseys", "awards.html"]];
 function appChrome() {
   if (!IS_APP || coachView || !viewer || document.getElementById("pa-appbar")) return;
