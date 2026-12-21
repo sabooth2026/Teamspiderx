@@ -533,6 +533,7 @@ async function loadBoard() {
   try {
     const s = await getDoc(doc(db, "lb", "board"));
     if (s.exists() && s.data().on) lbBoard = { on: true, practice: !!s.data().practice, ...(JSON.parse(s.data().data || "{}")) };
+    if (lbBoard && Array.isArray(lbBoard.archers)) for (const x of lbBoard.archers) if (x.bow === "Fixed Pins") x.bow = "Bowhunter"; // one bow class
   } catch { lbBoard = null; }
   if (lbBoard) { try { (await getDocs(collection(db, "lbopt"))).forEach((d) => { if (d.data().hide) lbHidden.add(d.id); }); } catch { /* */ } }
 }
@@ -746,6 +747,7 @@ function bowTag(cat, sec) {
   return "";
 }
 const BOW_ICON = { Barebow: "🏹", Compound: "🎯", Recurve: "🏹", Bowhunter: "🦌" };
+const bowLabel = (b) => (b === "Bowhunter" ? "Bowhunter / Fixed Pins" : b);
 function historyFor(a) {
   const key = nameKey(`${a.firstName}${a.lastName}`);
   const rb = bowOf(a.division);
@@ -1010,13 +1012,14 @@ const birthYearOf = (a) => { const y = +String(a.birthDate || "").slice(0, 4) ||
 const classIn = (by, year) => { const age = year - by; return age <= 12 ? "U13" : age <= 14 ? "U15" : age <= 17 ? "U18" : age <= 20 ? "U21" : age >= 70 ? "70+" : age >= 60 ? "60+" : age >= 50 ? "50+" : "Senior"; };
 const isAdultCls = (c) => ["Senior", "50+", "60+", "70+"].includes(c);
 const isAdultRec = (k) => !!(k && (k.parentArcher || k.adult));
-const bowOf = (d) => { const s = String(d || "").toLowerCase(); return /fixed|pins/.test(s) ? "Fixed Pins" : /bare/.test(s) ? "Barebow" : /hunter|bhfs/.test(s) ? "Bowhunter" : /recurve|olympic/.test(s) ? "Recurve" : /compound|freestyle/.test(s) ? "Compound" : ""; };
+// Fixed Pins and Bowhunter are the same bow class: one group, "Bowhunter" (shown as "Bowhunter / Fixed Pins").
+const bowOf = (d) => { const s = String(d || "").toLowerCase(); return /bare/.test(s) ? "Barebow" : /fixed|pins|hunter|bhfs/.test(s) ? "Bowhunter" : /recurve|olympic/.test(s) ? "Recurve" : /compound|freestyle/.test(s) ? "Compound" : ""; };
 const genderOf = (g) => { const s = String(g || "").trim().toLowerCase(); return /^(f|w|girl|wom)/.test(s) ? "W" : /^(m|b|boy|man)/.test(s) ? "M" : ""; };
 // Outdoor (USA Archery) distance in metres by bow and age class.
 const OUT_DIST = {
   Recurve: { U13: 30, U15: 40, U18: 60, U21: 70, Senior: 70 },
   Compound: { U13: 30, U15: 40, U18: 50, U21: 50, Senior: 50 },
-  "Fixed Pins": { U13: 30, U15: 40, U18: 50, U21: 50, Senior: 50 },
+  Bowhunter: { U13: 30, U15: 40, U18: 50, U21: 50, Senior: 50 },
   Barebow: { U13: 30, U15: 30, U18: 50, U21: 50, Senior: 50 }
 };
 for (const b of Object.values(OUT_DIST)) b["50+"] = b["60+"] = b["70+"] = b.Senior;
@@ -1116,7 +1119,7 @@ function parentForm() {
       <p class="muted-s pa-wide">Adults are NOT listed on the website. Only your family and the coaches see this profile.</p>
       <label class="field"><span>Birthday</span><input name="bday" type="date" required min="${y - 100}-01-01" max="${y - 18}-12-31"></label>
       <label class="field"><span>Men / women</span><select name="g" required><option value="">Choose…</option><option value="Male">Men</option><option value="Female">Women</option></select></label>
-      <label class="field"><span>Bow style</span><select name="bow" required><option value="">Choose…</option>${["Compound", "Recurve", "Barebow", "Fixed Pins", "Bowhunter", "Traditional"].map((b) => `<option>${b}</option>`).join("")}</select></label>
+      <label class="field"><span>Bow style</span><select name="bow" required><option value="">Choose…</option>${["Compound", "Recurve", "Barebow", "Fixed Pins / Bowhunter", "Traditional"].map((b) => `<option>${b}</option>`).join("")}</select></label>
       <label class="field"><span>Usual range (optional)</span><input name="club" maxlength="80" placeholder="e.g. Texas Archery"></label>
       <div class="pa-wide pa-famnote"><strong>You'll join the ${esc(famName)} family</strong>
         <span class="muted-s">Same login, same family info. You and ${esc(kids.filter((k) => !isAdultRec(k)).map((k) => k.firstName).join(" and "))} share the family email${wa.length ? ` and WhatsApp numbers (${wa.map((c) => esc(c.rel + (c.name ? " · " + c.name : ""))).join(", ")})` : " and WhatsApp numbers"}. Change a number once and it updates for everyone.</span></div>
@@ -1930,7 +1933,7 @@ function leaderboardBlock(a) {
   const hidden = lbHidden.has(a.id);
   return `<section class="pa-box pa-lb">
     <div class="pa-chart-head"><div><h2 class="pa-h2">Team leaderboard</h2>
-      <p class="muted-s">${esc(grp.bow)} · ${asel === "all" ? (meAdult ? "adults" : "all youth ages") : esc(asel)} · ${gName} · ${seasonSel === "all" ? "all seasons" : esc(seasonSel) + " season"} · ${program}${meIdx >= 0 ? ` · <strong>${esc(a.firstName)} is ${ordinal(meIdx + 1)} of ${rows.length}</strong>` : ""}</p></div>
+      <p class="muted-s">${esc(bowLabel(grp.bow))} · ${asel === "all" ? (meAdult ? "adults" : "all youth ages") : esc(asel)} · ${gName} · ${seasonSel === "all" ? "all seasons" : esc(seasonSel) + " season"} · ${program}${meIdx >= 0 ? ` · <strong>${esc(a.firstName)} is ${ordinal(meIdx + 1)} of ${rows.length}</strong>` : ""}</p></div>
       ${lbBoard.practice ? `<div class="pa-chips" role="group" aria-label="Scores"><button type="button" aria-pressed="${lbMode !== "practice"}" data-lbmode="tour">Tournaments</button><button type="button" aria-pressed="${lbMode === "practice"}" data-lbmode="practice">Practice</button></div>` : ""}</div>
     <div class="pa-lb-filters"><div class="pa-chips" role="group" aria-label="Men or women">${[["M", "Men"], ["W", "Women"], ["all", "Everyone"]].map(([v, l]) => `<button type="button" aria-pressed="${gsel === v}" data-lbg="${v}">${l}</button>`).join("")}</div>
       <div class="pa-chips" role="group" aria-label="Age class">${grp.cls ? `<button type="button" aria-pressed="${asel === grp.cls}" data-lbage="${esc(grp.cls)}">${esc(grp.cls)} only</button>` : ""}<button type="button" aria-pressed="${asel === "all"}" data-lbage="all">${meAdult ? "All adults" : "All ages"}</button></div></div>
@@ -2538,7 +2541,7 @@ function bowState(a, all) {
   if (sel !== "all" && !bows.includes(sel)) sel = bows.includes(bowOf(a.division)) ? bowOf(a.division) : bows[0];
   return { multi: true, sel, bows, n, list: sel === "all" ? all : all.filter((h) => h.bow === sel) };
 }
-const bowSwitch = (bs) => bs.multi ? `<div class="pa-bowsw"><div class="pa-seg pa-seg-bow" role="group" aria-label="Which bow">${bs.bows.map((b) => `<button type="button" aria-pressed="${bs.sel === b}" data-bowsel="${esc(b)}">${BOW_ICON[b] || ""} ${esc(b)}<small>${bs.n[b]}</small></button>`).join("")}<button type="button" aria-pressed="${bs.sel === "all"}" data-bowsel="all">All bows</button></div>
+const bowSwitch = (bs) => bs.multi ? `<div class="pa-bowsw"><div class="pa-seg pa-seg-bow" role="group" aria-label="Which bow">${bs.bows.map((b) => `<button type="button" aria-pressed="${bs.sel === b}" data-bowsel="${esc(b)}">${BOW_ICON[b] || ""} ${esc(bowLabel(b))}<small>${bs.n[b]}</small></button>`).join("")}<button type="button" aria-pressed="${bs.sel === "all"}" data-bowsel="all">All bows</button></div>
   <span class="muted-s">${bs.sel === "all" ? "Every bow counted together." : `Only ${esc(bs.sel.toLowerCase())} scores are counted below.`}</span></div>` : "";
 const bowChip = (h) => h.bow ? `<span class="pa-bowchip pa-bow-${esc(h.bow.toLowerCase())}">${esc(h.bow)}</span>` : "";
 function render() {

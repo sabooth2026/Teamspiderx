@@ -4460,7 +4460,8 @@ $("#coach-alert").addEventListener("click", (ev) => {
 // Coaches turn it on; the board lists each archer's first name + last initial, bow, USA Archery age class and men/women.
 // Tournament scores come from the public results; practice averages (if switched on) are worked out here from family entries.
 let lbSettings = { on: false, practice: false }, lbPublished = false;
-const lbBow = (d) => { const s = String(d || "").toLowerCase(); return /fixed|pins/.test(s) ? "Fixed Pins" : /bare|\bbbr\b/.test(s) ? "Barebow" : /hunter|bhfs|\bmbh\b|\bbh\b/.test(s) ? "Bowhunter" : /recurve|olympic/.test(s) ? "Recurve" : /compound|freestyle|\bfs\b|\bopen\b/.test(s) ? "Compound" : ""; };
+// Fixed Pins and Bowhunter are one bow class ("Bowhunter").
+const lbBow = (d) => { const s = String(d || "").toLowerCase(); return /bare|\bbbr\b/.test(s) ? "Barebow" : /fixed|pins|hunter|bhfs|\bmbh\b|\bbh\b/.test(s) ? "Bowhunter" : /recurve|olympic/.test(s) ? "Recurve" : /compound|freestyle|\bfs\b|\bopen\b/.test(s) ? "Compound" : ""; };
 const lbGender = (g) => { const s = String(g || "").trim().toLowerCase(); return /^(f|w|girl|wom)/.test(s) ? "W" : /^(m|b|boy|man)/.test(s) ? "M" : ""; };
 const lbBirth = (a) => { const y = +String(a.birthDate || "").slice(0, 4) || +a.birthYear || +((String(a.notes || "").match(/\bborn\s+(\d{4})\b/i) || [])[1]); return y > 1900 && y < 2100 ? y : null; };
 const lbClass = (a) => {
@@ -4969,7 +4970,7 @@ async function ccCreate(o) {
 }
 function ccWhoOptions() {
   const o = [["all", "Whole team (youth + adults)"], ["youth", "Youth only"], ["adults", "Adults only"]];
-  for (const b of ["Compound", "Recurve", "Barebow", "Fixed Pins", "Bowhunter"]) o.push([`bow:${b}`, `${b} archers`]);
+  for (const b of ["Compound", "Recurve", "Barebow", "Bowhunter"]) o.push([`bow:${b}`, b === "Bowhunter" ? "Bowhunter / Fixed Pins archers" : `${b} archers`]);
   for (const c of ["U13", "U15", "U18", "U21"]) o.push([`cls:${c}`, `${c} (needs birthdays)`]);
   for (const b of BADGES) o.push([`badge:${b}`, `${b} team`]);
   o.push(["pick", "Pick archers…"]);
