@@ -197,7 +197,7 @@ function appChrome() {
   const bar = document.createElement("nav");
   bar.id = "pa-bottombar"; bar.className = "pa-bottombar"; bar.setAttribute("aria-label", "My Archers");
   bar.innerHTML = `<button type="button" data-appnav="overview"><i>🏠</i>Home</button><button type="button" data-appnav="scores"><i>📊</i>Scores</button>
-    <button type="button" class="pa-bb-log" data-applog><span>＋</span>Log</button><a href="gear.html" class="pa-bb-gear"><i>🏷️</i>Gear<span class="pa-bb-dot" id="pa-bb-gdot" hidden></span></a><button type="button" data-appnav="family"><i>👪</i>Family</button>`;
+    <button type="button" class="pa-bb-log" data-applog aria-label="Add: log a score or sell gear"><span aria-hidden="true">＋</span></button><a href="gear.html" class="pa-bb-gear"><i>🏷️</i>Gear<span class="pa-bb-dot" id="pa-bb-gdot" hidden></span></a><button type="button" data-appnav="family"><i>👪</i>Family</button>`;
   document.body.appendChild(bar);
 }
 function appSync() {
