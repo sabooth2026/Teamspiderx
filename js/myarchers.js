@@ -2447,6 +2447,29 @@ function parseExp(v) {
 const ORG_SITES = [["USA Archery", "https://usarchery.sport80.com/", "Membership · USA Archery events"], ["NFAA", "https://nfaausa.sport80.com/home", "Membership · NFAA events"], ["S3DA", "https://s3da.sport80.com/home", "Membership · S3DA events"]];
 const orgSite = (org) => { const o = String(org || "").toLowerCase(); return (ORG_SITES.find(([n]) => o.includes(n.toLowerCase().split(" ")[0])) || [])[1] || ""; };
 let memSnooze = (() => { try { return JSON.parse(localStorage.getItem("spx-memsnooze") || "{}"); } catch { return {}; } })();
+// Gear Swap things waiting on this family: offers to answer, counters, accepted offers to pay, drop-offs, pickups.
+function gearAlert() {
+  if (coachView || !gearData) return "";
+  const { list, sales, offIn, offOut, buys } = gearData;
+  const hrs = (ms) => Math.max(1, Math.round((ms - Date.now()) / 36e5));
+  const title = (id) => (list.find((g) => g.id === id) || {}).title || "your item";
+  const rows = [
+    ...offIn.filter((o) => o.status === "open").map((o) => `<li>💬 <b>New offer: ${gearMoney(o.amount)}</b> on your ${esc(o.title || title(o.gearId))} (${gearMoney(o.listPrice)}) · ${hrs(o.expiresAt)} h to answer</li>`),
+    ...offOut.filter((o) => o.status === "countered").map((o) => `<li>↩️ <b>The seller countered ${gearMoney(o.counter)}</b> on ${esc(o.title)} (you offered ${gearMoney(o.amount)})</li>`),
+    ...offOut.filter((o) => o.status === "accepted").map((o) => `<li>✅ <b>Your offer was accepted: ${gearMoney(o.final)}</b> for ${esc(o.title)} · pay within ${hrs(o.payBy)} h <a href="gear.html?item=${esc(o.gearId)}">Pay now →</a></li>`),
+    ...list.filter((g) => sales[g.id] && sales[g.id].status === "paid" && !sales[g.id].sellerHanded).map((g) => `<li>🏷️ <b>${esc(g.title)} sold!</b> Drop it off at ${esc(sales[g.id].pickup)}.</li>`),
+    ...buys.filter((o) => o.status === "paid").map((o) => `<li>📍 <b>Pick up ${esc(o.title)}</b> at ${esc(o.pickup)} (show your receipt), then tap "I've got it".</li>`),
+  ];
+  if (!rows.length) return "";
+  return `<div class="pa-expalert pa-gearalert" role="alert">
+    <div><strong>🏷️ Gear Swap: ${rows.length === 1 ? "something needs you" : `${rows.length} things need you`}</strong><ul class="pa-memalert-l">${rows.join("")}</ul></div>
+    <div class="pa-expalert-acts"><button type="button" class="btn btn-red btn-sm" data-gearjump>Open my Gear</button></div></div>`;
+}
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-gearjump]")) return;
+  setTab("family"); render();
+  setTimeout(() => document.getElementById("pa-gear")?.scrollIntoView({ block: "start" }), 80);
+});
 function memNumAlert() {
   if (coachView) return "";
   const due = [];
@@ -2770,6 +2793,7 @@ function render() {
   ${coachView ? "" : `<div id="pa-install" class="pa-inst" hidden></div>${pushAskBlock()}`}
   ${expiryAlert()}
   ${memNumAlert()}
+  ${gearAlert()}
   ${tabBar()}
   ${renewBox()}
 

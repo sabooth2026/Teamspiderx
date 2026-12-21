@@ -3360,6 +3360,7 @@ let gx = { items: [], orders: [], priv: {}, cfg: { on: true, feePct: 5 }, view: 
 async function loadGear(countOnly) {
   const [g, o, c, of] = await Promise.all([getDocs(collection(db, "gear")), getDocs(collection(db, "gearorders")), getDoc(doc(db, "site", "gear")).catch(() => null), getDocs(collection(db, "gearoffers")).catch(() => ({ docs: [] }))]);
   gx.offers = {};
+  gx.offList = of.docs.map((d) => ({ id: d.id, ...d.data() }));
   of.docs.forEach((d) => { const x = d.data(); if (["open", "countered", "accepted"].includes(x.status)) gx.offers[x.gearId] = (gx.offers[x.gearId] || 0) + 1; });
   gx.items = g.docs.map((d) => ({ id: d.id, ...d.data() }));
   gx.orders = o.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -3382,7 +3383,7 @@ function drawGear() {
   const pend = gx.items.filter((x) => x.status === "pending"), live = gx.items.filter((x) => x.status === "live" || x.status === "reserved");
   const paid = gx.orders.filter((x) => x.status === "paid"), owed = gx.orders.filter((x) => x.status === "received"), done = gx.orders.filter((x) => x.status === "paidout");
   const ph = (p, cat) => p ? `<img class="gx-ph" src="${esc(p)}" alt="">` : `<span class="gx-ph">🏷️</span>`;
-  const views = [["todo", `To approve ${pend.length}`], ["live", `For sale ${live.length}`], ["paid", `Sold · awaiting pickup ${paid.length}`], ...(canMoney ? [["owed", `💸 To pay out ${owed.length}`], ["done", `Done ${done.length}`], ["set", "Settings"]] : [])];
+  const views = [["todo", `To approve ${pend.length}`], ["live", `For sale ${live.length}`], ["offers", `💬 Offers ${(gx.offList || []).filter((o) => ["open", "countered", "accepted"].includes(o.status)).length}`], ["paid", `Sold · awaiting pickup ${paid.length}`], ...(canMoney ? [["owed", `💸 To pay out ${owed.length}`], ["done", `Done ${done.length}`], ["set", "Settings"]] : [])];
   let body = "";
   if (gx.view === "todo") body = pend.length ? pend.map((g) => `<div class="gx-row">${ph((g.photos || [])[0])}<div class="gx-main"><strong>${esc(g.title)}</strong>
       <span class="muted-s">${esc([g.bowType, g.hand, g.drawWt, g.drawLen, g.cond].filter(Boolean).join(" · "))} · ${esc(g.seller)} · listed ${when(g.updatedAt || g.createdAt)}</span>
@@ -3390,6 +3391,17 @@ function drawGear() {
       <strong class="gx-amt">${money(g.price)}</strong><span class="gx-acts"><button class="btn btn-red" data-gxok="${g.id}">Approve</button><button class="btn btn-outline" data-gxno="${g.id}">Decline</button></span></div>`).join("") : `<p class="muted">Nothing waiting.</p>`;
   if (gx.view === "live") body = live.length ? live.map((g) => `<div class="gx-row">${ph((g.photos || [])[0])}<div class="gx-main"><strong>${esc(g.title)}</strong><span class="muted-s">${GX_ST[g.status]}${gx.offers && gx.offers[g.id] ? ` · <strong>${gx.offers[g.id]} offer${gx.offers[g.id] > 1 ? "s" : ""}</strong>` : ""}${g.acceptOffers === false ? " · no offers" : ""} · ${esc(g.seller)} · 📍 ${esc((g.pickup || []).join(", "))} · <a href="gear.html?item=${g.id}" target="_blank" rel="noopener">Open</a></span></div>
       <strong class="gx-amt">${money(g.price)}</strong>${g.status === "live" ? `<span class="gx-acts"><button class="link-btn danger" data-gxdown="${g.id}">Take down</button></span>` : ""}</div>`).join("") : `<p class="muted">Nothing for sale right now.</p>`;
+  if (gx.view === "offers") {
+    const OS = { open: ["Waiting for the seller", "hold"], countered: ["Seller countered", "hold"], accepted: ["Accepted · buyer paying", "live"], paid: ["Paid", "sold"], declined: ["Declined", "no"], expired: ["Ran out", "no"], withdrawn: ["Taken back", "no"], closed: ["Item sold to someone else", "no"] };
+    const ts = (o) => ((o.answeredAt && o.answeredAt.seconds) || (o.createdAt && o.createdAt.seconds) || 0);
+    const rows = (gx.offList || []).slice().sort((a, b) => (["open", "countered", "accepted"].includes(b.status) - ["open", "countered", "accepted"].includes(a.status)) || ts(b) - ts(a)).slice(0, 60);
+    const hrs = (ms) => (ms ? `${Math.max(1, Math.round((ms - Date.now()) / 36e5))} h left` : "");
+    body = rows.length ? `<p class="muted-s">Offers are between the two families; coaches don't need to do anything. Newest and open ones first.</p>` + rows.map((o) => { const st = OS[o.status] || [o.status, "no"]; const g = gx.items.find((x) => x.id === o.gearId) || {};
+      return `<div class="gx-row">${ph(o.photo)}<div class="gx-main"><strong>${esc(o.title)}</strong>
+        <span class="muted-s">Offer <strong>${money(o.amount)}</strong> on ${money(o.listPrice)}${o.counter ? ` · counter ${money(o.counter)}` : ""}${o.final ? ` · agreed ${money(o.final)}` : ""} · seller ${esc(g.seller || "a family")}${o.auto ? " · auto-declined (below the seller's lowest price)" : ""}</span>
+        ${o.note ? `<span class="muted-s">“${esc(o.note)}”</span>` : ""}
+        <span class="muted-s"><span class="gs-pill gs-p-${st[1]}">${st[0]}</span> ${o.status === "open" || o.status === "countered" ? hrs(o.expiresAt) : o.status === "accepted" ? hrs(o.payBy) : when(o.answeredAt || o.createdAt)}</span></div></div>`; }).join("") : `<p class="muted">No offers yet.</p>`;
+  }
   if (gx.view === "paid") body = paid.length ? paid.map((o) => `<div class="gx-row">${ph(o.photo)}<div class="gx-main"><strong>${esc(o.title)}</strong><span class="muted-s">${o.orderNo ? `<strong>${esc(o.orderNo)}</strong> · ` : ""}Paid ${when(o.paidAt)} · hand-off at <strong>${esc(o.pickup)}</strong> · seller ${esc(o.seller)}</span>
       <span class="muted-s">Buyer: <strong>${esc((gx.buyer[o.id] || {}).name || "(name not given)")}</strong>${o.guest ? ' <span class="gx-tag">outside the club</span>' : ""}${(gx.buyer[o.id] || {}).phone ? ` · 📞 <a href="tel:${esc(gx.buyer[o.id].phone)}">${esc(gx.buyer[o.id].phone)}</a>` : ""}${(gx.buyer[o.id] || {}).email ? ` · ${esc(gx.buyer[o.id].email)}` : ""}</span>
       ${o.sellerHanded ? `<span class="muted-s">✓ Seller says it's dropped off at the shop</span>` : `<span class="muted-s">Not dropped off yet</span>`}</div>
