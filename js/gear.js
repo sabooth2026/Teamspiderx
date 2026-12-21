@@ -96,7 +96,7 @@ async function itemView(id) {
   const sum = (label) => `<div class="gs-sum"><div><span>${label}</span><span>${money(price)}</span></div>${f ? `<div><span>SPIDERx service fee (${cfg.feePct}%)</span><span>${money(f)}</span></div>` : ""}<div class="gs-tot"><span>Total</span><span>${money(price + f)}</span></div></div>`;
   const teamOnly = g.buyers === "team", guestOk = !user && cfg.outside && !teamOnly;
   const buyForm = (label, btn) => `<form class="gs-buy" id="gs-buy">${pickRadios()}${sum(label)}
-    ${user || guestOk ? `<button class="btn btn-red btn-lg" type="submit">${btn} · ${money(price + f)}</button><p class="muted-s">You'll pay on Stripe's secure page (card, Apple Pay or Google Pay).${user ? "" : " No account needed: Stripe asks for your name, email and phone and emails your receipt."}${accepted ? "" : " The item is held for you for 30 minutes."}</p><p class="gs-err" id="gs-err" role="alert"></p>`
+    ${user || guestOk ? `<button class="btn btn-red btn-lg" type="submit">${btn} · ${money(price + f)}</button><p class="muted-s">You'll pay on Stripe's secure page (card, Apple Pay or Google Pay).${user ? "" : " No account needed: Stripe asks for your name, email and phone and emails your receipt. Show that receipt at the shop to pick it up."}${accepted ? "" : " The item is held for you for 30 minutes."}</p><p class="gs-err" id="gs-err" role="alert"></p>`
       : teamOnly ? `<p class="gs-banner">This one is for SPIDERx families only.</p>${needSignIn("gear.html?item=" + g.id)}` : needSignIn("gear.html?item=" + g.id)}</form>`;
   const offersOn = g.acceptOffers !== false;
   let offerBox = "";
@@ -182,10 +182,10 @@ async function paidView(session) {
   const d = r;
   root.innerHTML = `<div class="gs-done"><div class="gs-okmark">✓</div><h1>It's yours!</h1><p><strong>${esc(d.title || "Your item")}</strong> · paid ${d.total ? money(d.total) : ""}</p>
     ${d.orderNo ? `<p class="gs-orderno">Order <strong>${esc(d.orderNo)}</strong></p>` : ""}
-    ${user ? `<p>📍 Hand-off at <strong>${esc(d.pickup || "the team location")}</strong>. The seller has been told. When you have it, tap <strong>I've got it</strong> in My Archers (Family → Gear) so the seller gets paid.</p>
+    ${user ? `<p>📍 Pick it up at <strong>${esc(d.pickup || "the shop you picked")}</strong>: show your receipt email at the counter. The seller has been told to drop it off there. When you have it, tap <strong>I've got it</strong> in My Archers (Family → Gear) so the seller gets paid.</p>
     <p>Stripe emailed your receipt.</p><div class="btn-row"><a class="btn btn-red" href="myarchers.html?tab=family#gear">Go to My Archers</a><a class="btn btn-outline" href="gear.html">Keep looking</a></div>`
-    : `<p>📍 Pick up at <strong>${esc(d.pickup || "the team location")}</strong>. Show your receipt email (order ${esc(d.orderNo || "")}) to a SPIDERx coach at practice. Stripe emailed it to you.</p>
-    <p class="muted-s">Practice times and locations are on <a href="corner.html">Coaches Corner</a>. Questions? Reply to your receipt email.</p><div class="btn-row"><a class="btn btn-outline" href="gear.html">Keep looking</a></div>`}</div>`;
+    : `<p>📍 Pick it up at <strong>${esc(d.pickup || "the shop you picked")}</strong>: show your receipt email (order ${esc(d.orderNo || "")}) at the counter. Stripe emailed it to you.</p>
+    <p class="muted-s">The seller drops it off at the shop; we'll let you know if there's any delay. Questions? Reply to your receipt email.</p><div class="btn-row"><a class="btn btn-outline" href="gear.html">Keep looking</a></div>`}</div>`;
   history.replaceState(null, "", "gear.html");
 }
 
@@ -268,7 +268,7 @@ async function sellView(editId) {
     <fieldset class="gs-f gs-offset"><legend class="gs-l">Offers</legend>
       <label class="gs-check"><input type="checkbox" name="acceptOffers"${g.acceptOffers === false ? "" : " checked"}> Let buyers make an offer</label>
       <label class="gs-f gs-floor"><span class="gs-l">Lowest I'll take (optional, private)</span><span class="gs-dollar">$<input name="floor" type="number" min="1" max="5000" step="1" value="${priv.floor || ""}"></span><span class="muted-s">Offers below this are turned down automatically. Buyers never see it.</span></label></fieldset>
-    <fieldset class="gs-f"><legend class="gs-l">Pick up at (tick all that work)</legend>${locs.map((l) => `<label class="gs-check"><input type="checkbox" name="pickup" value="${esc(l)}"${(g.pickup || []).includes(l) ? " checked" : ""}> 📍 ${esc(l)}</label>`).join("")}</fieldset>
+    <fieldset class="gs-f"><legend class="gs-l">Pick up at (tick all that work)</legend><p class="muted-s" style="margin:0 0 8px">When it sells, drop it off at the shop the buyer picked. They pick it up there with their receipt.</p>${locs.map((l) => `<label class="gs-check"><input type="checkbox" name="pickup" value="${esc(l)}"${(g.pickup || []).includes(l) ? " checked" : ""}> 📍 ${esc(l)}</label>`).join("")}</fieldset>
     <fieldset class="gs-f gs-pay"><legend class="gs-l">How should the team pay you?</legend>
       <div class="gs-paybtns">${[["zelle", "Zelle"], ["venmo", "Venmo"], ["check", "Check"]].map(([k, n]) => `<label class="gs-radio"><input type="radio" name="payHow" value="${k}"${priv.payHow === k ? " checked" : ""}> ${n}</label>`).join("")}</div>
       <label class="gs-f"><span class="gs-l" id="gs-payl">Zelle phone or email</span><input name="payTo" maxlength="120" value="${esc(priv.payTo || "")}" required></label>
