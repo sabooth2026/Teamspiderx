@@ -2560,3 +2560,18 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 .is-app .pa-bottombar .pa-bb-log span{position:absolute;top:-22px;margin:0}
 .is-app .pa-bottombar .pa-bb-log{position:relative}
 .is-app .pa-appbar{padding-top:calc(8px + env(safe-area-inset-top))}
+/* Main menu: 5 tabs, the rest under More */
+.nav{align-items:center}
+.nav .nav-parents{border:1.5px solid #fff;padding:5px 12px}
+.nav .nav-parents:hover{border-color:var(--red)}
+.nav-more{position:relative}
+.nav-more summary{list-style:none;cursor:pointer;color:var(--white);display:inline-flex;align-items:center;gap:6px}
+.nav-more summary::-webkit-details-marker{display:none}
+.nav-more summary::after{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-3px);transition:transform .15s}
+.nav-more[open] summary::after{transform:rotate(-135deg) translateY(-1px)}
+.nav-more summary:hover{color:var(--red)}
+.nav-more-menu{position:absolute;right:0;top:calc(100% + 12px);min-width:220px;background:#151515;border:1px solid #333;border-radius:12px;padding:6px;box-shadow:0 14px 30px rgba(0,0,0,.6);z-index:20;display:flex;flex-direction:column}
+.nav-more-menu a{padding:10px 12px;border-radius:8px;white-space:nowrap}
+.nav-more-menu a:hover{background:#232323;color:var(--white)}
+.nav-coaches[hidden]{display:none!important}
+@media (max-width:720px){.nav-more-menu{right:auto;left:0}}
