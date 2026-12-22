@@ -2770,3 +2770,6 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 .lr-box .logins-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .lr-chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
 .lr-table td { vertical-align: top; }
+/* saves that didn't go through */
+.sf-box { border-left: 4px solid #d97706; }
+.sf-box .acc-who > div { margin-top: 2px; }
