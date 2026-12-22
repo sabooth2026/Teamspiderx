@@ -2765,3 +2765,8 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 .pa-cfound { display: flex; flex-direction: column; gap: 6px; width: 100%; }
 .pa-cfound a { color: #fff; text-decoration: none; padding: 8px 10px; background: #1a1a1a; border-radius: 8px; }
 .pa-cown { margin: 6px 0 24px; }
+/* Coaches: family login report */
+.lr-box { margin: 0 0 22px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.lr-box .logins-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.lr-chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+.lr-table td { vertical-align: top; }
