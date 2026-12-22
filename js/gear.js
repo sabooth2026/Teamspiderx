@@ -103,7 +103,7 @@ async function itemView(id) {
   const buyForm = (label, btn) => `<form class="gs-buy" id="gs-buy">${pickRadios()}${sum(label)}
     ${user || guestOk ? `<button class="btn btn-red btn-lg" type="submit" data-btn="${btn}">${btn} · ${money(price + f + (pu.length ? 0 : g.shipCost || 0))}</button><p class="muted-s">You'll pay on Stripe's secure page (card, Apple Pay or Google Pay).${user ? "" : " No account needed: Stripe asks for your name, email and phone and emails your receipt. Show that receipt at the shop to pick it up."}${accepted ? "" : " The item is held for you for 30 minutes."}</p><p class="gs-err" id="gs-err" role="alert"></p>`
       : teamOnly ? `<p class="gs-banner">This one is for SPIDERx families only.</p>${needSignIn("gear.html?item=" + g.id)}` : needSignIn("gear.html?item=" + g.id)}</form>`;
-  const offersOn = g.acceptOffers !== false;
+  const offersOn = g.acceptOffers !== false && g.price > 5;
   let offerBox = "";
   if (off && off.status === "open") offerBox = `<div class="gs-offer"><b>Your offer: ${money(off.amount)}</b><span class="muted-s">Waiting for the seller · about ${hrs(off.expiresAt)} h left for them to answer.</span><div class="gs-offer-btns"><button type="button" class="link-btn" data-ofa="withdraw">Take back my offer</button></div></div>`;
   else if (off && off.status === "countered") offerBox = `<div class="gs-offer gs-offer-hot"><b>The seller countered: ${money(off.counter)}</b><span class="muted-s">You offered ${money(off.amount)}. With the ${cfg.feePct}% fee you'd pay ${money(off.counter + fee(off.counter))}. About ${hrs(off.expiresAt)} h to answer.</span>
@@ -112,7 +112,7 @@ async function itemView(id) {
   else if (offersOn && user && g.status === "live") {
     const last = off && ["declined", "expired", "withdrawn"].includes(off.status) ? `<p class="muted-s">Your last offer (${money(off.amount)}) ${off.status === "withdrawn" ? "was taken back" : off.status === "expired" ? "ran out" : "wasn't accepted"}. You can make a new one.</p>` : "";
     offerBox = `<details class="gs-offerform"${params.get("offer") ? " open" : ""}><summary class="btn btn-outline">Make an offer</summary>${last}
-      <form id="gs-offer" class="gs-offer"><label class="gs-f"><span class="gs-l">Your offer</span><span class="gs-dollar">$<input name="amount" type="number" min="1" max="${g.price - 1}" step="1" required></span></label>
+      <form id="gs-offer" class="gs-offer"><label class="gs-f"><span class="gs-l">Your offer</span><span class="gs-dollar">$<input name="amount" type="number" min="5" max="${g.price - 1}" step="1" required></span></label>
       <label class="gs-f"><span class="gs-l">Note to the seller (optional)</span><input name="note" maxlength="200" placeholder="Could pick up Saturday at Texas Archery"></label>
       <div class="gs-sum" id="gs-offsum" hidden></div>
       <button class="btn btn-red btn-sm" type="submit">Send offer</button>
@@ -185,7 +185,7 @@ async function itemView(id) {
     of.addEventListener("submit", async (e) => {
       e.preventDefault();
       const a = Math.round(+of.amount.value), err = $("#gs-oerr");
-      if (!(a >= 1 && a < g.price)) { err.textContent = `Offer between $1 and ${money(g.price - 1)}.`; return; }
+      if (!(a >= 5 && a < g.price)) { err.textContent = `Offer between $5 and ${money(g.price - 1)}.`; return; }
       const btn = of.querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = "Sending…";
       const r = await api({ action: "offer", id: g.id, amount: a, note: of.note.value.trim() }).catch(() => ({ ok: false }));
       if (r.ok && r.status === "declined") { err.textContent = r.msg; btn.disabled = false; btn.textContent = "Send offer"; return; }
@@ -295,13 +295,13 @@ async function sellView(editId) {
     <div class="gs-2"><label class="gs-f"><span class="gs-l">Condition</span><select name="cond">${opt(CONDS, g.cond)}</select></label>
       <label class="gs-f"><span class="gs-l">Includes</span><input name="includes" maxlength="120" value="${esc(g.includes || "")}" placeholder="Rest, stabilizer"></label></div>
     <label class="gs-f"><span class="gs-l">Anything else buyers should know</span><textarea name="desc" maxlength="1000" rows="3" placeholder="Outgrew it. Strings replaced in October.">${esc(g.desc || "")}</textarea></label>
-    <label class="gs-f gs-price-f"><span class="gs-l">Your price</span><span class="gs-dollar">$<input name="price" type="number" min="1" max="5000" step="1" value="${g.price || ""}" required></span><span class="muted-s" id="gs-buyer"></span></label>
+    <label class="gs-f gs-price-f"><span class="gs-l">Your price</span><span class="gs-dollar">$<input name="price" type="number" min="5" max="5000" step="1" value="${g.price || ""}" required></span><span class="muted-s" id="gs-buyer"></span></label>
     <fieldset class="gs-f"><legend class="gs-l">Who can buy it</legend>
       <label class="gs-radio"><input type="radio" name="buyers" value="all"${g.buyers === "team" ? "" : " checked"}> Anyone (more buyers: other clubs, friends, Facebook)</label>
       <label class="gs-radio"><input type="radio" name="buyers" value="team"${g.buyers === "team" ? " checked" : ""}> SPIDERx families only</label></fieldset>
     <fieldset class="gs-f gs-offset"><legend class="gs-l">Offers</legend>
       <label class="gs-check"><input type="checkbox" name="acceptOffers"${g.acceptOffers === false ? "" : " checked"}> Let buyers make an offer</label>
-      <label class="gs-f gs-floor"><span class="gs-l">Lowest I'll take (optional, private)</span><span class="gs-dollar">$<input name="floor" type="number" min="1" max="5000" step="1" value="${priv.floor || ""}"></span><span class="muted-s">Offers below this are turned down automatically. Buyers never see it.</span></label></fieldset>
+      <label class="gs-f gs-floor"><span class="gs-l">Lowest I'll take (optional, private)</span><span class="gs-dollar">$<input name="floor" type="number" min="5" max="5000" step="1" value="${priv.floor || ""}"></span><span class="muted-s">Offers below this are turned down automatically. Buyers never see it.</span></label></fieldset>
     <fieldset class="gs-f"><legend class="gs-l">Drop it off at (your shop credit goes here too)</legend>
       ${SHOPS.map((l, i) => `<label class="gs-radio"><input type="radio" name="shop" value="${esc(l)}"${(g.shop || (g.pickup || [])[0] || priv.payTo || SHOPS[0]) === l ? " checked" : ""}> 📍 ${esc(l)}</label>`).join("")}
       <p class="muted-s">💳 You're paid in shop credit: your full price as credit at this shop once the buyer has it. Drop the item at the counter (say it's for Gear Swap) any time, or right after it sells. The shop handles pickup and shipping.</p></fieldset>
@@ -338,7 +338,7 @@ async function sellView(editId) {
     const price = Math.round(+form.price.value);
     const v = (n) => form[n].value.trim();
     if (v("title").length < 3) return (err.textContent = "Add the brand and model.");
-    if (!(price >= 1 && price <= 5000)) return (err.textContent = "Price should be between $1 and $5,000.");
+    if (!(price >= 5 && price <= 5000)) return (err.textContent = "Price should be between $5 and $5,000 (Gear Swap's minimum is $5).");
     if (!SHOPS.includes(shop)) return (err.textContent = "Pick the shop you'll drop it at.");
     if (!v("name")) return (err.textContent = "Add your name (for the shop credit).");
     const bow = form.cat.value === "bow";
