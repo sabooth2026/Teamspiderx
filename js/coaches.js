@@ -1175,6 +1175,14 @@ function familyCell(a) {
 
 // Edit family: pick the siblings by hand.
 let famEditing = null;
+let rosterGroup = (() => { try { return localStorage.getItem("spx-roster-group") || "fam"; } catch { return "fam"; } })();
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("#roster-group [data-rg]");
+  if (!b) return;
+  rosterGroup = b.dataset.rg;
+  try { localStorage.setItem("spx-roster-group", rosterGroup); } catch { /* private mode */ }
+  renderRoster();
+});
 function openFamily(a) {
   famEditing = a;
   $("#family-title").textContent = `Family: ${a.firstName} ${a.lastName}`;
@@ -1286,8 +1294,42 @@ function renderRoster() {
   $("#filter-chip").hidden = rosterFilter === "all";
   $("#filter-chip").innerHTML = rosterFilter === "all" ? "" : `<button type="button" class="filter-chip" data-rf="all" aria-label="Clear filter">${esc(fb ? fb.textContent.trim() : rosterFilter)} ✕</button>`;
   $("#roster-count").textContent = `${roster.length} archer${roster.length === 1 ? "" : "s"}`;
-  $("#roster-body").innerHTML = rows.length ? rows.map((a) => `
-    <tr>
+  // Group by family (default): kids first, then any parent who shoots, indented under them. A–Z is the plain list.
+  const byFam = rosterGroup !== "az";
+  $$("#roster-group [data-rg]").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.rg === "fam") === byFam)));
+  const nameKey = (a) => norm(`${a.lastName} ${a.firstName}`);
+  let list = rows.map((a) => ({ a, cls: "" }));
+  if (byFam) {
+    const groups = new Map(), loose = [];
+    for (const a of rows) {
+      const key = a.familyId && familyOf(a).length ? "f:" + a.familyId : null;
+      if (!key && a.parentArcher) { loose.push(a); continue; }
+      const k = key || "s:" + a.id;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(a);
+    }
+    const ordered = [...groups.values()].map((g) => {
+      const kids = g.filter((a) => !isAdultRec(a)).sort((x, y) => nameKey(x).localeCompare(nameKey(y)));
+      const adults = g.filter(isAdultRec).sort((x, y) => nameKey(x).localeCompare(nameKey(y)));
+      return { kids, adults, key: nameKey(kids[0] || adults[0]) };
+    }).sort((x, y) => x.key.localeCompare(y.key));
+    list = [];
+    for (const g of ordered) {
+      const all = [...g.kids, ...g.adults], multi = all.length > 1;
+      if (multi) {
+        const ln = [...new Set(all.map((a) => a.lastName).filter(Boolean))].join(" / ");
+        const nk = g.kids.length, na = g.adults.length;
+        list.push({ head: `${ln} family · ${[nk ? `${nk} archer${nk > 1 ? "s" : ""}` : "", na ? `${na} ${g.kids.length ? `parent${na > 1 ? "s" : ""} who shoot${na > 1 ? "" : "s"}` : `adult${na > 1 ? "s" : ""}`}` : ""].filter(Boolean).join(" · ")}` });
+      }
+      all.forEach((a, i) => list.push({ a, cls: [multi && i === 0 ? "rf-first" : "", !multi ? "rf-solo" : "", g.kids.length && isAdultRec(a) ? "rf-ind" : ""].filter(Boolean).join(" ") }));
+    }
+    if (loose.length) {
+      list.push({ head: "Not linked to a family yet · tap Family to link them to their kids" });
+      loose.sort((x, y) => nameKey(x).localeCompare(nameKey(y))).forEach((a) => list.push({ a, cls: "rf-loose" }));
+    }
+  }
+  $("#roster-body").innerHTML = rows.length ? list.map(({ a, cls, head }) => head ? `<tr class="rf-head"><td colspan="11">${esc(head)}</td></tr>` : `
+    <tr class="${cls}">
       <td><div class="rname">${photoThumb(a)}<div><strong>${esc(a.firstName)} ${esc(a.lastName)}</strong>${a.division ? `<span class="rdiv">${esc(a.division)}</span>` : ""}${a.parentArcher ? ` <span class="parent-tag">Adult · parent</span>` : a.adult ? ` <span class="parent-tag">Adult</span>` : ""}${a.photoRelease === false ? ` <span class="nophoto-tag">No photo release</span>` : ""}<div>${photoTag(a)}</div></div></div>${familyCell(a)}</td>
       <td>${memberCell(a)}</td>
       <td><span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${a.publicShow === true}" data-show="${esc(a.id)}" aria-label="Show ${esc(a.firstName)} ${esc(a.lastName)} on the public team page"><span></span></button>${a.publicShow === true ? "Shown" : "Hidden"}</span></td>
