@@ -2739,10 +2739,7 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 .rg-sw{display:inline-flex;border:1px solid #333;border-radius:999px;overflow:hidden;vertical-align:middle}
 .rg-sw button{background:none;border:0;color:#aaa;padding:7px 13px;font:500 13px Inter,system-ui,sans-serif;cursor:pointer}
 .rg-sw button[aria-pressed="true"]{background:#fff;color:#000;font-weight:600}
-#roster-body tr.rf-head td{background:#0f0f0f;color:#8A8A8A;font:700 11.5px 'Barlow Condensed',sans-serif;letter-spacing:.14em;text-transform:uppercase;padding:7px 12px;border-top:2px solid #2e2e2e}
-#roster-body tr.rf-solo td{border-top:2px solid #2e2e2e}
-#roster-body tr.rf-ind td{background:#0c0c0c}
-#roster-body tr.rf-ind .rname{padding-left:34px;position:relative}
-#roster-body tr.rf-ind .rname::before{content:"↳";position:absolute;left:10px;top:50%;transform:translateY(-50%);color:#E11D2E;font-weight:700}
-#roster-body tr.rf-ind .rname strong{font-size:.95em}
-#roster-body tr.rf-head td{flex:1 1 100%;width:100%;box-sizing:border-box}
+.roster-table tbody tr.fg-head{background:none;border:0;padding:0;margin:0;cursor:default}
+.roster-table tbody tr.fg-head td{grid-column:1/-1;background:none;border:0;border-bottom:1px solid #2a2a2a;padding:18px 4px 6px;color:#8A8A8A;font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:.14em;text-transform:uppercase}
+.roster-table tbody tr.fg-ind td:first-child{padding-left:42px;position:relative}
+.roster-table tbody tr.fg-ind td:first-child::before{content:"↳";position:absolute;left:14px;top:50%;transform:translateY(-50%);color:#E11D2E;font-weight:700;font-size:18px}
