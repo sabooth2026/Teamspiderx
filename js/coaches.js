@@ -6052,11 +6052,38 @@ function omGuess(name, rows) {
   if (!spans.length) return "skip";
   return spans.reduce((a, b) => a + b, 0) / spans.length > 200 ? "yearly" : "monthly";
 }
+// What a membership is, from its OrgMyRange name, e.g. "NEW TEAM SPIDERX (2 ARCHER) ($50.00)" or
+// "NEW SPIDERX RANGE FAMILY MEMBERSHIP DISCOUNT- TEAM SPIDERX ($65.00)". OrgMyRange puts it on each row and in the
+// report's "Membership:" line, so the file name no longer matters.
+function omKind(title) {
+  const t = String(title || "").toUpperCase();
+  if (!t.trim()) return null;
+  const price = +((/\(\$\s*([\d,]+(?:\.\d+)?)\)/.exec(t) || [])[1] || "").replace(/,/g, "") || null;
+  const archers = +((/\(?\s*(\d)\s*ARCHER/.exec(t) || [])[1] || 0);
+  const type = /RANGE/.test(t) ? "range" : /YEAR/.test(t) ? "yearly" : /TEAM|SPIDER/.test(t) ? "monthly" : null;
+  return type ? { type, archers, family: /FAMILY/.test(t), price, title: String(title).trim() } : null;
+}
 async function omRead(file) {
   const t = await file.text();
   const grid = omParseCsv(t.replace(/^\uFEFF/, ""));
+  const titleRow = grid.find((r) => /^\s*membership\s*:/i.test(r[0] || ""));
+  const fileKind = titleRow ? omKind(String(titleRow[0]).replace(/^\s*membership\s*:\s*/i, "")) : null;
   const hi = grid.findIndex((r) => r.some((c) => /^archer$/i.test(c.trim())) && r.some((c) => /expiration/i.test(c)));
-  if (hi < 0) return { name: file.name, rows: [], bad: true };
+  if (hi < 0) {
+    // Newer reports have no header row: name, membership, last payment, start, paid through / expires, days, phone, email, …
+    const isDate = (v) => !!omDate(v) || /^0000/.test(String(v || "").trim());
+    const data = grid.filter((r) => r.length >= 8 && (r[0] || "").trim() && !/^\s*(membership\s*:|current range)/i.test(r[0]) && isDate(r[2]));
+    if (!data.length && !fileKind) return { name: file.name, rows: [], bad: true };
+    const rows = data.map((r) => {
+      const kind = omKind(r[1]) || fileKind;
+      const exp = omDate(r[4]), noExp = /^0000/.test(String(r[4] || "").trim());
+      return { name: r[0].trim(), bought: omDate(r[2]), start: omDate(r[3]), exp, noExp, badDate: !exp && !noExp,
+        phone: String(r[6] || "").replace(/\D/g, "").slice(-10), email: String(r[7] || "").trim().toLowerCase(), kind };
+    });
+    const k = fileKind || (rows[0] && rows[0].kind) || null;
+    return { name: file.name, rows: rows.filter((r) => !r.badDate), badRows: rows.filter((r) => r.badDate), title: k && k.title,
+      type: k ? k.type : omGuess(file.name, rows), auto: true, family: k ? k.family : /family/i.test(file.name), archers: k ? k.archers : 0, price: k ? k.price : null };
+  }
   const H = grid[hi].map((c) => c.trim().toLowerCase()), col = (k) => H.findIndex((h) => h.startsWith(k));
   const ci = { n: col("archer"), b: col("purchase"), s: col("start"), x: col("expiration"), p: col("phone"), e: col("email") };
   const rows = grid.slice(hi + 1).filter((r) => (r[ci.n] || "").trim()).map((r) => ({
@@ -6069,26 +6096,30 @@ function omBuild() {
   const team = new Map(), range = new Map(), unmatched = [];
   for (const f of omFiles) {
     if (!["yearly", "monthly", "range"].includes(f.type)) continue;
-    for (const r of f.rows) {
+    for (const r0 of f.rows) {
+      // Each row's own membership name wins, unless a coach changed this file's type by hand.
+      const k = !f.manual && r0.kind ? r0.kind : null;
+      const r = r0, type = k ? k.type : f.type, fFam = k ? k.family : f.family, fArch = k ? k.archers : f.archers, price = k ? k.price : (f.manual ? null : f.price);
       const hits = roster.filter((a) => !a.parentArcher && (
         (r.email && [a.email, a.loginEmail].some((x) => String(x || "").trim().toLowerCase() === r.email)) ||
         (r.phone.length === 10 && String(a.phone || "").replace(/\D/g, "").slice(-10) === r.phone)));
       if (!hits.length) { unmatched.push({ ...r, file: f.name }); continue; }
-      const into = f.type === "range" ? range : team;
-      const fam = f.family || hits.length > 1;
+      const into = type === "range" ? range : team;
+      const fam = fFam || hits.length > 1;
       // The family amount stays on the sibling who already holds it; otherwise the first by name.
-      const feeKey = f.type === "range" ? "rangeFee" : "teamFee";
+      const feeKey = type === "range" ? "rangeFee" : "teamFee";
       const payer = hits.find((a) => a[feeKey] != null && a[feeKey] !== "") || [...hits].sort((x, y) => norm(x.firstName).localeCompare(norm(y.firstName)))[0];
       for (const a of hits) {
         const cur = into.get(a.id);
         let fee;
-        if (f.type === "range") fee = a === payer ? (fam ? OM_RANGE_FEE.family : OM_RANGE_FEE.single) : null;
+        // The price in OrgMyRange's membership name is the amount; the old price tables are only a fallback.
+        if (type === "range") fee = a === payer ? (price || (fam ? OM_RANGE_FEE.family : OM_RANGE_FEE.single)) : null;
         else {
-          const n = Math.min(Math.max(f.archers || hits.length, 1), 3);
-          fee = a === payer ? OM_TEAM_FEE[f.type][n - 1] : null;
-          if (fee != null && n === 3 && +a.teamFee === OM_TEAM_OLD3[f.type]) fee = OM_TEAM_OLD3[f.type];
+          const n = Math.min(Math.max(fArch || hits.length, 1), 3);
+          fee = a === payer ? (price || OM_TEAM_FEE[type][n - 1]) : null;
+          if (!price && fee != null && n === 3 && +a.teamFee === OM_TEAM_OLD3[type]) fee = OM_TEAM_OLD3[type];
         }
-        if (!cur || (r.exp || "9999") > (cur.r.exp || "9999")) into.set(a.id, { a, r, plan: f.type, file: f.name, fee, fam });
+        if (!cur || (r.exp || "9999") > (cur.r.exp || "9999")) into.set(a.id, { a, r, plan: type, file: f.name, fee, fam });
       }
     }
   }
@@ -6121,7 +6152,7 @@ function omBuild() {
   return { items, unmatched, waived, missing, anyTeam: team.size > 0 };
 }
 function omRender() {
-  const fileRows = omFiles.map((f, i) => `<div class="om-file"><span>${esc(f.name)}${f.bad ? ` <span class="err-s">not an OrgMyRange report</span>` : ` <span class="muted-s">· ${f.rows.length} row${f.rows.length === 1 ? "" : "s"}</span>`}</span>
+  const fileRows = omFiles.map((f, i) => `<div class="om-file"><span>${f.title ? `<b>${esc(f.title)}</b> <span class="muted-s">(${esc(f.name)})</span>` : esc(f.name)}${f.bad ? ` <span class="err-s">not an OrgMyRange report</span>` : ` <span class="muted-s">· ${f.rows.length} row${f.rows.length === 1 ? "" : "s"}</span>`}${(f.badRows || []).length ? ` <span class="err-s">· skipped ${f.badRows.map((r) => esc(r.name)).join(", ")}: no paid-through date in the file</span>` : ""}</span>
       <select data-omf="${i}" ${f.bad ? "disabled" : ""}>${Object.entries(OM_TYPES).map(([k, v]) => `<option value="${k}" ${f.type === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>`).join("");
   const b = omBuild(); omPlan = b.items;
   const d = (v) => v ? fmtDate(parseYmd(v)) : "—";
@@ -6157,7 +6188,7 @@ $("#om-file").addEventListener("change", async (e) => {
 });
 $("#om-body").addEventListener("change", (e) => {
   const s = e.target.closest("[data-omf]");
-  if (s) { omFiles[+s.dataset.omf].type = s.value; omRender(); return; }
+  if (s) { omFiles[+s.dataset.omf].type = s.value; omFiles[+s.dataset.omf].manual = true; omRender(); return; }
   const c = e.target.closest("[data-omi]");
   if (c) { omPlan[+c.dataset.omi].on = c.checked; const n = omPlan.filter((x) => x.on).length; $("#om-save").textContent = n ? `Update ${n} archer${n === 1 ? "" : "s"}` : "Nothing to update"; $("#om-save").disabled = !n; }
 });
