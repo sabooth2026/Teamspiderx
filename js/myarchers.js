@@ -526,7 +526,7 @@ async function finishLink() {
 
 /* ---------- load the family ---------- */
 let logs = [], kids = [], results = [], chart = mergeChart(null), cutMap = {}, viewer = null, coachView = false, selfView = false;
-let cur = 0, program = "", seasonSel = "";
+let cur = 0, program = "", seasonSel = "", ownIds = new Set();
 // Opened organization box, the "All events" list and the year-over-year picks.
 let orgOpen = "", orgAll = true, allOpen = false, allShown = 15, yoyPick = null, yoyMode = "score";
 const allF = { org: "", prog: "", season: "", sort: "new" };
@@ -627,6 +627,8 @@ onAuthStateChanged(auth, async (user) => {
       const byInv = (await Promise.all(invs.filter((i) => !have.has(i.rid)).map((i) => getDoc(doc(db, "roster", i.rid)).catch(() => null))))
         .filter((s2) => s2 && s2.exists()).map((s2) => ({ id: s2.id, ...s2.data() }));
       kids = [...byEmail, ...byAccess.filter((k) => !byEmail.some((x) => x.id === k.id)), ...byInv];
+      // This login's own archer profile (given as "this is me"): it opens first.
+      ownIds = new Set([...invs.filter((i) => i.relation === "self").map((i) => i.rid), ...(acc && acc.relation === "self" && Array.isArray(acc.rosterIds) ? acc.rosterIds : [])]);
       // The archer's own login: no payment details.
       selfView = !byEmail.length && ((!!acc && acc.relation === "self") || (!acc && invs.length > 0 && invs.every((i) => i.relation === "self")));
       // Logins this parent has given out.
@@ -698,7 +700,8 @@ onAuthStateChanged(auth, async (user) => {
   }
   try { chart = mergeChart(pc.json ? JSON.parse(pc.json) : null); } catch { chart = mergeChart(null); }
   try { cutMap = cm.data ? JSON.parse(cm.data) : {}; } catch { cutMap = {}; }
-  cur = 0; program = ""; seasonSel = "";
+  // Open on this login's own profile when it has one (a parent who shoots), else the first archer.
+  cur = Math.max(0, kids.findIndex((k) => ownIds.has(k.id) && (k.parentArcher || k.adult))); program = ""; seasonSel = "";
   render();
 });
 document.addEventListener("click", (e) => {
