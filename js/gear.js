@@ -68,7 +68,7 @@ function browse() {
   const list = items.filter((g) => (user || g.buyers !== "team") && (!filt.cat || g.cat === filt.cat) && (!filt.bow || g.bowType === filt.bow) && (!filt.hand || g.hand === filt.hand) && (!filt.loc || (g.pickup || []).includes(filt.loc)));
   const n = (k) => items.filter((g) => g.cat === k && g.status !== "sold").length;
   root.innerHTML = `<div class="gs-head"><div><h1>Gear Swap</h1><p class="muted">Bows and gear from SPIDERx families. Buy now, pick it up at a team location.</p></div>
-    <div class="gs-hbtns"><a class="btn btn-outline" href="myarchers.html?tab=family#gear">My listings &amp; buys</a><a class="btn btn-red" href="myarchers.html?tab=family&sell=1#gear">＋ Sell your gear</a></div></div>
+    <div class="gs-hbtns"><a class="btn btn-outline" href="myarchers.html?tab=gear">My listings &amp; buys</a><a class="btn btn-red" href="myarchers.html?tab=family&sell=1#gear">＋ Sell your gear</a></div></div>
     ${cfg.on ? "" : `<p class="gs-banner">Gear Swap is closed right now. You can still look.</p>`}
     ${(() => { const nw = items.filter((g) => g.status === "live" && (user || g.buyers !== "team") && (((g.reviewedAt || g.createdAt || {}).seconds || 0) * 1000 > Date.now() - 7 * 864e5)).slice(0, 10);
       return nw.length ? `<div class="gs-new"><h2>🆕 New this week</h2><div class="gs-newstrip">${nw.map((g) => `<a class="gs-newi" href="gear.html?item=${g.id}">${g.photos && g.photos[0] ? `<img src="${esc(g.photos[0])}" alt="" loading="lazy">` : `<span>${(CAT[g.cat] || CAT.other).i}</span>`}<b>${money(g.price)}</b><small>${esc(g.title)}</small></a>`).join("")}</div></div>` : ""; })()}
@@ -123,7 +123,7 @@ async function itemView(id) {
   else if (g.status === "sold") action = `<p class="gs-banner">Sold.</p>`;
   else if (g.status === "reserved") action = `<p class="gs-banner">On hold for another family right now. Check back later.</p>${offerBox}`;
   else if (g.status !== "live") action = `<p class="gs-banner">${g.status === "pending" ? "Waiting for a coach to approve it." : "Not for sale."}</p>`;
-  else if (mine) action = `<p class="gs-banner">This is your listing. <a href="myarchers.html?tab=family#gear">Manage it in My Archers</a></p>`;
+  else if (mine) action = `<p class="gs-banner">This is your listing. <a href="myarchers.html?tab=gear">Manage it in My Archers</a></p>`;
   else if (!cfg.on) action = `<p class="gs-banner">Gear Swap is closed right now.</p>`;
   else action = `${buyForm(esc(g.title), "Buy now")}${offerBox}`;
   root.innerHTML = `<p><a href="gear.html" data-go="">← Gear Swap</a></p>
@@ -209,13 +209,13 @@ async function paidView(session) {
   root.innerHTML = `<p class="muted">Checking your payment…</p>`;
   let r = { ok: false };
   for (let i = 0; i < 4 && !r.ok; i++) { r = await api({ action: "confirm", session }).catch(() => ({ ok: false })); if (!r.ok) await new Promise((z) => setTimeout(z, 2500)); }
-  if (!r.ok) { root.innerHTML = `<div class="gs-done"><h1>Almost there</h1><p>Stripe hasn't confirmed the payment yet. If you were charged, a coach will see it within the hour${user ? ` and it will show in <a href="myarchers.html?tab=family#gear">My Archers → Family → Gear</a>` : ""}. Keep your Stripe receipt email.</p></div>`; return; }
+  if (!r.ok) { root.innerHTML = `<div class="gs-done"><h1>Almost there</h1><p>Stripe hasn't confirmed the payment yet. If you were charged, a coach will see it within the hour${user ? ` and it will show in <a href="myarchers.html?tab=gear">My Archers → Family → Gear</a>` : ""}. Keep your Stripe receipt email.</p></div>`; return; }
   const d = r;
   root.innerHTML = `<div class="gs-done"><div class="gs-okmark">✓</div><h1>It's yours!</h1><p><strong>${esc(d.title || "Your item")}</strong> · paid ${d.total ? money(d.total) : ""}</p>
     ${d.orderNo ? `<p class="gs-orderno">Order <strong>${esc(d.orderNo)}</strong></p>` : ""}
-    ${user && d.ship ? `<p>📦 The shop ships it, usually within a week. You'll get the tracking number in My Archers and by email. When it arrives, tap <strong>I've got it</strong> in My Archers (Family → Gear).</p><div class="btn-row"><a class="btn btn-red" href="myarchers.html?tab=family#gear">Go to My Archers</a><a class="btn btn-outline" href="gear.html">Keep looking</a></div>`
+    ${user && d.ship ? `<p>📦 The shop ships it, usually within a week. You'll get the tracking number in My Archers and by email. When it arrives, tap <strong>I've got it</strong> in My Archers (Family → Gear).</p><div class="btn-row"><a class="btn btn-red" href="myarchers.html?tab=gear">Go to My Archers</a><a class="btn btn-outline" href="gear.html">Keep looking</a></div>`
     : user ? `<p>📍 Pick it up at <strong>${esc(d.pickup || "the shop you picked")}</strong>${d.where === "shop" ? ": it's there now. Show your receipt email at the counter." : ". The seller is bringing it in; we'll alert you when it's ready."} When you have it, tap <strong>I've got it</strong> in My Archers (Family → Gear) so the seller gets paid.</p>
-    <p>Stripe emailed your receipt.</p><div class="btn-row"><a class="btn btn-red" href="myarchers.html?tab=family#gear">Go to My Archers</a><a class="btn btn-outline" href="gear.html">Keep looking</a></div>`
+    <p>Stripe emailed your receipt.</p><div class="btn-row"><a class="btn btn-red" href="myarchers.html?tab=gear">Go to My Archers</a><a class="btn btn-outline" href="gear.html">Keep looking</a></div>`
     : d.ship ? `<p>📦 The shop ships it, usually within a week. We'll email you the tracking number (order ${esc(d.orderNo || "")}).</p>`
     : d.where !== "shop" ? `<p>📍 You'll pick it up at <strong>${esc(d.pickup || "the shop")}</strong>. The seller is bringing it in; we'll email you when it's ready (usually within a few days). Show your receipt (order ${esc(d.orderNo || "")}) at the counter.</p>`
     : `<p>📍 Pick it up at <strong>${esc(d.pickup || "the shop you picked")}</strong>: show your receipt email (order ${esc(d.orderNo || "")}) at the counter. Stripe emailed it to you.</p>
@@ -311,7 +311,7 @@ async function sellView(editId) {
     <div class="btn-row"><button class="btn btn-red btn-lg" type="submit">${editId ? "Save and send for approval" : "Send for approval"}</button><button type="button" class="btn btn-outline" id="gs-cancel">Cancel</button></div>
   </form>`;
   const form = $("#gs-sell", root), phs = $("#gs-phs", root), file = $("#gs-file", root);
-  $("#gs-cancel", root).addEventListener("click", () => (embed ? embed.done(false) : location.assign("myarchers.html?tab=family#gear")));
+  $("#gs-cancel", root).addEventListener("click", () => (embed ? embed.done(false) : location.assign("myarchers.html?tab=gear")));
   const drawPh = () => { phs.innerHTML = photos.map((p, i) => `<div class="gs-pht"><img src="${esc(p)}" alt=""><button type="button" data-rmph="${i}" aria-label="Remove photo">×</button></div>`).join("") + (photos.length < 6 ? `<button type="button" class="gs-addph" id="gs-addph">＋<span>Add photos</span></button>` : "");
     phs.querySelectorAll("[data-rmph]").forEach((b) => b.addEventListener("click", () => { photos.splice(+b.dataset.rmph, 1); drawPh(); }));
     const a = $("#gs-addph"); if (a) a.addEventListener("click", () => file.click()); };
@@ -378,7 +378,7 @@ async function route() {
       await loadItems(); return await itemView(p.get("item"));
     }
     // Your listings, buys and the sell form live in My Archers → Family → Gear.
-    if (p.get("mine")) return location.replace("myarchers.html?tab=family#gear");
+    if (p.get("mine")) return location.replace("myarchers.html?tab=gear");
     if (p.get("sell")) return location.replace("myarchers.html?tab=family&sell=1#gear");
     if (p.get("edit")) return location.replace(`myarchers.html?tab=family&gearedit=${encodeURIComponent(p.get("edit"))}#gear`);
     await loadItems(); browse();

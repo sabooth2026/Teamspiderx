@@ -203,11 +203,11 @@ function appChrome() {
 function appSync() {
   if (!IS_APP) return;
   appChrome();
-  const home = !["scores", "trips", "family"].includes(paTab);
+  const home = !["scores", "trips", "family", "gear"].includes(paTab);
   document.querySelectorAll("#pa-bottombar [data-appnav]").forEach((b) => b.classList.toggle("on", b.dataset.appnav === paTab || (home && b.dataset.appnav === "overview")));
 }
 function appGo(t) {
-  const famLike = (x) => x === "family" || x === "trips";
+  const famLike = (x) => x === "family" || x === "trips" || x === "gear";
   const was = paTab;
   if (t !== "scores" && addPanel) { addPanel = ""; editingId = null; }
   setTab(t);
@@ -244,6 +244,7 @@ document.addEventListener("click", (e) => {
     if (g.dataset.appgo === "tripsnav") { appGo("trips"); return; }
     if (g.dataset.appgo === "msg") msgOpen = true;
     if (g.dataset.appgo === "sell") { gearSell = { id: null }; gearMsg = ""; }
+    if (g.dataset.appgo === "gear" || g.dataset.appgo === "sell") { appGo("gear"); return; }
     appGo("family");
     setTimeout(() => (document.querySelector({ msg: "#pa-msg", gear: "#pa-gear", sell: "#pa-gear" }[g.dataset.appgo] || ".pa-alerts") || {}).scrollIntoView?.({ block: "start" }), 80);
     return;
@@ -255,7 +256,7 @@ document.addEventListener("click", (e) => {
   if (lk) { cur = +lk.dataset.logkid; program = ""; seasonSel = ""; orgOpen = ""; render(); logSheet(); return; }
   const lg = e.target.closest("[data-logkind]");
   if (lg) { document.getElementById("pa-logsheet").close(); return openLog(lg.dataset.logkind); }
-  if (e.target.closest("[data-sellgear]")) { document.getElementById("pa-logsheet").close(); gearSell = { id: null }; gearMsg = ""; setTab("family"); render(); setTimeout(() => document.getElementById("pa-gear")?.scrollIntoView({ block: "start" }), 80); return; }
+  if (e.target.closest("[data-sellgear]")) { document.getElementById("pa-logsheet").close(); gearSell = { id: null }; gearMsg = ""; setTab("gear"); render(); setTimeout(() => document.getElementById("pa-gear")?.scrollIntoView({ block: "start" }), 80); return; }
   if (e.target.closest("[data-logclose]")) return document.getElementById("pa-logsheet").close();
   const cs = e.target.closest("[data-chalstart]");
   if (cs) { appGo("goals"); chalForm = true; render(); setTimeout(() => (document.getElementById("pa-ch-h") || {}).scrollIntoView?.({ block: "start" }), 60); }
@@ -2041,9 +2042,10 @@ function cardFor(a) {
 /* ---------- Tabs: Overview · Scores · Goals · Family (remembered per browser) ----------
    Every block is tagged data-pt with the tab(s) it belongs to; CSS hides the rest. Notices and open forms show on every tab. */
 // Family is its own tab next to the kids (not under one kid): membership, every archer, logins. Kids have Overview · Scores · Goals.
+let gearN = 0; // Gear Swap things needing the family (red dot on the Gear Swap tab)
 const PA_TABS = [["overview", "Overview"], ["scores", "Scores"], ["goals", "Goals"]];
 let famEdit = -1; // Family tab: which archer's settings are open
-let paTab = (() => { try { const q = new URLSearchParams(location.search).get("tab"); if (q) localStorage.setItem("pa-tab", q); const t = localStorage.getItem("pa-tab"); return t === "family" || t === "trips" || PA_TABS.some(([id]) => id === t) ? t : "overview"; } catch { return "overview"; } })();
+let paTab = (() => { try { const q = location.hash === "#gear" ? "gear" : new URLSearchParams(location.search).get("tab"); if (q) localStorage.setItem("pa-tab", q); const t = localStorage.getItem("pa-tab"); return t === "family" || t === "trips" || t === "gear" || PA_TABS.some(([id]) => id === t) ? t : "overview"; } catch { return "overview"; } })();
 const tabBar = () => `<nav class="pa-tabbar" role="tablist" aria-label="Sections">${PA_TABS.map(([id, name]) => `<button type="button" role="tab" data-patab="${id}" aria-selected="${id === paTab}">${name}</button>`).join("")}</nav>`;
 function setTab(t) {
   paTab = t;
@@ -2055,7 +2057,7 @@ function setTab(t) {
 }
 root.addEventListener("click", (e) => {
   const b = e.target.closest("[data-patab]");
-  const famLike = (x) => x === "family" || x === "trips";
+  const famLike = (x) => x === "family" || x === "trips" || x === "gear";
   if (b && (b.closest(".pa-tabbar") || b.closest(".pa-expalert") || b.closest(".pa-tabs"))) { if (b.closest(".pa-tabs") || famLike(b.dataset.patab) !== famLike(paTab)) { setTab(b.dataset.patab); render(); } else setTab(b.dataset.patab); }
   if (b && b.closest(".pa-expalert")) {
     // Scroll to the Membership box, below the sticky site header.
@@ -2491,8 +2493,7 @@ function gearAlert() {
 }
 document.addEventListener("click", (e) => {
   if (!e.target.closest("[data-gearjump]")) return;
-  setTab("family"); render();
-  setTimeout(() => document.getElementById("pa-gear")?.scrollIntoView({ block: "start" }), 80);
+  setTab("gear"); render(); window.scrollTo({ top: 0 });
 });
 function memNumAlert() {
   if (coachView) return "";
@@ -2638,6 +2639,7 @@ async function loadGear() {
   const n = gearData.qs.length + gearData.buys.filter((o) => o.status === "paid").length + gearData.offIn.filter((o) => o.status === "open").length + gearData.offOut.filter((o) => ["countered", "accepted"].includes(o.status)).length, el = document.getElementById("pa-gear-n");
   if (el) { el.textContent = n; el.hidden = !n; }
   const dot = document.getElementById("pa-bb-gdot"); if (dot) dot.hidden = !n;
+  gearN = n; const tdot = document.getElementById("pa-tab-gdot"); if (tdot) tdot.hidden = !n;
   render();
   if (location.hash === "#gear" && !window.__gearScrolled) { window.__gearScrolled = true; setTimeout(() => document.getElementById("pa-gear")?.scrollIntoView({ block: "start" }), 80); }
 }
@@ -2708,10 +2710,10 @@ function gearMount() {
   gearSellEl = document.createElement("div"); gearSellEl.dataset.for = String(gearSell.id); gearSellEl.className = "pa-gear-sell";
   gearSellEl.innerHTML = `<p class="muted-s">Loading the form…</p>`;
   slot.replaceWith(gearSellEl);
-  import("./gear.js?v=10").then((m) => m.openSell(gearSellEl, viewer, gearSell.id, (saved, title, shop) => {
+  import("./gear.js?v=11").then((m) => m.openSell(gearSellEl, viewer, gearSell.id, (saved, title, shop) => {
     gearSell = null; gearSellEl = null;
     gearMsg = saved ? `✓ Sent "${title}" for approval. ${shop || "The shop"} will put it up, usually within a day. Drop it at their counter any time (say it's for Gear Swap).` : "";
-    history.replaceState(null, "", location.pathname + "?tab=family");
+    history.replaceState(null, "", location.pathname + "?tab=gear");
     gearData = null; render();
     setTimeout(() => document.getElementById("pa-gear")?.scrollIntoView({ block: "start" }), 60);
   })).catch((e) => { console.error(e); gearSellEl.innerHTML = `<p class="muted-s">Couldn't open the form. <a href="gear.html">Try Gear Swap</a></p>`; });
@@ -2858,7 +2860,7 @@ function render() {
     <div><p class="eyebrow">${coachView ? "Coach preview · what this parent sees" : "Parents"}</p><h1 class="h2">My Archers</h1>
       <p class="pa-tagline">Next-gen archer management for SPIDERx families</p>
       <p class="muted">${coachView ? "" : `Signed in as ${esc(viewer.email)} · `}<button type="button" class="link-btn" data-signout>Sign out</button></p></div>
-    <div class="pa-tabs" role="tablist" aria-label="Choose archer or family">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur && paTab !== "family" && paTab !== "trips"}" data-kid="${i}">${esc(k.firstName)}${isAdultRec(k) ? " · adult" : ""}${flagImg(k.state)}</button>`).join("")}<button type="button" role="tab" class="pa-famtab" aria-selected="${paTab === "family"}" data-patab="family"><span aria-hidden="true">👪</span> Family</button>${coachView ? "" : `<button type="button" role="tab" class="pa-triptab" aria-selected="${paTab === "trips"}" data-patab="trips"><span aria-hidden="true">🗓</span> My tournaments</button>`}</div>
+    <div class="pa-tabs" role="tablist" aria-label="Choose archer or family">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur && paTab !== "family" && paTab !== "trips" && paTab !== "gear"}" data-kid="${i}">${esc(k.firstName)}${isAdultRec(k) ? " · adult" : ""}${flagImg(k.state)}</button>`).join("")}<button type="button" role="tab" class="pa-famtab" aria-selected="${paTab === "family"}" data-patab="family"><span aria-hidden="true">👪</span> Family</button>${coachView ? "" : `<button type="button" role="tab" class="pa-geartab" aria-selected="${paTab === "gear"}" data-patab="gear"><span aria-hidden="true">🏷️</span> Gear Swap<span class="pa-tabdot" id="pa-tab-gdot"${gearN ? "" : " hidden"}></span></button>`}${coachView ? "" : `<button type="button" role="tab" class="pa-triptab" aria-selected="${paTab === "trips"}" data-patab="trips"><span aria-hidden="true">🗓</span> My tournaments</button>`}</div>
   </div>
   ${coachView ? "" : `<div id="pa-install" class="pa-inst" hidden></div>${pushAskBlock()}`}
   ${expiryAlert()}
@@ -2950,7 +2952,7 @@ function render() {
       </section>
     </div>
   </div>
-  ${coachView ? "" : `<div data-pt="family">${gearBlock()}</div>`}
+  ${coachView ? "" : `<div data-pt="gear">${gearBlock()}</div>`}
   <div data-pt="family">${cardOrdersBlock()}</div>
   ${coachView ? "" : `<div data-pt="family">${alertsBox()}</div>`}`;
   root.dataset.patab = paTab;
@@ -3507,7 +3509,7 @@ root.addEventListener("click", (e) => {
     render(); return;
   }
   if (ym) { yoyMode = ym.dataset.yoymode; render(); return; }
-  if (k) { cur = +k.dataset.kid; program = ""; seasonSel = ""; orgOpen = ""; yoyPick = null; if (paTab === "family" || paTab === "trips") { paTab = "overview"; try { localStorage.setItem("pa-tab", "overview"); } catch { /* */ } } render(); }
+  if (k) { cur = +k.dataset.kid; program = ""; seasonSel = ""; orgOpen = ""; yoyPick = null; if (paTab === "family" || paTab === "trips" || paTab === "gear") { paTab = "overview"; try { localStorage.setItem("pa-tab", "overview"); } catch { /* */ } } render(); }
   else if (p) { program = p.dataset.prog; seasonSel = ""; orgOpen = ""; render(); }
   else if (r) { seasonSel = r.dataset.season; render(); }
   else if (g) {

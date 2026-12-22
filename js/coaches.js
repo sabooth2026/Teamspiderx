@@ -3419,6 +3419,8 @@ async function loadGear(countOnly) {
   gx.orders = o.docs.map((d) => ({ id: d.id, ...d.data() }));
   try { const j = JSON.parse((c && c.exists() && c.data().data) || "{}"); gx.cfg = { on: j.on !== false, outside: j.outside !== false, feePct: Number.isFinite(+j.feePct) ? +j.feePct : 5 }; } catch { /* */ }
   const todo = gx.items.filter((x) => x.status === "pending").length + gx.orders.filter((x) => x.status === "paid").length + (canMoney ? gx.orders.filter((x) => x.status === "received").length : 0);
+  const nPend = gx.items.filter((x) => x.status === "pending").length, nPaid = gx.orders.filter((x) => x.status === "paid").length;
+  gx.goView = nPend ? "todo" : nPaid ? "sold" : "credit"; // where the Inbox "Open" goes on the Gear Swap manager page
   const b = $("#gear-badge"); b.textContent = todo; b.hidden = !todo; groupState();
   if (countOnly) return;
   // Who bought it (for the hand-off): every coach can see these.
@@ -6221,7 +6223,7 @@ $("#om-undo").addEventListener("click", async () => {
 
 /* ---------------- Inbox: everything waiting for a coach, in one list ---------------- */
 const INBOX_INFO = {
-  "gear-badge": ["Gear Swap", "Listings to approve, items waiting for pickup, and sellers to pay."],
+  "gear-badge": ["Gear Swap", "Listings to approve, sold items to hand over or ship, and shop credit to give. Opens the Gear Swap manager."],
   "signup-badge": ["Sign-ups", "Check the payment in OrgMyRange, then mark Paid or Verified."],
   "acc-badge": ["My Archers logins", "Check with the family, tick their archer(s), then approve."],
   "pin-badge": ["Pins", "Parents reported a pin. Check the score and approve."],
@@ -6262,7 +6264,7 @@ function inboxItems() {
     const b = document.getElementById(id);
     if (!b || b.hidden || (b.closest(".ctab") || {}).hidden) continue;
     const n = parseInt(b.textContent, 10) || 0;
-    if (n) out.push({ n, tab, box, what: INBOX_INFO[id][0], note: INBOX_INFO[id][1], one: (ALERTS.find((x) => x[0] === id) || [])[1], many: (ALERTS.find((x) => x[0] === id) || [])[2] });
+    if (n) out.push({ n, tab, box, href: id === "gear-badge" ? `gear-manage.html?view=${(typeof gx !== "undefined" && gx.goView) || "todo"}` : "", what: INBOX_INFO[id][0], note: INBOX_INFO[id][1], one: (ALERTS.find((x) => x[0] === id) || [])[1], many: (ALERTS.find((x) => x[0] === id) || [])[2] });
   }
   if (famMsgs.length) out.push({ n: famMsgs.length, tab: "inbox", box: "#msg-box", what: "Messages",
     title: `${famMsgs.length} message${famMsgs.length === 1 ? "" : "s"} from families`, note: famMsgs.slice(0, 2).map((m) => `${msgWho(m)}: “${String(m.text).slice(0, 60)}${String(m.text).length > 60 ? "…" : ""}”`).join(" · ") });
@@ -6283,7 +6285,7 @@ function renderInbox() {
   $("#inbox-list").innerHTML = items.length ? items.map((x) => `<div class="inbox-item${x.warn ? " is-warn" : ""}">
       <span class="inbox-kind">${esc(x.what)}</span>
       <div class="inbox-txt"><strong>${esc(x.title || `${x.n} ${x.n === 1 ? (x.one || "item") : (x.many || "items")}`)}</strong><span class="muted-s">${esc(x.note)}</span></div>
-      <button type="button" class="btn ${x.warn ? "btn-outline" : "btn-red"} btn-sm" data-alert-tab="${x.tab}" data-alert-box="${esc(x.box || "")}">Open</button></div>`).join("")
+      ${x.href ? `<a class="btn btn-red btn-sm" href="${esc(x.href)}">Open</a>` : `<button type="button" class="btn ${x.warn ? "btn-outline" : "btn-red"} btn-sm" data-alert-tab="${x.tab}" data-alert-box="${esc(x.box || "")}">Open</button>`}</div>`).join("")
     : `<div class="inbox-empty"><strong>You're all caught up ✓</strong><span class="muted-s">Nothing is waiting for a coach right now.</span></div>`;
 }
 /* ---------- Messages from families (My Archers → Family → Message the coaches; msgs/{id}) ---------- */

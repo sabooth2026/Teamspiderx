@@ -18,7 +18,7 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const money = (n) => "$" + (Math.round((+n || 0) * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: (+n || 0) % 1 ? 2 : 0, maximumFractionDigits: 2 });
 const when = (t) => (t && t.toDate ? t.toDate().toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "");
 const root = $("#gm-root");
-let me = null, myShop = "", isAdmin = false, view = "todo", filt = "";
+let me = null, myShop = "", isAdmin = false, view = (() => { const v = new URLSearchParams(location.search).get("view"); return ["todo", "live", "sold", "credit", "qs", "offers", "done"].includes(v) ? v : "todo"; })(), filt = "";
 let D = { items: [], orders: [], buyer: {}, priv: {}, shipto: {}, qs: [], offers: [], mgrs: [], cfg: { on: true, outside: true, feePct: 5 } };
 const shopOf = (g) => g.shop || (g.pickup || [])[0] || "";
 const mine = (shop) => !filt || shop === filt;
