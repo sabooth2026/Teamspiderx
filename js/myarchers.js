@@ -641,6 +641,7 @@ onAuthStateChanged(auth, async (user) => {
   } catch {
     kids = [];
   }
+  await Promise.all(kids.map(async (k) => { try { const h = await getDoc(doc(db, "rosterhist", k.id)); if (h.exists()) histMerge(k, h.data()); } catch { /* none */ } }));
   // Kids first (and open first); parent / adult archers after them.
   const grown = (a) => (a.parentArcher || a.adult ? 1 : 0);
   kids.sort((a, b) => grown(a) - grown(b) || String(a.firstName).localeCompare(String(b.firstName)));
@@ -1565,7 +1566,7 @@ root.addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target, a = kids.find((k) => k.id === f.dataset.rid), lostIt = !!f.dataset.lost, k = f.elements.pin.value + (lostIt ? ":r" : ""), note = f.elements.note.value.trim().slice(0, 200);
     try {
-      await updateDoc(doc(db, "roster", a.id), { pinOwed: arrayUnion(k), pinOwedBy: myEmail(), pinOwedAt: serverTimestamp() });
+      await famSave(a.id, "pinOwed", { pin: k }, () => updateDoc(doc(db, "roster", a.id), { pinOwed: arrayUnion(k), pinOwedBy: myEmail(), pinOwedAt: serverTimestamp() }));
       await addDoc(collection(db, "pinnever"), { rosterId: a.id, name: `${a.firstName} ${a.lastName || ""}`.trim().slice(0, 120), pin: k, kind: lostIt ? "replace" : "never", note, by: myEmail(), createdAt: serverTimestamp() }).catch(() => {});
       a.pinOwed = [...owedOf(a), k];
       neverPick = null; neverMsg = lostIt ? `Replacement ${pkText(k).replace(" (replacement)", "")} pin is on the pick-up list. $${REPLACE_COST.toFixed(2)}, paid when you pick it up.` : `Switched: ${pkText(k)} is now "to pick up".`;
@@ -1776,7 +1777,7 @@ root.addEventListener("change", async (e) => {
   const v = stateCode(sel.value);
   sel.disabled = true;
   try {
-    await setDoc(doc(db, "roster", a.id), { state: v, stateBy: String(viewer.email || "").toLowerCase(), stateAt: serverTimestamp() }, { merge: true });
+    await famSave(a.id, "state", { state: v }, () => setDoc(doc(db, "roster", a.id), { state: v, stateBy: String(viewer.email || "").toLowerCase(), stateAt: serverTimestamp() }, { merge: true }));
     a.state = v;
     render();
   } catch (ex) { sel.disabled = false; alert("Couldn't save the state. " + (ex && ex.message ? ex.message : "")); }
@@ -2443,7 +2444,8 @@ document.addEventListener("submit", async (e) => {
     data.tiHide = hide; data.tiEdit = edit;
   }
   try {
-    await updateDoc(doc(db, "roster", rid), data);
+    const fv = { accomp: data.accomp }; if ("tiHide" in data) { fv.tiHide = data.tiHide; fv.tiEdit = data.tiEdit; }
+    await famSave(rid, "accomp", fv, () => updateDoc(doc(db, "roster", rid), data));
     const k = kids.find((x) => x.id === rid);
     if (k) { k.accomp = lines; if (data.tiHide) { k.tiHide = data.tiHide; k.tiEdit = data.tiEdit; } }
     // An older request still waiting for a coach is replaced by this save.
@@ -3054,6 +3056,29 @@ function render() {
   if (appLogParam && !window.__appLogDone) { window.__appLogDone = true; history.replaceState(null, "", location.pathname); if (["practice", "league", "tournament", "pin"].includes(appLogParam)) openLog(appLogParam); }
 }
 // Scores can only be saved by a parent signed in with the emailed link (that confirms the email).
+/* Pin history, auto-pin notes and the OrgMyRange undo copy live in rosterhist/{id}, off the main roster record.
+   Until the old copies are removed from roster, both are combined here. */
+const stableKey = (o) => JSON.stringify(o && typeof o === "object" ? Object.keys(o).sort().map((k) => [k, o[k] && o[k].seconds != null ? o[k].seconds : o[k]]) : o);
+function histMerge(a, h) {
+  if (!h) return a;
+  if (Array.isArray(h.pinLog) && h.pinLog.length) { const seen = new Set(), out = [];
+    for (const e of [...(a.pinLog || []), ...h.pinLog]) { const k = stableKey(e); if (!seen.has(k)) { seen.add(k); out.push(e); } }
+    a.pinLog = out; }
+  if (Array.isArray(h.pinAuto) && h.pinAuto.length) a.pinAuto = [...new Set([...(a.pinAuto || []), ...h.pinAuto])];
+  if (h.omPrev && h.omImportId && h.omImportId === a.omImportId) a.omPrev = h.omPrev;
+  return a;
+}
+/* Family changes to an archer go in a small famedits record (checked on its own by the rules); the alerts service
+   copies it onto the roster record. If that's refused (a coach, say), the old direct write is tried. */
+const FAM_SYNC = "https://spx-alerts-435362402938.us-central1.run.app/famsync";
+async function famSave(rid, kind, v, direct) {
+  if (coachView) return direct();
+  let ref;
+  try { ref = await addDoc(collection(db, "famedits"), { rid, kind, v, by: myEmail(), at: serverTimestamp() }); }
+  catch (ex) { if (ex && ex.code === "permission-denied") return direct(); throw ex; }
+  try { await fetch(FAM_SYNC, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (await viewer.getIdToken()) }, body: JSON.stringify({ ids: [ref.id] }) }); }
+  catch { /* the hourly sweep copies it */ }
+}
 /* A refused save is written to savefails so coaches see it in their Inbox the same day (not when a parent sends a screenshot). */
 let lastAct = "";
 document.addEventListener("submit", (e) => { const f = e.target; lastAct = f.id || f.getAttribute("data-form") || f.className.split(" ")[0] || "form"; }, true);
@@ -3697,7 +3722,7 @@ root.addEventListener("submit", async (e) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || yr < now - 30 || yr > now - 3) return err("Please pick the birthday from the calendar.");
   const btn = f.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = "Saving…";
   try {
-    await setDoc(doc(db, "roster", a.id), { birthDate: v, birthYear: yr, birthBy: String(viewer.email || "").toLowerCase(), birthAt: serverTimestamp() }, { merge: true });
+    await famSave(a.id, "birth", { birthDate: v, birthYear: yr }, () => setDoc(doc(db, "roster", a.id), { birthDate: v, birthYear: yr, birthBy: String(viewer.email || "").toLowerCase(), birthAt: serverTimestamp() }, { merge: true }));
     a.birthDate = v; a.birthYear = yr; bdayEdit = false;
     render();
   } catch (ex) { btn.disabled = false; btn.textContent = "Save birthday"; err(saveError(ex)); }
@@ -3724,7 +3749,7 @@ root.addEventListener("submit", async (e) => {
   const btn = f.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = "Saving…";
   try {
     for (const k of targets) {
-      await setDoc(doc(db, "roster", k.id), { whatsapp: list, whatsappBy: String(viewer.email || "").toLowerCase(), whatsappAt: serverTimestamp() }, { merge: true });
+      await famSave(k.id, "whatsapp", { whatsapp: list }, () => setDoc(doc(db, "roster", k.id), { whatsapp: list, whatsappBy: String(viewer.email || "").toLowerCase(), whatsappAt: serverTimestamp() }, { merge: true }));
       k.whatsapp = list;
     }
     waEdit = false;
@@ -4202,10 +4227,10 @@ async function saveMemNums(box) {
   const rows = [...box.querySelectorAll(".pa-mn")].map((r) => ({ org: r.querySelector(".pa-mn-org").value.trim().slice(0, 30), num: r.querySelector(".pa-mn-num").value.trim().slice(0, 40), exp: r.querySelector(".pa-mn-exp").value.trim().slice(0, 10) }))
     .filter((m) => m.org || m.num).slice(0, 10);
   const s = box.querySelector("[data-memsaved]");
-  try { await updateDoc(doc(db, "roster", id), { memNums: rows, memNumsAt: serverTimestamp() }); k.memNums = rows; if (s) s.textContent = "Saved ✓";
+  try { await famSave(id, "memNums", { memNums: rows }, () => updateDoc(doc(db, "roster", id), { memNums: rows, memNumsAt: serverTimestamp() })); k.memNums = rows; if (s) s.textContent = "Saved ✓";
     const row = box.closest(".pa-frow"), line = row && row.querySelector(":scope > .pa-fmem"), html = memLine(k);
     if (row) { if (line) line.outerHTML = html || ""; else if (html) row.querySelector(".pa-frow-main").insertAdjacentHTML("afterend", html); } }
-  catch (err) { if (s) s.textContent = "Couldn't save: " + err.message; }
+  catch (err) { logSaveFail(err); if (s) s.textContent = "Couldn't save: " + err.message; }
 }
 document.addEventListener("change", (e) => { const box = e.target.closest(".pa-memnums"); if (box && e.target.matches("input")) saveMemNums(box); });
 document.addEventListener("click", (e) => {

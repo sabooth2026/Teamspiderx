@@ -797,11 +797,24 @@ async function syncLoginEmails() {
   }
   if (n) await batch.commit();
 }
+/* Pin history, auto-pin notes and the OrgMyRange undo copy live in rosterhist/{id}, off the main roster record.
+   Until the old copies are removed from roster, both are combined here. */
+const stableKey = (o) => JSON.stringify(o && typeof o === "object" ? Object.keys(o).sort().map((k) => [k, o[k] && o[k].seconds != null ? o[k].seconds : o[k]]) : o);
+function histMerge(a, h) {
+  if (!h) return a;
+  if (Array.isArray(h.pinLog) && h.pinLog.length) { const seen = new Set(), out = [];
+    for (const e of [...(a.pinLog || []), ...h.pinLog]) { const k = stableKey(e); if (!seen.has(k)) { seen.add(k); out.push(e); } }
+    a.pinLog = out; }
+  if (Array.isArray(h.pinAuto) && h.pinAuto.length) a.pinAuto = [...new Set([...(a.pinAuto || []), ...h.pinAuto])];
+  if (h.omPrev && h.omImportId && h.omImportId === a.omImportId) a.omPrev = h.omPrev;
+  return a;
+}
 async function loadRoster(republish) {
   if (!loadRoster.settingsDone) { loadRoster.settingsDone = true; await loadTeamSettings(); }
   const snap = await getDocs(collection(db, "roster"));
   roster = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => norm(a.lastName + a.firstName).localeCompare(norm(b.lastName + b.firstName)));
+  try { const hs = new Map((await getDocs(collection(db, "rosterhist"))).docs.map((d) => [d.id, d.data()])); for (const a of roster) histMerge(a, hs.get(a.id)); } catch { /* none yet */ }
   await mergeMoney();
   if (!loadRoster.backfilled) { loadRoster.backfilled = true; if (await backfillMembership().catch(() => false)) return loadRoster(republish); }
   await syncLoginEmails().catch(() => {});
@@ -1586,6 +1599,7 @@ async function rosterClick(e) {
     const a = roster.find((x) => x.id === del);
     if (!confirm(`Remove ${a.firstName} ${a.lastName} from the roster?`)) return;
     await deleteDoc(doc(db, "roster", del));
+    deleteDoc(doc(db, "rosterhist", del)).catch(() => {});
     flash(`${a.firstName} ${a.lastName} removed.`);
     loadRoster(true);
   }
@@ -4068,7 +4082,7 @@ async function savePins(a, program, to, entries, batch) {
   const field = program === "indoor" ? "pinIndoor" : "pinOutdoor";
   const other = lvl(a[program === "indoor" ? "pinOutdoor" : "pinIndoor"]);
   const fields = { [field]: to, updatedAt: serverTimestamp() };
-  if (entries.length) fields.pinLog = arrayUnion(...entries);
+  if (entries.length) batch.set(doc(db, "rosterhist", a.id), { pinLog: arrayUnion(...entries) }, { merge: true });
   // New pins (not ones a coach set by hand for the past) go on the "to pick up" list.
   const owe = entries.filter((e) => e.how !== "manual").map((e) => `${program}:${e.pin}`);
   if (owe.length) fields.pinOwed = arrayUnion(...owe);
@@ -5473,7 +5487,7 @@ async function autoTournamentPins() {
         apply(); ops++;
         done.push(`${a.firstName} ${PINS[pin].name} ${prog}`);
       }
-      if (fresh.length) { batch.set(doc(db, "roster", a.id), { pinAuto: arrayUnion(...fresh) }, { merge: true }); a.pinAuto = [...seen, ...fresh]; ops++; }
+      if (fresh.length) { batch.set(doc(db, "rosterhist", a.id), { pinAuto: arrayUnion(...fresh) }, { merge: true }); a.pinAuto = [...seen, ...fresh]; ops++; }
       if (ops >= 400) { await batch.commit(); batch = writeBatch(db); ops = 0; }
     }
     if (ops) await batch.commit();
@@ -6310,7 +6324,8 @@ $("#om-save").addEventListener("click", async () => {
       }
       if (Object.keys(mon).length) batch.set(doc(db, "money", x.a.id), { ...mon, omImportId: importId, updatedAt: serverTimestamp(), updatedBy: auth.currentUser.email }, { merge: true });
       batch.set(doc(db, "roster", x.a.id), { ...nx, ...stamp,
-        omPrev: prev, omImportId: importId, omSyncedAt: serverTimestamp() }, { merge: true });
+        omPrev: deleteField(), omImportId: importId, omSyncedAt: serverTimestamp() }, { merge: true });
+      batch.set(doc(db, "rosterhist", x.a.id), { omPrev: prev, omImportId: importId }, { merge: true });
       if (++n % 400 === 0) { await batch.commit(); batch = writeBatch(db); }
     }
     await batch.commit();
@@ -6333,6 +6348,7 @@ $("#om-undo").addEventListener("click", async () => {
       const f = { omPrev: deleteField(), omImportId: deleteField(), omSyncedAt: deleteField() };
       for (const [k, v] of Object.entries(a.omPrev)) f[k] = v == null ? deleteField() : v;
       batch.set(doc(db, "roster", a.id), f, { merge: true });
+      batch.set(doc(db, "rosterhist", a.id), { omPrev: deleteField(), omImportId: deleteField() }, { merge: true });
       if (canMoney) {
         try { const ms = await getDoc(doc(db, "money", a.id)); const m = ms.exists() ? ms.data() : null;
           if (m && m.omImportId === last) {
