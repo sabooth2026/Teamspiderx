@@ -4470,6 +4470,70 @@ async function loadRefreshLog() {
 }
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-rf-open]"); if (b) showResults(b.dataset.rfOpen); });
 
+/* ---------- Family login report ----------
+   One row per family: their archers, the emails that can open My Archers for them (roster email, login email,
+   approved logins, people a parent added), when any of those last used My Archers, and whether the membership is
+   verified. Sign-in dates come from the alerts service (coaches only); nothing is saved. */
+let lrRows = [], lrFilter = "all";
+const lrMemb = (a) => a.parentArcher ? "parent" : a.feeWaived || a.memberStatus === "waived" ? "waived" : a.memberStatus === "verified" ? "verified" : a.memberStatus === "paid" ? "paid" : "not";
+async function lrBuild() {
+  const btn = $("#lr-run"); btn.disabled = true; btn.textContent = "Building…";
+  try {
+    if (!accOk.length && !accInv.length) await loadAccess().catch(() => {});
+    const tok = await auth.currentUser.getIdToken();
+    const r = await fetch(ALERTS_URL + "/logins", { method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: "{}" });
+    const j = await r.json().catch(() => ({}));
+    if (!j.ok) throw new Error(r.status === 403 ? "Only coaches can see this report." : "Couldn't get sign-in dates right now.");
+    const users = new Map(j.users.map((u) => [u.email, u]));
+    const fams = new Map();
+    for (const a of roster) { const k = a.familyId || "solo:" + a.id; if (!fams.has(k)) fams.set(k, []); fams.get(k).push(a); }
+    const lc = (v) => String(v || "").trim().toLowerCase();
+    lrRows = [...fams.values()].map((list) => {
+      const ids = new Set(list.map((a) => a.id)), emails = new Set();
+      for (const a of list) [a.email, a.loginEmail].map(lc).filter(Boolean).forEach((e) => emails.add(e));
+      for (const g of accOk) if ((g.rosterIds || []).some((id) => ids.has(id)) && g.email) emails.add(lc(g.email));
+      for (const g of accInv) if (ids.has(g.rid) && g.email) emails.add(lc(g.email));
+      let last = 0, lastEmail = "";
+      for (const e of emails) { const u = users.get(e); if (!u) continue; const t = Math.max(Date.parse(u.active) || 0, Date.parse(u.signedIn) || 0); if (t > last) { last = t; lastEmail = e; } }
+      const kids = list.filter((a) => !a.parentArcher), notVer = kids.filter((a) => ["not", "paid"].includes(lrMemb(a)));
+      const sorted = [...kids, ...list.filter((a) => a.parentArcher)];
+      return { names: sorted.map((a) => `${a.firstName || ""} ${a.lastName || ""}`.trim()), last: sorted[0] ? sorted[0].lastName || "" : "",
+        emails: [...emails], signedIn: last, by: lastEmail, notVer: notVer.map((a) => `${a.firstName || ""} ${a.lastName || ""}`.trim()),
+        memb: kids.length ? (notVer.length ? (notVer.every((a) => lrMemb(a) === "paid") ? "paid" : "not") : kids.every((a) => lrMemb(a) === "waived") ? "waived" : "verified") : "parent" };
+    }).sort((x, y) => x.last.localeCompare(y.last) || x.names[0].localeCompare(y.names[0]));
+    lrRender();
+  } catch (e) { $("#lr-body").innerHTML = `<p class="err-s">${esc(e.message)}</p>`; }
+  btn.disabled = false; btn.textContent = "Refresh report";
+}
+function lrRender() {
+  const day = 864e5, now = Date.now(), R = lrRows;
+  const never = R.filter((x) => !x.signedIn && x.emails.length), noEmail = R.filter((x) => !x.emails.length), recent = R.filter((x) => x.signedIn && now - x.signedIn < 30 * day);
+  const notVer = R.filter((x) => x.memb === "not" || x.memb === "paid");
+  const F = { all: R, never: [...never, ...noEmail], stale: R.filter((x) => x.signedIn && now - x.signedIn >= 30 * day), notver: notVer };
+  const rows = F[lrFilter] || R;
+  const when = (x) => !x.emails.length ? `<span class="exp-expired">No email on file</span>` : !x.signedIn ? `<span class="exp-expired">Never signed in</span>`
+    : `${fmtDate(new Date(x.signedIn))} <span class="muted-s">· ${Math.round((now - x.signedIn) / day)}d ago${x.emails.length > 1 ? ` · ${esc(x.by)}` : ""}</span>`;
+  const mb = { verified: `<span class="member-ok">✓ Verified</span>`, waived: `<span class="member-ok">✓ Fee waived</span>`, paid: `<span class="muted-s">Paid · not verified</span>`, not: `<span class="exp-expired">Not verified</span>`, parent: `<span class="muted-s">Parent archer</span>` };
+  const chip = (k, n, t) => `<button type="button" class="gs-chip${lrFilter === k ? " on" : ""}" data-lrf="${k}">${t} · ${n}</button>`;
+  $("#lr-body").innerHTML = `<p class="muted-s">${R.length} families · <b>${recent.length}</b> used My Archers in the last 30 days · <b>${never.length}</b> never signed in · <b>${noEmail.length}</b> with no email on file · <b>${notVer.length}</b> with a membership not verified</p>
+    <div class="lr-chips">${chip("all", R.length, "All")}${chip("never", F.never.length, "Never signed in")}${chip("stale", F.stale.length, "Not in 30+ days")}${chip("notver", notVer.length, "Not verified")}
+      <button type="button" class="link-btn" data-lrcsv>⬇ Download CSV</button></div>
+    <div class="om-scroll"><table class="ctable lr-table"><thead><tr><th>Family</th><th>Login emails</th><th>Last used My Archers</th><th>Membership</th></tr></thead><tbody>
+    ${rows.map((x) => `<tr><td><strong>${esc(x.names.join(", "))}</strong></td><td class="muted-s">${x.emails.map(esc).join("<br>") || "—"}</td><td>${when(x)}</td><td>${mb[x.memb]}${x.notVer.length && x.notVer.length < x.names.length ? `<div class="muted-s">${esc(x.notVer.join(", "))}</div>` : ""}</td></tr>`).join("") || `<tr><td colspan="4" class="muted-s">Nobody here.</td></tr>`}
+    </tbody></table></div>`;
+}
+document.addEventListener("click", (e) => {
+  if (e.target.closest("#lr-run")) return lrBuild();
+  const f = e.target.closest("[data-lrf]"); if (f) { lrFilter = f.dataset.lrf; return lrRender(); }
+  if (e.target.closest("[data-lrcsv]")) {
+    const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const lines = [["Family", "Login emails", "Last used My Archers", "Membership", "Not verified"].map(q).join(",")].concat(lrRows.map((x) =>
+      [x.names.join(", "), x.emails.join("; "), !x.emails.length ? "No email on file" : x.signedIn ? new Date(x.signedIn).toISOString().slice(0, 10) : "Never signed in", x.memb, x.notVer.join(", ")].map(q).join(",")));
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv" }));
+    a.download = `My Archers logins ${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+});
 /* ---------- My Archers logins: requests from any email, approved by a coach ---------- */
 // accessreqs/{uid}: what the person typed (name, email, Parent or Self, archer names). access/{uid}: the archers a coach approved.
 let accReqs = [], accOk = [], accEdit = "";
