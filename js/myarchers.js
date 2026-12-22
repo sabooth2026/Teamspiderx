@@ -78,8 +78,12 @@ const ALERT_PREFS = [["renew", "⏰ Membership renewals", "30 days, 7 days and t
   ["chal", "⚔️ Challenges", "New challenges, 1 day left, and when it's over", true], ["events", "📅 New team tournaments", "When coaches add an event to Upcoming", false],
   ["gear", "🏷️ Gear Swap", "Offers on your gear, counters, sales, drop-offs and pickups", true],
   ["gearnew", "🆕 New on Gear Swap", "A phone alert when new gear goes up for sale", true],
-  ["gearcoach", "📋 Gear Swap manager alerts", "New listings to approve and items that sold (managers only)", true, "coach"]];
-let amCoach = false; // this login is a coach: shows coach-only alert choices and Gear Swap approvals
+  ["gearcoach", "📋 Gear Swap manager alerts", "New listings to approve and items that sold (managers only)", true, "coach"],
+  ["coach", "🧑‍🏫 Coach alerts", "Family messages, login requests, sign-ups, and tournaments or events sent by families", true, "staff"]];
+let amCoach = false; // this login is a Gear Swap manager (or the head admin): manager alerts and Gear Swap approvals
+let amStaff = false; // this login is a coach: coach alerts and the 🧑‍🏫 Coach tab
+let coachHome = null; // a coach or manager with no archers on their login: { staff, mgr } and the Coach view replaces the archer view
+let coachData = null; // counts waiting for them, and the roster names for Parent view (coaches only)
 // Locations for coach announcements: the team's locations (Coaches Corner). Ticked from the family's archers to start.
 let teamLocs = [];
 loadSite("corner").then((d) => { try { teamLocs = (JSON.parse(d.data || "{}").locations || []).map((l) => String(l.name || "").trim()).filter(Boolean); } catch { /* */ } }).catch(() => {});
@@ -124,7 +128,7 @@ function pushRefresh() {
   pushSave(pushState.prefs, pushState.locs).catch(() => {});
 }
 const prefsFrom = (box) => Object.fromEntries(ALERT_PREFS.map(([k]) => [k, !!(box.querySelector(`[name="pp-${k}"]`) || {}).checked]));
-const prefToggles = (prefs) => ALERT_PREFS.filter((p) => p[4] !== "coach" || amCoach).map(([k, t, sub, def]) => `<label class="pa-al-row"><span><b>${t}</b><small>${sub}</small></span><input type="checkbox" class="pa-al-sw" name="pp-${k}"${(prefs && k in prefs ? prefs[k] : def) ? " checked" : ""}></label>`).join("");
+const prefToggles = (prefs) => ALERT_PREFS.filter((p) => (p[4] !== "coach" || amCoach) && (p[4] !== "staff" || amStaff)).map(([k, t, sub, def]) => `<label class="pa-al-row"><span><b>${t}</b><small>${sub}</small></span><input type="checkbox" class="pa-al-sw" name="pp-${k}"${(prefs && k in prefs ? prefs[k] : def) ? " checked" : ""}></label>`).join("");
 function locChecks(locs) {
   const mine = kidLocs(), on = Array.isArray(locs) ? locs : mine, list = [...new Set([...teamLocs, ...mine, ...on])];
   if (!list.length) return "";
@@ -196,18 +200,20 @@ function appChrome() {
   document.body.prepend(hd);
   const bar = document.createElement("nav");
   bar.id = "pa-bottombar"; bar.className = "pa-bottombar"; bar.setAttribute("aria-label", "My Archers");
-  bar.innerHTML = `<button type="button" data-appnav="overview"><i>🏠</i>Home</button><button type="button" data-appnav="scores"><i>📊</i>Scores</button>
+  bar.innerHTML = coachHome ? `<button type="button" data-appnav="coach"><i>🏠</i>Home</button>${coachHome.staff ? `<a href="coaches.html#inbox" class="pa-bb-gear"><i>📥</i>Inbox</a>` : ""}
+    <button type="button" class="pa-bb-log" data-sellgear aria-label="Sell gear"><span aria-hidden="true">＋</span></button><button type="button" data-appnav="gear"><i>🏷️</i>Gear</button>${coachHome.staff ? `<a href="coaches.html" class="pa-bb-gear"><i>🧑‍🏫</i>Coaches</a>` : `<a href="gear-manage.html" class="pa-bb-gear"><i>📋</i>Manager</a>`}`
+    : `<button type="button" data-appnav="overview"><i>🏠</i>Home</button><button type="button" data-appnav="scores"><i>📊</i>Scores</button>
     <button type="button" class="pa-bb-log" data-applog aria-label="Add: log a score or sell gear"><span aria-hidden="true">＋</span></button><a href="gear.html" class="pa-bb-gear"><i>🏷️</i>Gear<span class="pa-bb-dot" id="pa-bb-gdot" hidden></span></a><button type="button" data-appnav="family"><i>👪</i>Family</button>`;
   document.body.appendChild(bar);
 }
 function appSync() {
   if (!IS_APP) return;
   appChrome();
-  const home = !["scores", "trips", "family", "gear"].includes(paTab);
+  const home = !coachHome && !["scores", "trips", "family", "gear", "coach"].includes(paTab);
   document.querySelectorAll("#pa-bottombar [data-appnav]").forEach((b) => b.classList.toggle("on", b.dataset.appnav === paTab || (home && b.dataset.appnav === "overview")));
 }
 function appGo(t) {
-  const famLike = (x) => x === "family" || x === "trips" || x === "gear";
+  const famLike = (x) => x === "family" || x === "trips" || x === "gear" || x === "coach";
   const was = paTab;
   if (t !== "scores" && addPanel) { addPanel = ""; editingId = null; }
   setTab(t);
@@ -256,7 +262,7 @@ document.addEventListener("click", (e) => {
   if (lk) { cur = +lk.dataset.logkid; program = ""; seasonSel = ""; orgOpen = ""; render(); logSheet(); return; }
   const lg = e.target.closest("[data-logkind]");
   if (lg) { document.getElementById("pa-logsheet").close(); return openLog(lg.dataset.logkind); }
-  if (e.target.closest("[data-sellgear]")) { document.getElementById("pa-logsheet").close(); gearSell = { id: null }; gearMsg = ""; setTab("gear"); render(); setTimeout(() => document.getElementById("pa-gear")?.scrollIntoView({ block: "start" }), 80); return; }
+  if (e.target.closest("[data-sellgear]")) { document.getElementById("pa-logsheet")?.close(); gearSell = { id: null }; gearMsg = ""; setTab("gear"); render(); setTimeout(() => document.getElementById("pa-gear")?.scrollIntoView({ block: "start" }), 80); return; }
   if (e.target.closest("[data-logclose]")) return document.getElementById("pa-logsheet").close();
   const cs = e.target.closest("[data-chalstart]");
   if (cs) { appGo("goals"); chalForm = true; render(); setTimeout(() => (document.getElementById("pa-ch-h") || {}).scrollIntoView?.({ block: "start" }), 60); }
@@ -584,6 +590,7 @@ onAuthStateChanged(auth, async (user) => {
   // Gear Swap managers (shop staff) and the head admin get the approval banner and "manager alerts" switch.
   (user.uid === HEAD_ADMIN_UID ? Promise.resolve(true) : getDoc(doc(db, "gearmgrs", String(user.email || "").toLowerCase())).then((d) => d.exists()).catch(() => false))
     .then((c) => { if (c && !amCoach) { amCoach = true; gearData = null; try { render(); } catch { /* not ready yet */ } } });
+  isCoach(user).then((c) => { if (c && !amStaff) { amStaff = true; coachData = null; try { render(); } catch { /* not ready yet */ } } });
   root.innerHTML = `<p class="muted pa-loading">Loading your archers…</p>`;
   const viewId = new URLSearchParams(location.search).get("view");
   coachView = !!viewId && await isCoach(user);
@@ -642,7 +649,19 @@ onAuthStateChanged(auth, async (user) => {
   if (!selfView) await Promise.all(kids.map((k) => getDoc(doc(db, "money", k.id)).then((m) => {
     if (m.exists()) for (const f of ["teamFee", "rangeFee"]) if (m.data()[f] != null) k[f] = m.data()[f];
   }).catch(() => {})));
-  if (!kids.length && !coachView && !(await isCoach(user))) {
+  // ?coachpreview=1 lets the head admin see the Coach view that coaches with no archers get.
+  const preview = user.uid === HEAD_ADMIN_UID && new URLSearchParams(location.search).get("coachpreview") === "1";
+  if ((!kids.length || preview) && !coachView) {
+    const staff = await isCoach(user);
+    const mgr = user.uid === HEAD_ADMIN_UID || await getDoc(doc(db, "gearmgrs", String(user.email || "").toLowerCase())).then((d) => d.exists()).catch(() => false);
+    if ((staff || mgr) && !window.__wantRequest) {
+      coachHome = { staff, mgr }; amStaff = staff; amCoach = mgr;
+      if (paTab !== "gear") paTab = "coach";
+      render(); loadCoachData();
+      return;
+    }
+  }
+  if (!kids.length && !coachView && !(await isCoach(user) && !window.__wantRequest)) {
     let req = null;
     try { const s = await getDoc(doc(db, "accessreqs", user.uid)); req = s.exists() ? s.data() : null; } catch { /* */ }
     if (req && req.status === "pending") return waitingView(user, req);
@@ -2045,7 +2064,7 @@ function cardFor(a) {
 let gearN = 0; // Gear Swap things needing the family (red dot on the Gear Swap tab)
 const PA_TABS = [["overview", "Overview"], ["scores", "Scores"], ["goals", "Goals"]];
 let famEdit = -1; // Family tab: which archer's settings are open
-let paTab = (() => { try { const q = location.hash === "#gear" ? "gear" : new URLSearchParams(location.search).get("tab"); if (q) localStorage.setItem("pa-tab", q); const t = localStorage.getItem("pa-tab"); return t === "family" || t === "trips" || t === "gear" || PA_TABS.some(([id]) => id === t) ? t : "overview"; } catch { return "overview"; } })();
+let paTab = (() => { try { const q = location.hash === "#gear" ? "gear" : new URLSearchParams(location.search).get("tab"); if (q) localStorage.setItem("pa-tab", q); const t = localStorage.getItem("pa-tab"); return t === "family" || t === "trips" || t === "gear" || t === "coach" || PA_TABS.some(([id]) => id === t) ? t : "overview"; } catch { return "overview"; } })();
 const tabBar = () => `<nav class="pa-tabbar" role="tablist" aria-label="Sections">${PA_TABS.map(([id, name]) => `<button type="button" role="tab" data-patab="${id}" aria-selected="${id === paTab}">${name}</button>`).join("")}</nav>`;
 function setTab(t) {
   paTab = t;
@@ -2057,7 +2076,7 @@ function setTab(t) {
 }
 root.addEventListener("click", (e) => {
   const b = e.target.closest("[data-patab]");
-  const famLike = (x) => x === "family" || x === "trips" || x === "gear";
+  const famLike = (x) => x === "family" || x === "trips" || x === "gear" || x === "coach";
   if (b && (b.closest(".pa-tabbar") || b.closest(".pa-expalert") || b.closest(".pa-tabs"))) { if (b.closest(".pa-tabs") || famLike(b.dataset.patab) !== famLike(paTab)) { setTab(b.dataset.patab); render(); } else setTab(b.dataset.patab); }
   if (b && b.closest(".pa-expalert")) {
     // Scroll to the Membership box, below the sticky site header.
@@ -2798,7 +2817,77 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+/* ---------- Coach view: coaches and Gear Swap managers ----------
+   With no archers on their login, they get this instead of "No archers found": what's waiting, Parent view,
+   phone alerts and Gear Swap. Coaches who also have archers get the same links in a 🧑‍🏫 Coach tab. */
+const cnorm = (x) => String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+async function loadCoachData() {
+  const cnt = {}, size = (c, ...w) => getDocs(query(collection(db, c), ...w)).then((x) => x.size).catch(() => 0);
+  let names = [];
+  if (amStaff) {
+    [cnt.msgs, cnt.logins, cnt.events, cnt.tours, cnt.signups] = await Promise.all([
+      size("msgs", where("status", "==", "new")), size("accessreqs", where("status", "==", "pending")),
+      size("eventreqs", where("status", "==", "pending")), size("tourreqs", where("status", "==", "pending")),
+      size("signups", where("status", "in", ["pending", "paid", "verify"]))]);
+    names = (await getDocs(collection(db, "roster")).catch(() => ({ docs: [] }))).docs
+      .map((d) => ({ id: d.id, n: `${d.data().firstName || ""} ${d.data().lastName || ""}`.trim() })).filter((x) => x.n)
+      .sort((x, y) => x.n.localeCompare(y.n));
+  }
+  if (amCoach) [cnt.gearTodo, cnt.gearSold] = await Promise.all([size("gear", where("status", "==", "pending")), size("gearorders", where("status", "==", "paid"))]);
+  coachData = { cnt, names };
+  render();
+}
+function coachLinks() {
+  if (!coachData) { loadCoachData(); return `<section class="pa-box"><p class="muted-s">Loading what's waiting…</p></section>`; }
+  const c = coachData.cnt, pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const staffLines = amStaff ? [[c.msgs, "message from a family", "messages from families"], [c.logins, "My Archers login request", "login requests"], [c.signups, "sign-up", "sign-ups"],
+    [c.tours, "tournament from a family", "tournaments from families"], [c.events, "event from parents", "events from parents"]].filter((x) => x[0]) : [];
+  const staffN = staffLines.reduce((t, x) => t + x[0], 0), gearN = (c.gearTodo || 0) + (c.gearSold || 0);
+  const cards = [];
+  if (amStaff) cards.push(`<div class="pa-cq"><b>🧑‍🏫 Coaches page${staffN ? `<span class="pa-cn">${staffN}</span>` : ""}</b>
+    <span class="muted-s">${staffLines.length ? staffLines.map((x) => pl(...x)).join(" · ") : "Nothing new from families right now."}</span>
+    <a class="btn btn-red btn-sm" href="coaches.html#inbox">Open Inbox →</a></div>`);
+  if (amCoach) cards.push(`<div class="pa-cq"><b>🏷️ Gear Swap manager${gearN ? `<span class="pa-cn">${gearN}</span>` : ""}</b>
+    <span class="muted-s">${gearN ? [c.gearTodo ? pl(c.gearTodo, "listing to approve", "listings to approve") : "", c.gearSold ? pl(c.gearSold, "sold item to hand over or ship", "sold items to hand over or ship") : ""].filter(Boolean).join(" · ") : "Nothing waiting right now."}</span>
+    <a class="btn btn-red btn-sm" href="gear-manage.html?view=${c.gearTodo ? "todo" : c.gearSold ? "sold" : "todo"}">Open manager →</a></div>`);
+  if (amStaff) cards.push(`<div class="pa-cq"><b>👀 Parent view</b><input type="search" id="pa-cfind" placeholder="Find an archer…" autocomplete="off" aria-label="Find an archer">
+    <div id="pa-cfound" class="pa-cfound"></div><span class="muted-s">See exactly what a family sees.</span></div>`);
+  return `<section class="pa-box pa-coachbox"><h2 class="pa-h2">Waiting for you</h2><div class="pa-cgrid">${cards.join("")}</div></section>`;
+}
+document.addEventListener("input", (e) => {
+  if (e.target.id !== "pa-cfind") return;
+  const q = cnorm(e.target.value), box = document.getElementById("pa-cfound");
+  if (!box) return;
+  const hits = q.length < 2 ? [] : ((coachData && coachData.names) || []).filter((x) => cnorm(x.n).includes(q)).slice(0, 8);
+  box.innerHTML = hits.map((x) => `<a href="myarchers.html?view=${encodeURIComponent(x.id)}">${esc(x.n)} →</a>`).join("") || (q.length >= 2 ? `<span class="muted-s">No archer matches.</span>` : "");
+});
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-wantreq]")) return;
+  window.__wantRequest = true; coachHome = null; requestView(viewer);
+});
+function renderCoach() {
+  const roles = [amStaff ? (viewer.uid === HEAD_ADMIN_UID ? "Head admin" : "Coach") : "", amCoach && viewer.uid !== HEAD_ADMIN_UID ? "Gear Swap manager" : ""].filter(Boolean).join(" · ");
+  if (!["coach", "gear"].includes(paTab)) paTab = "coach";
+  root.innerHTML = `
+  <div class="pa-top">
+    <div><p class="eyebrow">${amStaff ? "Coach" : "Gear Swap"}</p><h1 class="h2">My Archers</h1>
+      <p class="pa-tagline">Next-gen archer management for SPIDERx families</p>
+      <p class="muted">Signed in as ${esc(viewer.email)}${roles ? ` · ${esc(roles)}` : ""} · <button type="button" class="link-btn" data-signout>Sign out</button></p></div>
+    <div class="pa-tabs" role="tablist" aria-label="Sections"><button type="button" role="tab" class="pa-coachtab" aria-selected="${paTab === "coach"}" data-patab="coach"><span aria-hidden="true">🧑‍🏫</span> ${amStaff ? "Coach" : "Home"}</button><button type="button" role="tab" class="pa-geartab" aria-selected="${paTab === "gear"}" data-patab="gear"><span aria-hidden="true">🏷️</span> Gear Swap<span class="pa-tabdot" id="pa-tab-gdot"${gearN ? "" : " hidden"}></span></button></div>
+  </div>
+  <div id="pa-install" class="pa-inst" hidden></div>
+  <div data-pt="coach">${coachLinks()}</div>
+  <div data-pt="coach">${alertsBox()}</div>
+  <div data-pt="coach"><p class="muted-s pa-cown">Have your own archer on the team? Ask a coach to add your email to their record, or <button type="button" class="link-btn" data-wantreq>request access</button>.</p></div>
+  <div data-pt="gear">${gearBlock()}</div>`;
+  root.dataset.patab = paTab;
+  installOffer();
+  pushRefresh();
+  appSync();
+  gearMount();
+}
 function render() {
+  if (coachHome) return renderCoach();
   const a = kids[cur];
   const histAll = historyFor(a), bs = bowState(a, histAll), hist = bs.list;
   multiBowNow = bs.multi;
@@ -2860,7 +2949,7 @@ function render() {
     <div><p class="eyebrow">${coachView ? "Coach preview · what this parent sees" : "Parents"}</p><h1 class="h2">My Archers</h1>
       <p class="pa-tagline">Next-gen archer management for SPIDERx families</p>
       <p class="muted">${coachView ? "" : `Signed in as ${esc(viewer.email)} · `}<button type="button" class="link-btn" data-signout>Sign out</button></p></div>
-    <div class="pa-tabs" role="tablist" aria-label="Choose archer or family">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur && paTab !== "family" && paTab !== "trips" && paTab !== "gear"}" data-kid="${i}">${esc(k.firstName)}${isAdultRec(k) ? " · adult" : ""}${flagImg(k.state)}</button>`).join("")}<button type="button" role="tab" class="pa-famtab" aria-selected="${paTab === "family"}" data-patab="family"><span aria-hidden="true">👪</span> Family</button>${coachView ? "" : `<button type="button" role="tab" class="pa-geartab" aria-selected="${paTab === "gear"}" data-patab="gear"><span aria-hidden="true">🏷️</span> Gear Swap<span class="pa-tabdot" id="pa-tab-gdot"${gearN ? "" : " hidden"}></span></button>`}${coachView ? "" : `<button type="button" role="tab" class="pa-triptab" aria-selected="${paTab === "trips"}" data-patab="trips"><span aria-hidden="true">🗓</span> My tournaments</button>`}</div>
+    <div class="pa-tabs" role="tablist" aria-label="Choose archer or family">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur && !["family", "trips", "gear", "coach"].includes(paTab)}" data-kid="${i}">${esc(k.firstName)}${isAdultRec(k) ? " · adult" : ""}${flagImg(k.state)}</button>`).join("")}<button type="button" role="tab" class="pa-famtab" aria-selected="${paTab === "family"}" data-patab="family"><span aria-hidden="true">👪</span> Family</button>${coachView ? "" : `<button type="button" role="tab" class="pa-geartab" aria-selected="${paTab === "gear"}" data-patab="gear"><span aria-hidden="true">🏷️</span> Gear Swap<span class="pa-tabdot" id="pa-tab-gdot"${gearN ? "" : " hidden"}></span></button>`}${!coachView && (amStaff || amCoach) ? `<button type="button" role="tab" class="pa-coachtab" aria-selected="${paTab === "coach"}" data-patab="coach"><span aria-hidden="true">🧑‍🏫</span> Coach</button>` : ""}${coachView ? "" : `<button type="button" role="tab" class="pa-triptab" aria-selected="${paTab === "trips"}" data-patab="trips"><span aria-hidden="true">🗓</span> My tournaments</button>`}</div>
   </div>
   ${coachView ? "" : `<div id="pa-install" class="pa-inst" hidden></div>${pushAskBlock()}`}
   ${expiryAlert()}
@@ -2953,6 +3042,7 @@ function render() {
     </div>
   </div>
   ${coachView ? "" : `<div data-pt="gear">${gearBlock()}</div>`}
+  ${!coachView && (amStaff || amCoach) && paTab === "coach" ? `<div data-pt="coach">${coachLinks()}</div>` : ""}
   <div data-pt="family">${cardOrdersBlock()}</div>
   ${coachView ? "" : `<div data-pt="family">${alertsBox()}</div>`}`;
   root.dataset.patab = paTab;
@@ -3509,7 +3599,7 @@ root.addEventListener("click", (e) => {
     render(); return;
   }
   if (ym) { yoyMode = ym.dataset.yoymode; render(); return; }
-  if (k) { cur = +k.dataset.kid; program = ""; seasonSel = ""; orgOpen = ""; yoyPick = null; if (paTab === "family" || paTab === "trips" || paTab === "gear") { paTab = "overview"; try { localStorage.setItem("pa-tab", "overview"); } catch { /* */ } } render(); }
+  if (k) { cur = +k.dataset.kid; program = ""; seasonSel = ""; orgOpen = ""; yoyPick = null; if (["family", "trips", "gear", "coach"].includes(paTab)) { paTab = "overview"; try { localStorage.setItem("pa-tab", "overview"); } catch { /* */ } } render(); }
   else if (p) { program = p.dataset.prog; seasonSel = ""; orgOpen = ""; render(); }
   else if (r) { seasonSel = r.dataset.season; render(); }
   else if (g) {
