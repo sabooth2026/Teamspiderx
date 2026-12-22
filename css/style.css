@@ -2741,5 +2741,5 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 .rg-sw button[aria-pressed="true"]{background:#fff;color:#000;font-weight:600}
 .roster-table tbody tr.fg-head{background:none;border:0;padding:0;margin:0;cursor:default}
 .roster-table tbody tr.fg-head td{grid-column:1/-1;background:none;border:0;border-bottom:1px solid #2a2a2a;padding:18px 4px 6px;color:#8A8A8A;font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:.14em;text-transform:uppercase}
-.roster-table tbody tr.fg-ind td:first-child{padding-left:42px;position:relative}
-.roster-table tbody tr.fg-ind td:first-child::before{content:"↳";position:absolute;left:14px;top:50%;transform:translateY(-50%);color:#E11D2E;font-weight:700;font-size:18px}
+.roster-table tbody tr.fg-ind td:first-child{padding-left:64px !important;position:relative}
+.roster-table tbody tr.fg-ind td:first-child::before{content:"↳";position:absolute;left:30px;top:50%;transform:translateY(-50%);color:#E11D2E;font-weight:700;font-size:18px}
