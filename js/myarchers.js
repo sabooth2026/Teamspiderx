@@ -2652,7 +2652,7 @@ function gearBlock() {
   const openList = list.filter((g) => !done(g)), openBuys = buys.filter((o) => o.status !== "paidout");
   const hist = list.filter(done).length + buys.filter((o) => o.status === "paidout").length;
   const msg = gearMsg ? `<p class="pa-gear-msg">${esc(gearMsg)}</p>` : "";
-  if (!list.length && !buys.length && !offOut.length) return `<section class="pa-box pa-gear pa-gear-empty" id="pa-gear">${msg}<p>🏷️ <b>Outgrown gear?</b> Sell it to other SPIDERx families on Gear Swap. Pick up at a team location; the team pays you.</p>
+  if (!list.length && !buys.length && !offOut.length) return `<section class="pa-box pa-gear pa-gear-empty" id="pa-gear">${msg}<p>🏷️ <b>Outgrown gear?</b> Sell it to other SPIDERx families on Gear Swap. Drop it at Texas Archery or Griffin Archery and get your full price in shop credit when it sells.</p>
     <div class="pa-gear-btns"><button type="button" class="btn btn-red btn-sm" data-gearsell>＋ Sell something</button><a class="btn btn-outline btn-sm" href="gear.html">Browse Gear Swap →</a></div></section>`;
   const thumb = (src, cat) => src ? `<img class="pa-gear-th" src="${esc(src)}" alt="">` : `<span class="pa-gear-th">${GEAR_ICON[cat] || "🏷️"}</span>`;
   const pill = (t, k) => `<span class="gs-pill gs-p-${k}">${esc(t)}</span>`;
