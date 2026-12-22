@@ -3054,7 +3054,19 @@ function render() {
   if (appLogParam && !window.__appLogDone) { window.__appLogDone = true; history.replaceState(null, "", location.pathname); if (["practice", "league", "tournament", "pin"].includes(appLogParam)) openLog(appLogParam); }
 }
 // Scores can only be saved by a parent signed in with the emailed link (that confirms the email).
-const saveError = (ex) => ex && ex.code === "permission-denied"
+/* A refused save is written to savefails so coaches see it in their Inbox the same day (not when a parent sends a screenshot). */
+let lastAct = "";
+document.addEventListener("submit", (e) => { const f = e.target; lastAct = f.id || f.getAttribute("data-form") || f.className.split(" ")[0] || "form"; }, true);
+document.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) lastAct = (b.form && b.form.id) || b.id || Object.keys(b.dataset)[0] || (b.textContent || "").trim().slice(0, 30); }, true);
+let sfSent = 0;
+function logSaveFail(ex) {
+  if (!viewer || coachView || sfSent >= 5 || !ex || ex.code !== "permission-denied") return;
+  sfSent++;
+  addDoc(collection(db, "savefails"), { uid: viewer.uid, email: String(viewer.email || "").toLowerCase(), verified: viewer.emailVerified !== false,
+    where: String(lastAct).slice(0, 60), code: String(ex.code).slice(0, 40), msg: String(ex.message || "").slice(0, 300),
+    archers: kids.map((k) => k.id).slice(0, 10), page: "myarchers", at: serverTimestamp() }).catch(() => {});
+}
+const saveError = (ex) => (logSaveFail(ex), ex && ex.code === "permission-denied")
   ? (viewer && viewer.emailVerified === false
     ? "This login can't save scores. Sign out, then sign in again with the emailed link."
     : "That isn't allowed for this archer. Ask a coach to check the parent email on the roster.")
@@ -3753,7 +3765,7 @@ root.addEventListener("submit", async (e) => {
     window.scrollTo({ top: 0 });
   } catch (ex) {
     btn.disabled = false; btn.textContent = "Add me →";
-    err(ex && ex.code === "permission-denied" ? "We couldn't add you. You may already have an archer profile, or your email isn't verified yet. Ask a coach to help." : saveError(ex));
+    err((logSaveFail(ex), ex) && ex.code === "permission-denied" ? "We couldn't add you. You may already have an archer profile, or your email isn't verified yet. Ask a coach to help." : saveError(ex));
   }
 });
 
@@ -3878,7 +3890,7 @@ root.addEventListener("submit", async (e) => {
     myInvites = [...myInvites.filter((i) => i.id !== id), { id, ...data }];
     invForm = false; invMsg = `Done. ${email} can now sign in at teamspiderx.com/myarchers and see ${a.firstName}.`;
     render();
-  } catch (ex) { btn.disabled = false; err(ex && ex.code === "permission-denied" ? "We couldn't add that. Only a parent login can give access. Try signing out and back in, or ask a coach." : saveError(ex)); }
+  } catch (ex) { btn.disabled = false; err((logSaveFail(ex), ex) && ex.code === "permission-denied" ? "We couldn't add that. Only a parent login can give access. Try signing out and back in, or ask a coach." : saveError(ex)); }
 });
 
 // Running total while typing round scores.

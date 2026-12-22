@@ -4470,6 +4470,38 @@ async function loadRefreshLog() {
 }
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-rf-open]"); if (b) showResults(b.dataset.rfOpen); });
 
+/* ---------- Saves that didn't go through ----------
+   When a family's save in My Archers is refused, My Archers writes savefails/{id} (who, what, which archers, the error).
+   Coaches see the last 14 days here and in the Inbox, so a problem shows up the same day. Clear removes one. */
+let saveFails = [];
+const SF_WHERE = { "pa-wa": "WhatsApp numbers", "pa-bday": "Birthday", "pa-practice": "Practice log", "pa-league": "League score", "pa-manual": "Tournament scores",
+  "pa-find": "Add a tournament", "pa-upcoming": "Upcoming tournament", "pa-goalform": "Goal", "pa-chalnew": "Challenge", "pa-confirm": "Confirm details",
+  "pa-me": "Add myself", "pa-inv": "Give someone access", "pa-reqform": "Request access", "pa-pick": "Pin pick-up" };
+async function loadSaveFails() {
+  const since = new Date(Date.now() - 14 * 864e5);
+  const s = await getDocs(query(collection(db, "savefails"), where("at", ">=", since)));
+  saveFails = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => ((b.at && b.at.seconds) || 0) - ((a.at && a.at.seconds) || 0));
+  renderSaveFails();
+  if (!$("#panel-inbox").hidden) renderInbox();
+}
+function renderSaveFails() {
+  const box = $("#sf-box"); if (!box) return;
+  box.hidden = !saveFails.length;
+  $("#sf-list").innerHTML = saveFails.map((f) => {
+    const names = (f.archers || []).map((id) => roster.find((a) => a.id === id)).filter(Boolean).map(rosterName);
+    const when = f.at && f.at.toDate ? f.at.toDate() : null;
+    return `<li><div class="acc-who"><strong>${esc(names.join(", ") || f.email)}</strong> <span class="muted-s">${esc(f.email)}</span>
+      <div>${esc(SF_WHERE[f.where] || f.where || "A save")} didn't go through <span class="muted-s">· ${when ? esc(fmtDate(when)) + " " + esc(when.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })) : ""}</span></div>
+      <div class="muted-s">${esc(f.code || "")}${f.msg ? ` · ${esc(String(f.msg).slice(0, 160))}` : ""}</div></div>
+      <div class="row-actions"><button class="link-btn" data-sf-clear="${esc(f.id)}">Clear</button></div></li>`;
+  }).join("");
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-sf-clear]"); if (!b) return;
+  b.disabled = true;
+  try { await deleteDoc(doc(db, "savefails", b.dataset.sfClear)); saveFails = saveFails.filter((x) => x.id !== b.dataset.sfClear); renderSaveFails(); }
+  catch { b.disabled = false; flash("Couldn't clear that one."); }
+});
 /* ---------- Family login report ----------
    One row per family: their archers, the emails that can open My Archers for them (roster email, login email,
    approved logins, people a parent added), when any of those last used My Archers, and whether the membership is
@@ -4563,6 +4595,7 @@ async function loadAccess() {
   accReqs = rq.docs.map((d) => ({ uid: d.id, ...d.data() }));
   accOk = ok.docs.map((d) => ({ uid: d.id, ...d.data() })).sort((a, b) => String(a.name || a.email).localeCompare(String(b.name || b.email)));
   try { accInv = (await getDocs(collection(db, "accinv"))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch { accInv = []; }
+  loadSaveFails().catch(() => {});
   renderAccess();
 }
 function renderAccess() {
@@ -6363,6 +6396,12 @@ function inboxItems() {
   }
   if (famMsgs.length) out.push({ n: famMsgs.length, tab: "inbox", box: "#msg-box", what: "Messages",
     title: `${famMsgs.length} message${famMsgs.length === 1 ? "" : "s"} from families`, note: famMsgs.slice(0, 2).map((m) => `${msgWho(m)}: “${String(m.text).slice(0, 60)}${String(m.text).length > 60 ? "…" : ""}”`).join(" · ") });
+  if (saveFails.length) {
+    const fams = new Set(saveFails.map((f) => f.email)).size;
+    out.push({ n: saveFails.length, tab: "logins", box: "#sf-box", what: "My Archers", warn: true,
+      title: `${saveFails.length} save${saveFails.length === 1 ? "" : "s"} didn't go through for ${fams} famil${fams === 1 ? "y" : "ies"}`,
+      note: saveFails.slice(0, 3).map((f) => `${SF_WHERE[f.where] || f.where || "A save"} · ${f.email}`).join(" · ") });
+  }
   if (roster.length) {
     const m = memberState();
     if (m.ending.length) out.push({ n: m.ending.length, tab: "members", box: "#mem-ending", what: "Memberships", warn: true,
