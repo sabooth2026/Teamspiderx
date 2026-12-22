@@ -2751,3 +2751,17 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 .pa-tabs .pa-geartab { position: relative; }
 .pa-tabdot { position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: #E11D2E; }
 .is-app .pa-tabs .pa-geartab { display: none; }
+/* My Archers: Coach tab / coach view (coaches and Gear Swap managers) */
+#pa-root[data-patab="coach"] [data-pt]:not([data-pt~="coach"]) { display: none !important; }
+#pa-root[data-patab="coach"] .pa-tabbar { display: none; }
+#pa-root[data-patab="coach"] .pa-layout { grid-template-columns: 1fr; }
+#pa-root[data-patab="coach"] .pa-side { display: none; }
+.pa-tabs .pa-coachtab { position: relative; }
+.pa-cgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 12px; }
+.pa-cq { background: #111; border: 1px solid #262626; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.pa-cq b { font-size: 16px; }
+.pa-cn { display: inline-block; background: #E11D2E; color: #fff; border-radius: 999px; font: 700 12px Inter, sans-serif; padding: 1px 8px; margin-left: 8px; vertical-align: 2px; }
+.pa-cq input[type="search"] { width: 100%; box-sizing: border-box; background: #000; border: 1px solid #404040; color: #fff; font: 16px Inter, sans-serif; padding: 10px 12px; min-height: 44px; }
+.pa-cfound { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.pa-cfound a { color: #fff; text-decoration: none; padding: 8px 10px; background: #1a1a1a; border-radius: 8px; }
+.pa-cown { margin: 6px 0 24px; }
