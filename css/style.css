@@ -2743,3 +2743,11 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 .roster-table tbody tr.fg-head td{grid-column:1/-1;background:none;border:0;border-bottom:1px solid #2a2a2a;padding:18px 4px 6px;color:#8A8A8A;font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:.14em;text-transform:uppercase}
 .roster-table tbody tr.fg-ind td:first-child{padding-left:64px !important;position:relative}
 .roster-table tbody tr.fg-ind td:first-child::before{content:"↳";position:absolute;left:30px;top:50%;transform:translateY(-50%);color:#E11D2E;font-weight:700;font-size:18px}
+/* My Archers: Gear Swap tab, next to Family */
+#pa-root[data-patab="gear"] [data-pt]:not([data-pt~="gear"]) { display: none !important; }
+#pa-root[data-patab="gear"] .pa-tabbar { display: none; }
+#pa-root[data-patab="gear"] .pa-layout { grid-template-columns: 1fr; }
+#pa-root[data-patab="gear"] .pa-side { display: none; }
+.pa-tabs .pa-geartab { position: relative; }
+.pa-tabdot { position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: #E11D2E; }
+.is-app .pa-tabs .pa-geartab { display: none; }
