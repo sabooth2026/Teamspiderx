@@ -192,8 +192,8 @@ h1, h2, h3 { font-family: var(--display); text-transform: uppercase; margin: 0; 
 .auth-title { font-size: 40px; font-weight: 800; line-height: 1; }
 .auth-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; }
-.field input, .field textarea, .toolbar input, .toolbar select { background: var(--black); border: 1px solid #404040; color: var(--white); font: 16px var(--body); padding: 10px 12px; min-height: 44px; box-sizing: border-box; text-transform: none; letter-spacing: 0; }
-.field input:focus, .field textarea:focus, .toolbar input:focus, .toolbar select:focus { outline: 2px solid var(--red); outline-offset: 0; border-color: transparent; }
+.field input, .field textarea, .toolbar input, .toolbar select, .tourn-search input, .eos-search input { background: var(--black); border: 1px solid #404040; color: var(--white); font: 16px var(--body); padding: 10px 12px; min-height: 44px; box-sizing: border-box; text-transform: none; letter-spacing: 0; }
+.field input:focus, .field textarea:focus, .toolbar input:focus, .toolbar select:focus, .tourn-search input:focus, .eos-search input:focus { outline: 2px solid var(--red); outline-offset: 0; border-color: transparent; }
 .link-btn { background: none; border: 0; padding: 6px 0; color: var(--red); font: 600 14px var(--body); cursor: pointer; min-height: 32px; }
 .link-btn:hover { color: var(--red-hover); }
 .link-btn.danger { color: #F87171; }
