@@ -2745,3 +2745,4 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 #roster-body tr.rf-ind .rname{padding-left:34px;position:relative}
 #roster-body tr.rf-ind .rname::before{content:"↳";position:absolute;left:10px;top:50%;transform:translateY(-50%);color:#E11D2E;font-weight:700}
 #roster-body tr.rf-ind .rname strong{font-size:.95em}
+#roster-body tr.rf-head td{flex:1 1 100%;width:100%;box-sizing:border-box}
