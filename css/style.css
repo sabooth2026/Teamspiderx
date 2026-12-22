@@ -836,7 +836,9 @@ tr.ev-past td{opacity:.55}
 .team-photo-link { display: inline-block; margin-top: 10px; font-weight: 600; }
 /* Coaches: photos from parents */
 .psub { background: var(--panel); border: 1px solid var(--line); padding: 16px; display: grid; grid-template-columns: 180px 260px 1fr; gap: 18px; margin-bottom: 14px; align-items: start; }
-.psub img, .psub canvas { width: 100%; height: auto; display: block; border: 1px solid var(--line); }
+.psub img:not(.pcard img), .psub canvas:not(.pcard canvas) { width: 100%; height: auto; display: block; border: 1px solid var(--line); }
+/* the card preview keeps its own sizes (the state flag is a small icon next to the name) */
+.psub .pcard img.flag { width: .9em; height: .6em; display: inline-block; border: 0; }
 .psub-name { font: 800 26px/1 var(--display); text-transform: uppercase; }
 .psub-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
 .psub-side { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--text-muted); }
