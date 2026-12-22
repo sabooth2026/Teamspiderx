@@ -1321,14 +1321,14 @@ function renderRoster() {
         const nk = g.kids.length, na = g.adults.length;
         list.push({ head: `${ln} family · ${[nk ? `${nk} archer${nk > 1 ? "s" : ""}` : "", na ? `${na} ${g.kids.length ? `parent${na > 1 ? "s" : ""} who shoot${na > 1 ? "" : "s"}` : `adult${na > 1 ? "s" : ""}`}` : ""].filter(Boolean).join(" · ")}` });
       }
-      all.forEach((a, i) => list.push({ a, cls: [multi && i === 0 ? "rf-first" : "", !multi ? "rf-solo" : "", g.kids.length && isAdultRec(a) ? "rf-ind" : ""].filter(Boolean).join(" ") }));
+      all.forEach((a, i) => list.push({ a, cls: [multi && i === 0 ? "fg-first" : "", !multi ? "fg-solo" : "", g.kids.length && isAdultRec(a) ? "fg-ind" : ""].filter(Boolean).join(" ") }));
     }
     if (loose.length) {
       list.push({ head: "Not linked to a family yet · tap Family to link them to their kids" });
-      loose.sort((x, y) => nameKey(x).localeCompare(nameKey(y))).forEach((a) => list.push({ a, cls: "rf-loose" }));
+      loose.sort((x, y) => nameKey(x).localeCompare(nameKey(y))).forEach((a) => list.push({ a, cls: "fg-loose" }));
     }
   }
-  $("#roster-body").innerHTML = rows.length ? list.map(({ a, cls, head }) => head ? `<tr class="rf-head"><td colspan="11">${esc(head)}</td></tr>` : `
+  $("#roster-body").innerHTML = rows.length ? list.map(({ a, cls, head }) => head ? `<tr class="fg-head"><td colspan="11">${esc(head)}</td></tr>` : `
     <tr class="${cls}">
       <td><div class="rname">${photoThumb(a)}<div><strong>${esc(a.firstName)} ${esc(a.lastName)}</strong>${a.division ? `<span class="rdiv">${esc(a.division)}</span>` : ""}${a.parentArcher ? ` <span class="parent-tag">Adult · parent</span>` : a.adult ? ` <span class="parent-tag">Adult</span>` : ""}${a.photoRelease === false ? ` <span class="nophoto-tag">No photo release</span>` : ""}<div>${photoTag(a)}</div></div></div>${familyCell(a)}</td>
       <td>${memberCell(a)}</td>
