@@ -2775,3 +2775,22 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 /* saves that didn't go through */
 .sf-box { border-left: 4px solid #d97706; }
 .sf-box .acc-who > div { margin-top: 2px; }
+/* Team SPIDERx membership benefits (About → Membership, Join) */
+.pr-ben { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.pr-col { background: linear-gradient(160deg, rgba(220, 38, 38, .10), #141414 55%); border: 1px solid rgba(220, 38, 38, .4); border-radius: 14px; padding: 20px 20px 18px; display: flex; flex-direction: column; gap: 12px; }
+.pr-col h3 { margin: 0 0 2px; font: 800 24px/1 var(--display); text-transform: uppercase; letter-spacing: .02em; }
+.pr-it { display: flex; gap: 10px; font-size: 15.5px; line-height: 1.45; color: #D4D4D4; }
+.pr-it i { font-style: normal; font-size: 19px; width: 26px; flex: none; text-align: center; line-height: 1.2; }
+.pr-it b { color: #fff; }
+.pr-shop { display: flex; gap: 12px; margin-top: 20px; border: 1px dashed #3a3a3a; border-radius: 12px; padding: 14px 16px; color: #BDBDBD; font-size: 15px; line-height: 1.5; }
+.pr-shop > span { font-size: 20px; }
+.pr-shop strong { color: #fff; }
+.pr-shop .pr-note { margin: 6px 0 0; }
+.pr-cta { margin-top: 22px; align-items: center; }
+.pr-inc { background: #0f0f0f; border: 1px solid rgba(220, 38, 38, .45); border-radius: 14px; padding: 16px 18px; margin: 0 0 22px; display: flex; flex-direction: column; gap: 10px; }
+.pr-inc > strong { font-size: 16px; }
+.pr-incl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
+.pr-inc .pr-it { font-size: 14.5px; }
+.pr-inc p { margin: 0; }
+@media (max-width: 800px) { .pr-ben { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .pr-incl { grid-template-columns: 1fr; } }
