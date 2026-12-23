@@ -2025,7 +2025,7 @@ async function loadTournaments() {
         <span class="tourn-name">${esc(t.name)}</span>
         <span class="tourn-meta">${esc(t.startDate || "")} · ${esc(t.location || "")} · ${{ be: "Between Ends", eosa: "Eyes on Score (archive)", eos: "Eyes on Score", tfaa: "Texas Field Archery", asa: "ASA", ianseo: "Ianseo", "4h": "Texas 4-H (results PDF)", eosweb: "eyesonscore.com (saved copy)", lfaa: "Louisiana Field Archery (saved copy)", s3da: "S3DA (saved copy)" }[t.source] || ""}</span>
       </button>
-      ${fullBadge(t)}<button class="link-btn danger" data-tdel="${esc(t.id)}">Remove</button>
+      ${fullBadge(t)}${["eosweb", "lfaa", "4h", "s3da"].includes(t.source) ? "" : `<button class="link-btn" data-tref="${esc(t.id)}" title="Pull just this tournament again and update its public results">↻ Update</button>`}<button class="link-btn danger" data-tdel="${esc(t.id)}">Remove</button>
     </li>`).join("") : `<li class="empty">No tournaments yet. Add one above.</li>`;
   filterTournaments();
   if (canAll && !fullIdx) loadFullIdx().then(() => { document.querySelectorAll("#tourn-list [data-fullfor]").forEach((x) => { const t = tournaments.find((y) => y.id === x.dataset.fullfor); if (t) x.outerHTML = fullBadge(t); }); }).catch(() => {});
@@ -4457,6 +4457,26 @@ $("#tourn-refresh").addEventListener("click", async (e) => {
   renderRefreshLog(log);
   setDoc(doc(db, "site", "refreshlog"), { json: JSON.stringify(log).slice(0, 900000), updatedAt: serverTimestamp() }).catch(() => {});
   btn.disabled = false; btn.textContent = "↻ Refresh all results";
+});
+// One tournament only: pull it again and update its public copy (e.g. added before the scores were in).
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-tref]");
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const t = tournaments.find((x) => x.id === b.dataset.tref);
+  if (!t) return;
+  b.disabled = true; b.textContent = "↻ Updating…";
+  try {
+    const { sections } = await pullResults(t);
+    applyRoundFix(t, sections);
+    const d = await publishResults(t, sections);
+    if (d && d.n) {
+      const bits = [d.added.length && `${d.added.length} new result${d.added.length === 1 ? "" : "s"}`, d.scores.length && `${d.scores.length} score${d.scores.length === 1 ? "" : "s"} changed`,
+        d.places.length && `${d.places.length} place${d.places.length === 1 ? "" : "s"} changed`, d.gone.length && `${d.gone.length} removed`].filter(Boolean).join(", ");
+      flash(`✓ ${t.name}: ${bits}. Results page updated.`);
+    } else flash(`✓ ${t.name}: already up to date. ${sections.some((x) => (x.rows || []).length) ? "" : "No scores posted yet."}`);
+  } catch (ex) { flash(`Couldn't update ${t.name}: ${ex && ex.message ? ex.message : "try again"}`, "err"); }
+  b.disabled = false; b.textContent = "↻ Update";
 });
 /* The summary of the last "Refresh all results" (stays until the next one, for every coach). */
 function renderRefreshLog(log) {
