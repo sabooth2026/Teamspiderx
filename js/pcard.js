@@ -20,7 +20,8 @@ const BADGE_LEVEL = { Elite: 7, Gold: 9, Platinum: 10 }; // level before any pin
 // Each has its own frame, smoke colours behind the archer, and band across the bottom of the photo.
 const TEAMS = {
   maroon:   { name: "", frame: "#7A1430", edge: "#C4466A", base: "#0e0407", s1: "#5e0d22", s2: "#8f1b3c", cut2: -1.45 },
-  elite:    { name: "Elite Team", frame: "#1a1a1a", edge: "#C8102E", base: "#040404", s1: "#5a5a5a", s2: "#b0101f", cut2: -1.75, band: "rgba(200,16,46,.95)" },
+  // Black, with a thin white line around the card (see .pcard-t-elite), like the Elite black jersey.
+  elite:    { name: "Elite Team", frame: "#0a0a0a", edge: "#FFFFFF", base: "#040404", s1: "#3a3a3a", s2: "#7a7a7a", cut2: -1.75, band: "rgba(0,0,0,.92)" },
   gold:     { name: "Gold Team", frame: "#B8902F", edge: "#F0D58A", base: "#0c0802", s1: "#8a6a1f", s2: "#e9c770", cut2: -1.45, band: "rgba(176,135,40,.95)" },
   platinum: { name: "Platinum Team", frame: "#9AA3AD", edge: "#F2F4F7", base: "#0b0d10", s1: "#7d8794", s2: "#e8ecf1", cut2: -1.45, band: "rgba(120,130,142,.95)" },
 };
@@ -123,7 +124,7 @@ export function pcardHTML(a) {
       ? `<img class="pcard-full" src="${esc(a.full)}" alt="" loading="lazy">`
       : `<span class="pcard-title" aria-hidden="true">TEAM SPIDER<b>X</b></span><span class="pcard-logo" aria-hidden="true"><img src="images/spider-logo.png" alt=""></span>`;
   const tag = a.tag || "li";
-  return `<${tag} class="pcard" style="--pc:${c};--pe:${e}">
+  return `<${tag} class="pcard pcard-t-${team}" style="--pc:${c};--pe:${e}">
     <div class="pcard-in">
       <div class="pcard-photo pcard-${team}">${smokeSVG(team, a.name)}${photo}${band}${chips ? `<span class="pcard-chips">${chips}</span>` : ""}${a.usa ? `<img class="pcard-star" src="images/team-usa-star.webp" alt="Team USA${usaYear}" title="Team USA${usaYear}">` : ""}${a.st ? flagImg(a.st, "pcard-flag") : ""}</div>
       <div class="pcard-plate"><h2 class="pcard-name">${esc(a.name)}${a.st ? flagImg(a.st, "pcard-flag-sm") : ""}</h2>${sub ? `<p>${sub}</p>` : ""}${topLines(a) || recHTML(a.rec) || accHTML(a.acc)}${pins ? `<span class="sr-only">Pins: ${pins}</span>` : ""}</div>

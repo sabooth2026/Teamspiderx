@@ -9,7 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
-import { pcardHTML } from "./pcard.js?v=15";
+import { pcardHTML } from "./pcard.js?v=16";
 import { titleIndex, titleKey, applyTitleTweaks, bestIndex, bestLines, bowTag } from "./titles.js?v=6";
 import { stateCode, stateOptions } from "./states.js?v=1";
 import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor, INDOOR_DISTANCES, indoorDistLabel, isTenYards, TEN_YARD_MAX, SIXTY_ROUND, SIXTY_MAX, sixtyBow } from "./pins-core.js?v=6";
@@ -6598,7 +6598,7 @@ if ($("#soc-list")) {
 
 /* ---------- Membership & prices (public pricing.html, About, Join, My Archers; site/pricing, read by js/prices.js) ---------- */
 const PRICING_FALLBACK = () => (window.PRICING_DEFAULT_C || {
-  team: ["# 🤝 Be part of the team", "🏹 Coaches at major tournaments: equipment checks, scoring questions and a steady word on the line", "🍽️ Team dinners: at most major events, with archers, parents and coaches", "👋 Instant friends: at every tournament, in Texas and across the country", "# 📌 Earn & celebrate", "📍 Pin Program: 11 pins to earn, from Purple to Gold", "🎯 Pin shoots: about once a month, plus virtual pin shoots", "🪪 Player card: on our website, updated as they earn pins and post scores", "# 📱 Always in the know", "💬 Private WhatsApp group & Facebook page: schedules, changes, carpools and tips", "📲 My Archers app: tournament results saved for you, practice log, goals, challenges and team alerts", "🏷️ Gear Swap: buy and sell used gear with team families, and make offers"],
+  team: ["# 🤝 Be part of the team", "🏹 Coaches at major tournaments: equipment checks, scoring questions and a steady word on the line", "🍽️ Team dinners: at most major events, with archers, parents and coaches", "👋 Instant friends: archers and families who share your passion, in Texas and across the country", "# 📌 Earn & celebrate", "📍 Pin Program: 11 pins to earn, from Purple to Gold", "🎯 Pin shoots: about once a month, plus virtual pin shoots", "🪪 Player card: on our website, updated as they earn pins and post scores", "# 📱 Always in the know", "💬 Private WhatsApp group & Facebook page: schedules, changes, carpools and tips", "📲 My Archers app: tournament results saved for you, personal bests, pins earned, practice log, goals, challenges and team alerts", "🏷️ Gear Swap: buy and sell used gear with team families, and make offers"],
   local: ["That cost is separate and set by the shop or club.", "The shop or club also sets the practice schedule."],
   tiers: ["1 archer", "2 archers", "3 archers"], monthly: [30, 50, 65], yearly: [300, 500, 650],
   note: "Not included: organization memberships (USA Archery, NFAA, S3DA…), tournament entry fees and equipment. Team jerseys and Archémon cards are extras you can order."
