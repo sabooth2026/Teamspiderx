@@ -6598,12 +6598,10 @@ if ($("#soc-list")) {
 
 /* ---------- Membership & prices (public pricing.html, About, Join, My Archers; site/pricing, read by js/prices.js) ---------- */
 const PRICING_FALLBACK = () => (window.PRICING_DEFAULT_C || {
-  team: ["Be a part of the SPIDERx community", "Participation in the Team SPIDERx Pin Program", "Virtual pin shoots",
-    "Exclusive access to Team SPIDERx's private WhatsApp group and Facebook page for updates, tips and team communication",
-    "Inclusion in team dinners and the chance to spend time with coaches during events (great for building friendships and getting direct coaching insights)"],
-  local: ["This cost is separate and is set by your local shop or club", "Your local club sets the practice schedule"],
+  team: ["# 🤝 Be part of the team", "🏹 Coaches at major tournaments: equipment checks, scoring questions and a steady word on the line", "🍽️ Team dinners: at most major events, with archers, parents and coaches", "👋 Instant friends: at every tournament, in Texas and across the country", "# 📌 Earn & celebrate", "📍 Pin Program: 11 pins to earn, from Purple to Gold", "🎯 Pin shoots: about once a month, plus virtual pin shoots", "🪪 Player card: on our website, updated as they earn pins and post scores", "# 📱 Always in the know", "💬 Private WhatsApp group & Facebook page: schedules, changes, carpools and tips", "📲 My Archers app: tournament results saved for you, practice log, goals, challenges and team alerts", "🏷️ Gear Swap: buy and sell used gear with team families, and make offers"],
+  local: ["That cost is separate and set by the shop or club.", "The shop or club also sets the practice schedule."],
   tiers: ["1 archer", "2 archers", "3 archers"], monthly: [30, 50, 65], yearly: [300, 500, 650],
-  note: "Not included: organization memberships (USA Archery, NFAA, S3DA…), tournament entry fees and equipment."
+  note: "Not included: organization memberships (USA Archery, NFAA, S3DA…), tournament entry fees and equipment. Team jerseys and Archémon cards are extras you can order."
 });
 function prSaves() {
   const f = $("#pr-form").elements;
