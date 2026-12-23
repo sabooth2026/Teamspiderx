@@ -2038,7 +2038,7 @@ function fullBadge(t) {
   if (!fullIdx) return `<span class="fullpill" data-fullfor="${esc(t.id)}"></span>`;
   if (f) return `<span class="fullpill is-full" data-fullfor="${esc(t.id)}" title="Every archer saved privately for coaches">Full field · ${Number(f.n).toLocaleString()}</span>`;
   return FULL_SAVED_ONLY.has(t.source) ? `<span class="fullpill" data-fullfor="${esc(t.id)}" title="An older saved copy: only our archers were kept">Our archers only</span>`
-    : `<span class="fullpill" data-fullfor="${esc(t.id)}" title="Open it (or Refresh all) to save every archer">Our archers only · open to save all</span>`;
+    : `<span class="fullpill" data-fullfor="${esc(t.id)}" title="Tap ↻ Update (or Refresh all) to save every archer">Our archers only · ↻ Update to save all</span>`;
 }
 function filterTournaments() {
   const words = norm($("#tourn-search").value).split(" ").filter(Boolean);
@@ -2414,7 +2414,7 @@ async function pullResults(t) {
   const hits = new Map();
   const out = await computeResults(t.source, t.extId, (f, l, key, ak) => { const h = m.fn(f, l, key, ak); if (h) hits.set(key, h); return true; });
   try { await flushEos(m); } catch { /* matching still worked */ }
-  saveFull(t, out).catch(() => {});
+  t._fullP = saveFull(t, out).catch(() => {});
   out.sections = out.sections.map((s) => ({ ...s, rows: s.rows.filter((r) => hits.has(r.key)).map((r) => canonRow(r, hits.get(r.key))) }));
   return out;
 }
@@ -2942,6 +2942,7 @@ async function showResults(id, quiet) {
       return;
     }
     const { sections } = await pullResults(t);
+    if (t._fullP) t._fullP.then(() => refreshFullPills([t.id]));
     applyRoundFix(t, sections);
     renderSections(sections);
     const d = await publishResults(t, sections);
@@ -4443,6 +4444,7 @@ $("#tourn-refresh").addEventListener("click", async (e) => {
     } catch { failed.push({ id: t.id, name: t.name }); }
   }
   $("#pub-tools").hidden = true;
+  await Promise.all(tournaments.map((t) => t._fullP)); refreshFullPills(tournaments.map((t) => t.id));
   if (!roster.length) await loadRoster().catch(() => {});
   const adultKeys = new Set(roster.filter(isAdultRec).map((a) => nameKey(a.firstName, a.lastName)));
   const firsts = new Set();
@@ -4458,6 +4460,13 @@ $("#tourn-refresh").addEventListener("click", async (e) => {
   setDoc(doc(db, "site", "refreshlog"), { json: JSON.stringify(log).slice(0, 900000), updatedAt: serverTimestamp() }).catch(() => {});
   btn.disabled = false; btn.textContent = "↻ Refresh all results";
 });
+// Redraw the "Full field / Our archers only" pill on these tournaments' rows after their full field was saved.
+function refreshFullPills(ids) {
+  for (const id of ids) {
+    const t = tournaments.find((y) => y.id === id), x = document.querySelector(`#tourn-list [data-fullfor="${CSS.escape(id)}"]`);
+    if (t && x) x.outerHTML = fullBadge(t);
+  }
+}
 // One tournament only: pull it again and update its public copy (e.g. added before the scores were in).
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-tref]");
@@ -4470,6 +4479,7 @@ document.addEventListener("click", async (e) => {
     const { sections } = await pullResults(t);
     applyRoundFix(t, sections);
     const d = await publishResults(t, sections);
+    await t._fullP; refreshFullPills([t.id]);
     if (d && d.n) {
       const bits = [d.added.length && `${d.added.length} new result${d.added.length === 1 ? "" : "s"}`, d.scores.length && `${d.scores.length} score${d.scores.length === 1 ? "" : "s"} changed`,
         d.places.length && `${d.places.length} place${d.places.length === 1 ? "" : "s"} changed`, d.gone.length && `${d.gone.length} removed`].filter(Boolean).join(", ");
