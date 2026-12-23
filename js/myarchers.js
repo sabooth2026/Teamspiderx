@@ -2734,7 +2734,7 @@ function gearMount() {
   gearSellEl = document.createElement("div"); gearSellEl.dataset.for = String(gearSell.id); gearSellEl.className = "pa-gear-sell";
   gearSellEl.innerHTML = `<p class="muted-s">Loading the form…</p>`;
   slot.replaceWith(gearSellEl);
-  import("./gear.js?v=12").then((m) => m.openSell(gearSellEl, viewer, gearSell.id, (saved, title, shop) => {
+  import("./gear.js?v=13").then((m) => m.openSell(gearSellEl, viewer, gearSell.id, (saved, title, shop) => {
     gearSell = null; gearSellEl = null;
     gearMsg = saved ? `✓ Sent "${title}" for approval. ${shop || "The shop"} will put it up, usually within a day. Drop it at their counter any time (say it's for Gear Swap).` : "";
     history.replaceState(null, "", location.pathname + "?tab=gear");

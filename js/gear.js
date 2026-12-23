@@ -25,7 +25,9 @@ const BOWS = ["Compound", "Recurve", "Barebow", "Bowhunter / Fixed Pins", "Tradi
 const SHOPS = ["Texas Archery", "Griffin Archery"]; // the shops that take drop-offs and give shop credit
 const CONDS = ["New", "Like new", "Good", "Used", "Needs work"];
 let cfg = { on: true, outside: true, feePct: 5 }, locs = ["Texas Archery", "Griffin Archery", "Bayou Bowmen Archery"];
-let user = null, items = [], filt = { cat: "", bow: "", hand: "", loc: "" };
+let user = null, items = [], filt = { cat: "", bow: "", hand: "", loc: "", st: "avail" };
+// Available = for sale or on hold; Sold = sold in the last 30 days (older sales aren't loaded).
+const stOk = (g) => filt.st === "all" || (filt.st === "sold" ? g.status === "sold" : g.status !== "sold");
 const params = new URLSearchParams(location.search);
 
 async function loadCfg() {
@@ -65,7 +67,7 @@ function card(g) {
     <span class="gs-price">${money(g.price)}</span><span class="gs-loc">${g.status === "sold" ? "" : whereLine(g)}${g.ship ? " · 📦 Ships" : ""}</span></div></a>`;
 }
 function browse() {
-  const list = items.filter((g) => (user || g.buyers !== "team") && (!filt.cat || g.cat === filt.cat) && (!filt.bow || g.bowType === filt.bow) && (!filt.hand || g.hand === filt.hand) && (!filt.loc || (g.pickup || []).includes(filt.loc)));
+  const list = items.filter((g) => (user || g.buyers !== "team") && stOk(g) && (!filt.cat || g.cat === filt.cat) && (!filt.bow || g.bowType === filt.bow) && (!filt.hand || g.hand === filt.hand) && (!filt.loc || (g.pickup || []).includes(filt.loc)));
   const n = (k) => items.filter((g) => g.cat === k && g.status !== "sold").length;
   root.innerHTML = `<div class="gs-head"><div><h1>Gear Swap</h1><p class="muted">Bows and gear from SPIDERx families. Buy now, pick it up at a team location.</p></div>
     <div class="gs-hbtns"><a class="btn btn-outline" href="myarchers.html?tab=gear">My listings &amp; buys</a><a class="btn btn-red" href="myarchers.html?tab=family&sell=1#gear">＋ Sell your gear</a></div></div>
@@ -74,10 +76,11 @@ function browse() {
       return nw.length ? `<div class="gs-new"><h2>🆕 New this week</h2><div class="gs-newstrip">${nw.map((g) => `<a class="gs-newi" href="gear.html?item=${g.id}">${g.photos && g.photos[0] ? `<img src="${esc(g.photos[0])}" alt="" loading="lazy">` : `<span>${(CAT[g.cat] || CAT.other).i}</span>`}<b>${money(g.price)}</b><small>${esc(g.title)}</small></a>`).join("")}</div></div>` : ""; })()}
     <div class="gs-chips"><button class="gs-chip${filt.cat ? "" : " on"}" data-cat="">All ${items.filter((g) => g.status !== "sold").length}</button>${CATS.map(([k, nm]) => `<button class="gs-chip${filt.cat === k ? " on" : ""}" data-cat="${k}">${nm} ${n(k) || ""}</button>`).join("")}</div>
     <div class="gs-filters">
+      <select data-f="st" aria-label="Show available, all or sold">${[["avail", "✅ Available"], ["all", "All"], ["sold", "Sold (last 30 days)"]].map(([v, t]) => `<option value="${v}"${filt.st === v ? " selected" : ""}>${t}</option>`).join("")}</select>
       <select data-f="bow" aria-label="Bow type"><option value="">Any bow type</option>${BOWS.map((b) => `<option${filt.bow === b ? " selected" : ""}>${b}</option>`).join("")}</select>
       <select data-f="hand" aria-label="Hand"><option value="">Either hand</option>${["Right", "Left"].map((h) => `<option${filt.hand === h ? " selected" : ""}>${h}</option>`).join("")}</select>
       <select data-f="loc" aria-label="Filter by pickup location"><option value="">📍 All pickup locations</option>${locs.map((l) => `<option${filt.loc === l ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
-    <div class="gs-grid">${list.map(card).join("") || `<p class="muted">Nothing here yet. Got gear your archer outgrew? <a href="myarchers.html?tab=family&sell=1#gear">List it</a>.</p>`}</div>
+    <div class="gs-grid">${list.map(card).join("") || (filt.st === "sold" ? `<p class="muted">Nothing sold in the last 30 days${filt.cat || filt.bow || filt.hand || filt.loc ? " that matches these filters" : ""}.</p>` : "") || `<p class="muted">Nothing here yet. Got gear your archer outgrew? <a href="myarchers.html?tab=family&sell=1#gear">List it</a>.</p>`}</div>
     <p class="muted-s gs-foot">Listings are checked by a coach. Buyers pay a ${cfg.feePct}% service fee on top that supports the team. Card payments go through Stripe; we never see your card. No phone numbers or emails are shown.</p>`;
 }
 
