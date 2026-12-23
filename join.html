@@ -29,7 +29,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <script>try{if((navigator.standalone||matchMedia("(display-mode: standalone)").matches)&&!/myarchers|gear/.test(location.pathname)&&!sessionStorage.getItem("spx-app-in")){sessionStorage.setItem("spx-app-in","1");location.replace("myarchers.html");}}catch(e){}</script>
 <meta name="theme-color" content="#0A0A0A">
-<link rel="stylesheet" href="css/style.css?v=188">
+<link rel="stylesheet" href="css/style.css?v=189">
 </head>
 <body>
 
@@ -101,6 +101,8 @@
       <p class="eyebrow">Join the team</p>
       <h1 class="h2" id="form-title">Sign up for Team SPIDERx</h1>
       <p class="page-lede" id="form-lede">Two steps: tell us about your archer here, then pay for the membership in OrgMyRange. We'll walk you through the payment on the next screen.</p>
+      <div class="pr-inc"><strong>✅ What your membership includes</strong><div class="pr-incl" id="pr-inc"><div class="pr-it"><i>🏹</i><span>Coaches at major tournaments</span></div><div class="pr-it"><i>🍽️</i><span>Team dinners</span></div><div class="pr-it"><i>👋</i><span>Instant friends</span></div><div class="pr-it"><i>📍</i><span>Pin Program</span></div><div class="pr-it"><i>🎯</i><span>Pin shoots</span></div><div class="pr-it"><i>🪪</i><span>Player card</span></div><div class="pr-it"><i>💬</i><span>Private WhatsApp group &amp; Facebook page</span></div><div class="pr-it"><i>📲</i><span>My Archers app</span></div><div class="pr-it"><i>🏷️</i><span>Gear Swap</span></div></div>
+        <p class="muted-s"><span data-price="m0">$30</span>/mo for 1 archer · <span data-price="m1">$50</span> for 2 · <span data-price="m2">$65</span> for 3, or pay yearly and save. Jerseys and Archémon cards are extras. <a href="about.html#prices" target="_blank" rel="noopener">All benefits &amp; prices</a></p></div>
 
       <form id="join-form" class="join-form" novalidate>
         <section class="join-panel" id="who-section" aria-labelledby="jh-who" hidden>
@@ -223,7 +225,7 @@
   </div>
 </footer>
 <script type="module" src="js/join.js?v=9"></script>
-<script src="js/prices.js?v=1" defer></script>
+<script src="js/prices.js?v=2" defer></script>
 <script src="js/socials.js?v=1" defer></script>
 <script>try { if (localStorage.getItem("spx-coach") === "1" || /coaches/.test(location.pathname)) { document.querySelectorAll(".nav-coaches").forEach(function (a) { a.hidden = false; }); if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } } catch (e) {}
 document.querySelectorAll(".nav-new[data-until]").forEach(function (n) { if (new Date() > new Date(n.dataset.until + "T00:00:00")) n.remove(); });

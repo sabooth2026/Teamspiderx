@@ -29,7 +29,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <script>try{if((navigator.standalone||matchMedia("(display-mode: standalone)").matches)&&!/myarchers|gear/.test(location.pathname)&&!sessionStorage.getItem("spx-app-in")){sessionStorage.setItem("spx-app-in","1");location.replace("myarchers.html");}}catch(e){}</script>
 <meta name="theme-color" content="#0A0A0A">
-<link rel="stylesheet" href="css/style.css?v=188">
+<link rel="stylesheet" href="css/style.css?v=189">
 </head>
 <body>
 
@@ -119,16 +119,15 @@
 <section class="section wrap pr-page" id="prices">
   <div id="pricing-root">
   <p class="eyebrow">2026–2027 season</p>
-  <h2 class="ab-h2">Membership &amp; prices</h2>
-  <p class="pr-lead">Joining Team SPIDERx has two parts: your <strong>local shop or club membership</strong>, where you practice, and your <strong>Team SPIDERx membership</strong>, which makes you part of the team.</p>
-  <div class="pr-two">
-    <article class="pr-card"><span class="pr-step">1</span><h2>Local shop membership</h2><ul id="pr-local"><li>This cost is separate and is set by your local shop or club</li><li>Your local club sets the practice schedule</li></ul></article>
-    <article class="pr-card pr-card-red"><span class="pr-step">2</span><h2>Team SPIDERx membership</h2><ul id="pr-team"><li>Be a part of the SPIDERx community</li><li>Participation in the Team SPIDERx Pin Program</li><li>Virtual pin shoots</li><li>Exclusive access to Team SPIDERx's private WhatsApp group and Facebook page for updates, tips and team communication</li><li>Inclusion in team dinners and the chance to spend time with coaches during events (great for building friendships and getting direct coaching insights)</li></ul></article>
-  </div>
-  <h2 class="pr-h2">Team SPIDERx prices</h2>
+  <h2 class="ab-h2">Team SPIDERx membership</h2>
+  <p class="pr-lead">One price for your whole family. Here's everything it includes.</p>
+  <div class="pr-ben" id="pr-team"><div class="pr-col"><h3>🤝 Be part of the team</h3><div class="pr-it"><i>🏹</i><span><b>Coaches at major tournaments</b>: equipment checks, scoring questions and a steady word on the line</span></div><div class="pr-it"><i>🍽️</i><span><b>Team dinners</b>: at most major events, with archers, parents and coaches</span></div><div class="pr-it"><i>👋</i><span><b>Instant friends</b>: at every tournament, in Texas and across the country</span></div></div><div class="pr-col"><h3>📌 Earn &amp; celebrate</h3><div class="pr-it"><i>📍</i><span><b>Pin Program</b>: 11 pins to earn, from Purple to Gold</span></div><div class="pr-it"><i>🎯</i><span><b>Pin shoots</b>: about once a month, plus virtual pin shoots</span></div><div class="pr-it"><i>🪪</i><span><b>Player card</b>: on our website, updated as they earn pins and post scores</span></div></div><div class="pr-col"><h3>📱 Always in the know</h3><div class="pr-it"><i>💬</i><span><b>Private WhatsApp group &amp; Facebook page</b>: schedules, changes, carpools and tips</span></div><div class="pr-it"><i>📲</i><span><b>My Archers app</b>: tournament results saved for you, practice log, goals, challenges and team alerts</span></div><div class="pr-it"><i>🏷️</i><span><b>Gear Swap</b>: buy and sell used gear with team families, and make offers</span></div></div></div>
+  <h2 class="pr-h2">Prices</h2>
   <p class="muted pr-how">One price covers your whole family: pick the line for how many archers you have. Pay <strong>monthly</strong>, or pay <strong>yearly</strong> once for the season and save.</p>
   <div class="pr-tiers" id="pr-tiers"><article class="pr-tier"><h3 data-pr="t0">1 archer</h3><div class="pr-row"><span>Monthly</span><strong><span data-price="m0">$30</span><small>/mo</small></strong></div><div class="pr-row pr-year"><span>Yearly</span><strong><span data-price="y0">$300</span><small>/yr</small></strong></div><p class="pr-save" data-pr="s0">Pay yearly and save $60</p></article><article class="pr-tier"><h3 data-pr="t1">2 archers</h3><div class="pr-row"><span>Monthly</span><strong><span data-price="m1">$50</span><small>/mo</small></strong></div><div class="pr-row pr-year"><span>Yearly</span><strong><span data-price="y1">$500</span><small>/yr</small></strong></div><p class="pr-save" data-pr="s1">Pay yearly and save $100</p></article><article class="pr-tier"><h3 data-pr="t2">3 archers</h3><div class="pr-row"><span>Monthly</span><strong><span data-price="m2">$65</span><small>/mo</small></strong></div><div class="pr-row pr-year"><span>Yearly</span><strong><span data-price="y2">$650</span><small>/yr</small></strong></div><p class="pr-save" data-pr="s2">Pay yearly and save $130</p></article></div>
-  <p class="muted-s pr-note" id="pr-note">Not included: organization memberships (USA Archery, NFAA, S3DA…), tournament entry fees and equipment.</p>
+  <div class="pr-shop"><span aria-hidden="true">🏪</span><div><strong>Plus your local shop or club membership</strong>, where you practice. <span id="pr-local">That cost is separate and set by the shop or club. The shop or club also sets the practice schedule.</span>
+    <p class="muted-s pr-note" id="pr-note">Not included: organization memberships (USA Archery, NFAA, S3DA…), tournament entry fees and equipment. Team jerseys and Archémon cards are extras you can order.</p></div></div>
+  <div class="btn-row pr-cta"><a class="btn btn-red btn-lg" href="join.html">Join the team →</a><span class="muted">Beginners and every bow style welcome.</span></div>
   </div>
 </section>
 <section class="wrap ab-cta-wrap">
@@ -162,7 +161,7 @@
   </div>
 </footer>
 <script>fetch("https://firestore.googleapis.com/v1/projects/teamspiderx-e6648/databases/(default)/documents/site/packet").then((r) => r.ok ? r.json() : null).then((d) => { const u = d && d.fields && d.fields.url && d.fields.url.stringValue; if (u) document.querySelectorAll("[data-packet]").forEach((l) => { l.href = u; }); }).catch(() => {});</script>
-<script src="js/prices.js?v=1" defer></script>
+<script src="js/prices.js?v=2" defer></script>
 <script src="js/photos.js?v=3" defer></script>
 <script src="js/socials.js?v=1" defer></script>
 <script>try { if (localStorage.getItem("spx-coach") === "1" || /coaches/.test(location.pathname)) { document.querySelectorAll(".nav-coaches").forEach(function (a) { a.hidden = false; }); if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } } catch (e) {}
