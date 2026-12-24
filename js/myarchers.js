@@ -12,7 +12,7 @@ import {
   signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail,
   GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, query, where, getDocs, getDoc, doc, addDoc, setDoc, deleteDoc, updateDoc, arrayUnion, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, query, where, getDocs, getDoc, doc, addDoc, setDoc, deleteDoc, updateDoc, arrayUnion, serverTimestamp, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, HEAD_ADMIN_UID } from "./firebase-config.js";
 import { pcardHTML } from "./pcard.js?v=16";
 import { titleIndex, titleKey, applyTitleTweaks, bestIndex, bestLines } from "./titles.js?v=6";
@@ -79,6 +79,7 @@ const ALERT_PREFS = [["renew", "⏰ Membership renewals", "30 days, 7 days and t
   ["gear", "🏷️ Gear Swap", "Offers on your gear, counters, sales, drop-offs and pickups", true],
   ["gearnew", "🆕 New on Gear Swap", "A phone alert when new gear goes up for sale", true],
   ["gearcoach", "📋 Gear Swap manager alerts", "New listings to approve and items that sold (managers only)", true, "coach"],
+  ["pins", "📍 New pins", "When your archer earns a pin", true],
   ["coach", "🧑‍🏫 Coach alerts", "Family messages, login requests, sign-ups, and tournaments or events sent by families", true, "staff"]];
 let amCoach = false; // this login is a Gear Swap manager (or the head admin): manager alerts and Gear Swap approvals
 let amStaff = false; // this login is a coach: coach alerts and the 🧑‍🏫 Coach tab
@@ -703,6 +704,7 @@ onAuthStateChanged(auth, async (user) => {
   // Open on this login's own profile when it has one (a parent who shoots), else the first archer.
   cur = Math.max(0, kids.findIndex((k) => ownIds.has(k.id) && (k.parentArcher || k.adult))); program = ""; seasonSel = "";
   render();
+  loadAlerts();
 });
 document.addEventListener("click", (e) => {
   if (e.target.closest("[data-signout]")) pushOff().catch(() => {}).finally(() => signOut(auth).then(() => { location.href = location.pathname; }));
@@ -2871,11 +2873,12 @@ document.addEventListener("click", (e) => {
   window.__wantRequest = true; coachHome = null; requestView(viewer);
 });
 function renderCoach() {
+  if (!alertsLoaded) setTimeout(loadAlerts, 0);
   const roles = [amStaff ? (viewer.uid === HEAD_ADMIN_UID ? "Head admin" : "Coach") : "", amCoach && viewer.uid !== HEAD_ADMIN_UID ? "Gear Swap manager" : ""].filter(Boolean).join(" · ");
   if (!["coach", "gear"].includes(paTab)) paTab = "coach";
   root.innerHTML = `
   <div class="pa-top">
-    <div><p class="eyebrow">${amStaff ? "Coach" : "Gear Swap"}</p><h1 class="h2">My Archers</h1>
+    ${bellHTML()}<div><p class="eyebrow">${amStaff ? "Coach" : "Gear Swap"}</p><h1 class="h2">My Archers</h1>
       <p class="pa-tagline">Next-gen archer management for SPIDERx families</p>
       <p class="muted">Signed in as ${esc(viewer.email)}${roles ? ` · ${esc(roles)}` : ""} · <button type="button" class="link-btn" data-signout>Sign out</button></p></div>
     <div class="pa-tabs" role="tablist" aria-label="Sections"><button type="button" role="tab" class="pa-coachtab" aria-selected="${paTab === "coach"}" data-patab="coach"><span aria-hidden="true">🧑‍🏫</span> ${amStaff ? "Coach" : "Home"}</button><button type="button" role="tab" class="pa-geartab" aria-selected="${paTab === "gear"}" data-patab="gear"><span aria-hidden="true">🏷️</span> Gear Swap<span class="pa-tabdot" id="pa-tab-gdot"${gearN ? "" : " hidden"}></span></button></div>
@@ -2891,6 +2894,78 @@ function renderCoach() {
   appSync();
   gearMount();
 }
+/* ---------- 🔔 Alerts list ----------
+   Every alert sent to this account (phone or not) is saved by the alerts service in alerts/{uid}/items. The bell at
+   the top shows how many are new since the list was last opened (alerts/{uid}.seenAt); "New for you" on Overview
+   shows the newest few. Older than 30 days are cleared. */
+let alertItems = [], alertSeen = 0, alertsLoaded = false;
+const alertMs = (x) => (x.at && x.at.toMillis ? x.at.toMillis() : 0);
+const alertNew = () => (coachView ? [] : alertItems.filter((x) => alertMs(x) > alertSeen));
+const alertIcon = (t) => { const m = String(t).match(/^(\p{Extended_Pictographic}\uFE0F?)\s*/u); return m ? [m[1], t.slice(m[0].length)] : ["🔔", t]; };
+function alertWhen(ms) {
+  const d = Date.now() - ms;
+  if (d < 6e4) return "just now";
+  if (d < 36e5) return `${Math.floor(d / 6e4)} min ago`;
+  if (d < 864e5) return `${Math.floor(d / 36e5)} hr ago`;
+  if (d < 2 * 864e5) return "Yesterday";
+  return new Date(ms).toLocaleDateString("en-US", d < 6 * 864e5 ? { weekday: "short" } : { month: "short", day: "numeric" });
+}
+function bellHTML() {
+  if (coachView || !viewer) return "";
+  const n = alertNew().length;
+  return `<button type="button" class="pa-bell${n ? " is-on" : ""}" data-bell aria-label="Alerts${n ? `, ${n} new` : ""}"><span aria-hidden="true">🔔</span>${n ? `<span class="pa-bell-n">${n > 9 ? "9+" : n}</span>` : ""}</button>`;
+}
+function alertRow(x, isNew) {
+  const [ic, t] = alertIcon(x.title || "");
+  return `<a class="pa-al${isNew ? " is-new" : ""}" href="${esc(x.url || "myarchers.html")}" data-alert="${esc(x.id)}"><i aria-hidden="true">${ic}</i>
+    <span class="pa-al-txt"><b>${esc(t)}</b>${x.body ? `<span>${esc(x.body).replace(/\n/g, "<br>")}</span>` : ""}<small>${esc(alertWhen(alertMs(x)))}</small></span><span class="pa-al-go" aria-hidden="true">›</span></a>`;
+}
+function newBoxHTML() {
+  const fresh = alertNew();
+  if (!fresh.length) return `<div data-newbox hidden></div>`;
+  return `<section class="pa-newbox" data-newbox aria-label="New for you"><div class="pa-newbox-h"><b>🔔 New for you</b><button type="button" class="link-btn" data-bell>See all (${fresh.length})</button></div>
+    ${fresh.slice(0, 3).map((x) => alertRow(x, true)).join("")}</section>`;
+}
+function paintAlerts() {
+  document.querySelectorAll(".pa-top [data-bell]").forEach((b) => { b.outerHTML = bellHTML(); });
+  const nb = document.querySelector("[data-newbox]"); if (nb) nb.outerHTML = newBoxHTML();
+}
+async function loadAlerts() {
+  if (!viewer || coachView) return;
+  try {
+    const [items, me] = await Promise.all([getDocs(query(collection(db, "alerts", viewer.uid, "items"), orderBy("at", "desc"), limit(60))), getDoc(doc(db, "alerts", viewer.uid))]);
+    const cut = Date.now() - 30 * 864e5;
+    alertItems = items.docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => { if (alertMs(x) && alertMs(x) < cut) { deleteDoc(doc(db, "alerts", viewer.uid, "items", x.id)).catch(() => {}); return false; } return true; });
+    alertSeen = me.exists() && me.data().seenAt && me.data().seenAt.toMillis ? me.data().seenAt.toMillis() : 0;
+    alertsLoaded = true;
+    paintAlerts();
+  } catch { /* the list isn't there yet */ }
+}
+function openAlerts() {
+  let dlg = document.getElementById("pa-alerts-dlg");
+  if (!dlg) {
+    dlg = document.createElement("dialog"); dlg.id = "pa-alerts-dlg"; dlg.className = "pa-sheet";
+    dlg.addEventListener("click", (e) => { if (e.target === dlg || e.target.closest("[data-close]")) dlg.close(); });
+    document.body.appendChild(dlg);
+  }
+  const fresh = new Set(alertNew().map((x) => x.id));
+  const rows = alertItems.map((x) => alertRow(x, fresh.has(x.id)));
+  dlg.innerHTML = `<div class="pa-sheet-in"><div class="pa-sheet-h"><b>🔔 Alerts</b><button type="button" class="link-btn" data-close>Close ✕</button></div>
+    ${alertItems.length ? (fresh.size ? `<p class="pa-al-sec">New</p>${rows.filter((r, i) => fresh.has(alertItems[i].id)).join("")}` : "")
+      + (alertItems.length > fresh.size ? `<p class="pa-al-sec">${fresh.size ? "Earlier" : "Last 30 days"}</p>${rows.filter((r, i) => !fresh.has(alertItems[i].id)).join("")}` : "")
+      : `<p class="muted pa-al-empty">No alerts yet. Challenges, new tournaments, results, pins, coach announcements and Gear Swap news will show up here.</p>`}
+    <p class="muted-s pa-al-foot">Alerts from the last 30 days. Choose which ones go to your phone in Family → Phone alerts.</p></div>`;
+  dlg.showModal();
+  // Opening the list marks everything seen.
+  if (fresh.size) { alertSeen = Date.now(); paintAlerts(); setDoc(doc(db, "alerts", viewer.uid), { seenAt: serverTimestamp() }).catch(() => {}); }
+}
+document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-bell]")) { e.preventDefault(); openAlerts(); return; }
+  const a = e.target.closest("[data-alert]");
+  if (a) { const d = document.getElementById("pa-alerts-dlg"); if (d && d.open) d.close(); }
+});
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && alertsLoaded) loadAlerts(); });
+
 function render() {
   if (coachHome) return renderCoach();
   const a = kids[cur];
@@ -2951,7 +3026,7 @@ function render() {
   const shown = tableAll ? mine : mine.slice(0, 5);
   root.innerHTML = `
   <div class="pa-top">
-    <div><p class="eyebrow">${coachView ? "Coach preview · what this parent sees" : "Parents"}</p><h1 class="h2">My Archers</h1>
+    ${bellHTML()}<div><p class="eyebrow">${coachView ? "Coach preview · what this parent sees" : "Parents"}</p><h1 class="h2">My Archers</h1>
       <p class="pa-tagline">Next-gen archer management for SPIDERx families</p>
       <p class="muted">${coachView ? "" : `Signed in as ${esc(viewer.email)} · `}<button type="button" class="link-btn" data-signout>Sign out</button></p></div>
     <div class="pa-tabs" role="tablist" aria-label="Choose archer or family">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur && !["family", "trips", "gear", "coach"].includes(paTab)}" data-kid="${i}">${esc(k.firstName)}${isAdultRec(k) ? " · adult" : ""}${flagImg(k.state)}</button>`).join("")}<button type="button" role="tab" class="pa-famtab" aria-selected="${paTab === "family"}" data-patab="family"><span aria-hidden="true">👪</span> Family</button>${coachView ? "" : `<button type="button" role="tab" class="pa-geartab" aria-selected="${paTab === "gear"}" data-patab="gear"><span aria-hidden="true">🏷️</span> Gear Swap<span class="pa-tabdot" id="pa-tab-gdot"${gearN ? "" : " hidden"}></span></button>`}${!coachView && (amStaff || amCoach) ? `<button type="button" role="tab" class="pa-coachtab" aria-selected="${paTab === "coach"}" data-patab="coach"><span aria-hidden="true">🧑‍🏫</span> Coach</button>` : ""}${coachView ? "" : `<button type="button" role="tab" class="pa-triptab" aria-selected="${paTab === "trips"}" data-patab="trips"><span aria-hidden="true">🗓</span> My tournaments</button>`}</div>
@@ -2998,7 +3073,7 @@ function render() {
 
       <div data-pt="trips">${tripsBlock()}</div>
       <div data-pt="family">${familyArchers()}</div>
-      <div data-pt="overview">${homeChalCard(a)}${yearStatsBlock(a, histAll)}${latestBlock(histAll)}</div>
+      <div data-pt="overview">${newBoxHTML()}${homeChalCard(a)}${yearStatsBlock(a, histAll)}${latestBlock(histAll)}</div>
       <section class="pa-sec" data-pt="goals" aria-labelledby="pa-glance-h">
         <div class="pa-sec-h"><h2 class="pa-h2" id="pa-glance-h">Goals &amp; challenges</h2></div>
         ${bowSwitch(bs)}
