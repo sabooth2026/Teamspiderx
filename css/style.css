@@ -2844,8 +2844,8 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 [data-theme] .hero-shade { background: linear-gradient(90deg, rgba(10,10,10,.82) 0, rgba(10,10,10,.6) 45%, color-mix(in srgb, var(--th-1) 70%, transparent) 100%); }
 [data-theme] .hero .eyebrow, [data-theme] .page-head .eyebrow { color: var(--th-a); }
 [data-theme] .pa-top { background: linear-gradient(120deg, transparent 40%, color-mix(in srgb, var(--th-1) 55%, transparent)); border-radius: 14px; padding: 6px 10px; }
-.th-burst { transform-box: fill-box; transform-origin: center; animation: thPop 2.4s ease-out infinite; }
-.th-burst:nth-of-type(2) { animation-delay: .6s; } .th-burst:nth-of-type(3) { animation-delay: 1.2s; } .th-burst:nth-of-type(4) { animation-delay: 1.8s; }
+/* fireworks stay still: moving art under the blurred sticky header made the header flicker on some phones */
+.th-burst { opacity: .9; }
 @keyframes thPop { 0% { transform: scale(.2); opacity: 0; } 15% { opacity: 1; } 70% { opacity: .9; } 100% { transform: scale(1.15); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .th-burst { animation: none; } .th-tick-run { animation: none !important; } }
 /* ribbon */
@@ -2890,3 +2890,5 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 /* keep hero art up in the corner, light, so it doesn't sit on the archer in the photo */
 .hero .th-art svg { width: min(44%, 560px); height: 62%; top: 4%; right: 1%; opacity: .55; }
 @media (max-width: 760px) { .hero .th-art svg { width: 70%; height: 40%; opacity: .45; } }
+.th-cd b { font: inherit; display: inline-block; min-width: 1.2em; text-align: right; }
+.th-ribbon, .site-header { transform: translateZ(0); }
