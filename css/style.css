@@ -2831,3 +2831,5 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 .pa-al-foot { margin: 14px 4px 0; }
 .is-app .pa-top { padding-right: 54px; min-height: 46px; }
 .is-app .pa-bell { top: 50%; transform: translateY(-50%); }
+.past-selall { margin-left: auto; font-size: 13px; }
+.past-gh { display: flex; align-items: center; gap: 8px; }
