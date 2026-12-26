@@ -2513,14 +2513,18 @@ function renderPast() {
     const row = (it, i, on) => `<label class="past-r"><input type="checkbox" data-past="${ai}:${items.indexOf(it)}"${on ? " checked" : ""}>
       <span><b>${esc(it.t.name)}</b>${it.kind === "maybe" ? ` <span class="past-maybe">"${esc(it.hits[0].o.n)}"</span>` : ""}</span><span>${esc(sum(it))}</span><span class="muted-s">${esc(it.t.startDate || "")}</span></label>`;
     return `<section class="past-a"><h3>🔎 Found ${items.length} past result${items.length === 1 ? "" : "s"} for ${esc(a.firstName)} ${esc(a.lastName)}</h3>
-      ${ex.length ? `<div class="past-g"><div class="past-gh">✅ Exact name match <span class="rf-n">${ex.length}</span></div>${ex.map((it, i) => row(it, i, true)).join("")}</div>` : ""}
-      ${mb.length ? `<div class="past-g"><div class="past-gh">🤔 Maybe ${esc(a.firstName)} · check these <span class="rf-n">${mb.length}</span></div>${mb.map((it, i) => row(it, i, false)).join("")}<p class="muted-s past-note">A similar name. Left unticked until you check. Ticking one also links that spelling to ${esc(a.firstName)} for future refreshes.</p></div>` : ""}
+      ${ex.length ? `<div class="past-g"><div class="past-gh">✅ Exact name match <span class="rf-n">${ex.length}</span><button type="button" class="link-btn past-selall" data-pastsel="${ai}:exact">Select all</button></div>${ex.map((it, i) => row(it, i, true)).join("")}</div>` : ""}
+      ${mb.length ? `<div class="past-g"><div class="past-gh">🤔 Maybe ${esc(a.firstName)} · check these <span class="rf-n">${mb.length}</span><button type="button" class="link-btn past-selall" data-pastsel="${ai}:maybe">Select all</button></div>${mb.map((it, i) => row(it, i, false)).join("")}<p class="muted-s past-note">A similar name. Left unticked until you check. Ticking one also links that spelling to ${esc(a.firstName)} for future refreshes.</p></div>` : ""}
     </section>`;
   }).join("");
   const n = document.querySelectorAll("#past-body input:checked").length;
   $("#past-add").textContent = `Add ${n} result${n === 1 ? "" : "s"}`;
   $("#past-add").disabled = !n;
+  const all = document.querySelectorAll("#past-body input[type=checkbox]").length;
+  if ($("#past-all")) $("#past-all").textContent = `Add all ${all}`;
 }
+const confirmMaybe = (n) => confirm(`"Add all" includes ${n} "maybe" result${n === 1 ? "" : "s"} listed under a similar name, not the exact name. Add ${n === 1 ? "it" : "them"} too?`);
+const pastCount = () => { const n = document.querySelectorAll("#past-body input:checked").length; $("#past-add").textContent = `Add ${n} result${n === 1 ? "" : "s"}`; $("#past-add").disabled = !n; };
 async function addPast() {
   const picks = [...document.querySelectorAll("#past-body input:checked")].map((x) => x.dataset.past.split(":").map(Number));
   if (!picks.length) return;
@@ -2561,6 +2565,18 @@ async function addPast() {
 if ($("#past-dialog")) {
   $("#past-body").addEventListener("change", () => { const n = document.querySelectorAll("#past-body input:checked").length; $("#past-add").textContent = `Add ${n} result${n === 1 ? "" : "s"}`; $("#past-add").disabled = !n; });
   $("#past-add").addEventListener("click", addPast);
+  // "Select all" on a group ticks (or, if all are ticked, unticks) that group; "Add all" ticks everything and adds.
+  $("#past-body").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pastsel]"); if (!b) return;
+    e.preventDefault();
+    const boxes = [...b.closest(".past-g").querySelectorAll("input[type=checkbox]")], on = !boxes.every((x) => x.checked);
+    boxes.forEach((x) => { x.checked = on; }); b.textContent = on ? "Clear all" : "Select all"; pastCount();
+  });
+  if ($("#past-all")) $("#past-all").addEventListener("click", () => {
+    const maybes = [...document.querySelectorAll("#past-body .past-maybe")].length;
+    if (maybes && !confirmMaybe(maybes)) return;
+    document.querySelectorAll("#past-body input[type=checkbox]").forEach((x) => { x.checked = true; }); pastCount(); addPast();
+  });
   $("#past-skip").addEventListener("click", () => $("#past-dialog").close());
 }
 /* ---------- All results tab (head admin + "Can see all results" coaches) ----------
