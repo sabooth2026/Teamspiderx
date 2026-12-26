@@ -218,7 +218,7 @@ function openTab(name) {
   lastInGroup[g] = name;
   setTimeout(groupState, 0);
   ({ inbox: loadInbox, roster: loadRoster, signups: loadSignups, events: loadEvents, pins: loadPins, tournaments: () => { loadTournaments(); loadRefreshLog(); }, photos: loadPhotos, coaches: loadCoaches, shop: loadShop, corner: loadCorner, logins: loadAccess,
-    teampage: loadRoster, challenges: loadRoster, prices: loadPrices, income: loadRoster, allres: loadAllRes, gear: loadGear, sendalert: loadSendAlert, members: loadMembers, stats: loadStats }[name] || (() => {}))();
+    teampage: loadRoster, challenges: loadRoster, prices: loadPrices, themes: loadThemes, income: loadRoster, allres: loadAllRes, gear: loadGear, sendalert: loadSendAlert, members: loadMembers, stats: loadStats }[name] || (() => {}))();
 }
 // A group opens the tab you last used in it (or its first tab).
 const lastInGroup = {};
@@ -4530,6 +4530,91 @@ async function loadRefreshLog() {
 }
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-rf-open]"); if (b) showResults(b.dataset.rfOpen); });
 
+
+/* ---------- Themes (Website → Themes): seasons + big-event countdowns, saved to site/themes (public read) ---------- */
+const TH_PRESETS = [["newyear", "🎆 New Year"], ["vegas", "🎰 Vegas lights"], ["lancaster", "🏹 Big target + snow"], ["nationals", "🇺🇸 Stars & stripes"], ["state", "⭐ Texas lone star"], ["custom", "🎯 Simple target"]];
+const TH_DEFAULT = { seasons: true, events: [
+  { id: "newyear-2027", on: true, name: "New Year 2027", preset: "newyear", start: "2027-01-01T00:00", end: "2027-01-01", days: 6, after: 1, clockLabel: "2027 starts in", liveLabel: "Happy New Year 2027!", doneLabel: "Happy New Year from Team SPIDERx",
+    ribbon: "Happy New Year from Team SPIDERx!", ticker: ["🎆 Happy New Year from all of us at Team SPIDERx", "🎯 New year, new goals: set yours in My Archers", "📅 First tournaments of 2027 are on the homepage"] },
+  { id: "vegas-2027", on: true, name: "The Vegas Shoot", preset: "vegas", start: "2027-03-11T08:00", end: "2027-03-14", days: 14, ribbon: "Vegas week: good luck, SPIDERx!", ticker: [] },
+  { id: "nationals-2027", on: true, name: "Target Nationals", preset: "nationals", start: "2027-08-12T08:00", end: "2027-08-15", days: 14, ribbon: "Westfield, Indiana", ticker: [] },
+  { id: "lancaster-2027", on: false, name: "Lancaster Classic", preset: "lancaster", start: "2027-01-21T08:00", end: "2027-01-24", days: 14, ribbon: "Check the dates, then turn on", ticker: [] },
+  { id: "state-2027", on: false, name: "TSAA State Indoor", preset: "state", start: "2027-03-06T08:00", end: "2027-03-07", days: 14, ribbon: "State week: good luck, archers!", ticker: [] }] };
+let themeCfg = null;
+async function loadThemes() {
+  if (!tournaments.length) try { const snap = await getDocs(query(collection(db, "tournaments"), orderBy("startDate", "desc"))); tournaments = snap.docs.map((d) => ({ id: d.id, ...d.data() })); } catch { /* */ }
+  try { const d = await getDoc(doc(db, "site", "themes")); themeCfg = d.exists() && d.data().json ? JSON.parse(d.data().json) : JSON.parse(JSON.stringify(TH_DEFAULT)); }
+  catch { themeCfg = JSON.parse(JSON.stringify(TH_DEFAULT)); }
+  renderThemes();
+}
+function thRow(e, i) {
+  const opt = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(t)}</option>`;
+  const tsel = `<option value="">None</option>` + tournaments.slice(0, 80).map((t) => opt(t.id, `${t.name} · ${t.startDate || ""}`, e.tid || "")).join("");
+  return `<section class="th-ed-ev${e.on === false ? " is-off" : ""}" data-th="${i}">
+    <div class="th-ed-top"><b>${esc(e.name || "New theme")}</b>
+      <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" data-k="on"${e.on === false ? "" : " checked"}> Turned on</label>
+      <a class="link-btn" href="index.html?theme=${encodeURIComponent(e.id)}" target="_blank" rel="noopener">Preview ↗</a>
+      <button type="button" class="link-btn danger" data-thdel="${i}">Remove</button></div>
+    <label class="th-wide">Name<input data-k="name" value="${esc(e.name || "")}" maxlength="60"></label>
+    <label>Look<select data-k="preset">${TH_PRESETS.map(([v, t]) => opt(v, t, e.preset || "custom")).join("")}</select></label>
+    <label>Main color <span><input type="color" data-k="color" value="${esc(e.color || "#000000")}" style="width:46px;height:30px;padding:0"> <span class="muted-s">${e.color ? "" : "(look's own)"}</span></span></label>
+    <label>Starts (first line)<input type="datetime-local" data-k="start" value="${esc(e.start || "")}"></label>
+    <label>Last day<input type="date" data-k="end" value="${esc(e.end || "")}"></label>
+    <label>Show it this many days before<input type="number" min="1" max="60" data-k="days" value="${esc(e.days ?? 14)}"></label>
+    <label>Keep "final" up this many days after<input type="number" min="0" max="14" data-k="after" value="${esc(e.after ?? 3)}"></label>
+    <label class="th-full">Ribbon text<input data-k="ribbon" value="${esc(e.ribbon || "")}" maxlength="120" placeholder="Good luck, SPIDERx!"></label>
+    <label class="th-full">Ticker lines while it's on (one per line)<textarea data-k="ticker" rows="3" maxlength="1500" placeholder="⏰ Flight B check-in 1:15 PM&#10;📣 Team dinner 7 PM">${esc((e.ticker || []).join("\n"))}</textarea></label>
+    <label class="th-wide">Linked tournament (adds its top-3 SPIDERx finishes to the ticker)<select data-k="tid">${tsel}</select></label>
+    <label class="th-wide">"Details" link (optional)<input data-k="link" value="${esc(e.link || "")}" placeholder="https://… or events.html"></label>
+    <label class="th-full">Official logo image link (only with the organizer's OK)<input data-k="logo" value="${esc(e.logo || "")}" placeholder="https://…/logo.png"></label>
+  </section>`;
+}
+function renderThemes() {
+  $("#th-seasons").checked = themeCfg.seasons !== false;
+  $("#th-list").innerHTML = (themeCfg.events || []).map(thRow).join("") || `<p class="muted-s">No event themes yet.</p>`;
+}
+function readThemes() {
+  const evs = [...document.querySelectorAll("#th-list [data-th]")].map((sec) => {
+    const e = { ...(themeCfg.events[+sec.dataset.th] || {}) };
+    sec.querySelectorAll("[data-k]").forEach((el) => {
+      const k = el.dataset.k;
+      if (k === "on") e.on = el.checked;
+      else if (k === "ticker") e.ticker = el.value.split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 12);
+      else if (k === "days" || k === "after") e[k] = Math.max(0, Math.min(60, parseInt(el.value, 10) || 0));
+      else if (k === "color") { if (el.value && el.value !== "#000000") e.color = el.value; else delete e.color; }
+      else { const v = el.value.trim(); if (v) e[k] = v; else delete e[k]; }
+    });
+    if (!e.id) e.id = (String(e.name || "theme").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "theme") + "-" + Date.now().toString(36);
+    return e;
+  });
+  return { seasons: $("#th-seasons").checked, events: evs };
+}
+if ($("#panel-themes")) {
+  $("#th-add").addEventListener("click", () => {
+    themeCfg = readThemes();
+    themeCfg.events.push({ id: "", on: false, name: "New theme", preset: "custom", start: "", end: "", days: 14, ribbon: "", ticker: [] });
+    renderThemes();
+    $("#th-list").lastElementChild.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+  $("#th-list").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-thdel]"); if (!b) return;
+    themeCfg = readThemes(); themeCfg.events.splice(+b.dataset.thdel, 1); renderThemes(); $("#th-msg").textContent = "Not saved yet";
+  });
+  $("#panel-themes").addEventListener("input", () => { $("#th-msg").textContent = "Not saved yet"; });
+  $("#th-save").addEventListener("click", async () => {
+    const cfg = readThemes();
+    const bad = cfg.events.find((x) => x.on !== false && (!x.start || !x.name));
+    if (bad) { flash("Each theme that's turned on needs a name and a start.", "err"); return; }
+    $("#th-save").disabled = true;
+    try {
+      await setDoc(doc(db, "site", "themes"), { json: JSON.stringify(cfg), updatedAt: serverTimestamp(), updatedBy: auth.currentUser.email });
+      themeCfg = cfg; renderThemes(); $("#th-msg").textContent = "Saved. Live on the site now.";
+      try { localStorage.setItem("spx-themes", JSON.stringify(cfg)); } catch { /* */ }
+      if (window.SPX_THEME_APPLY) window.SPX_THEME_APPLY(cfg);
+    } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+    $("#th-save").disabled = false;
+  });
+}
 /* ---------- Saves that didn't go through ----------
    When a family's save in My Archers is refused, My Archers writes savefails/{id} (who, what, which archers, the error).
    Coaches see the last 14 days here and in the Inbox, so a problem shows up the same day. Clear removes one. */
