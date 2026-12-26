@@ -75,7 +75,7 @@
     var host = document.querySelector(".hero") || document.querySelector("main .page-head");
     if (host) {
       var art = document.createElement("div"); art.className = "th-art"; art.setAttribute("aria-hidden", "true");
-      art.innerHTML = '<svg viewBox="0 0 680 300" preserveAspectRatio="xMaxYMid slice">' + p.art + "</svg>" + (e && e.logo ? '<img class="th-logo" src="' + esc(e.logo) + '" alt="">' : "");
+      art.innerHTML = '<svg viewBox="0 0 680 300" preserveAspectRatio="xMaxYMin meet">' + p.art + "</svg>" + (e && e.logo ? '<img class="th-logo" src="' + esc(e.logo) + '" alt="">' : "");
       host.classList.add("th-host");
       var shade = host.querySelector(".hero-shade");
       if (shade) shade.after(art); else host.insertBefore(art, host.firstChild);
