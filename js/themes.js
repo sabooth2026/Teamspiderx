@@ -108,8 +108,14 @@
       var t = Date.now(), name = esc(e.name || "Big event");
       if (t < st.getTime()) {
         var ms = st.getTime() - t, d = Math.floor(ms / DAY), h = Math.floor(ms % DAY / 36e5), m = Math.floor(ms % 36e5 / 6e4), s = Math.floor(ms % 6e4 / 1e3);
-        rib.innerHTML = '<div class="wrap th-rib-in"><span>' + p.emoji + " <b>" + name + "</b> · " + esc(fmtRange(e)) + (e.ribbon ? '<span class="th-rib-note"> · ' + esc(e.ribbon) + "</span>" : "") + '</span><span class="th-cd"><span>' + d + "<i>D</i></span><span>" + two(h) + "<i>H</i></span><span>" + two(m) + "<i>M</i></span><span>" + two(s) + "<i>S</i></span></span>" + (link ? '<a class="th-go" href="' + link + '">Details ›</a>' : "") + "</div>";
-        if (clock) clock.innerHTML = '<p class="th-clock-h">' + esc(e.clockLabel || (e.name + " starts in")) + '</p><div class="th-clock-n"><span><b>' + two(d) + "</b><small>Days</small></span><span><b>" + two(h) + "</b><small>Hours</small></span><span><b>" + two(m) + "</b><small>Min</small></span><span class=\"is-s\"><b>" + two(s) + "</b><small>Sec</small></span></div>";
+        // Build once; after that only the numbers change (no redraw of the ribbon, so nothing flickers).
+        if (!rib.querySelector(".th-cd")) {
+          rib.innerHTML = '<div class="wrap th-rib-in"><span>' + p.emoji + " <b>" + name + "</b> · " + esc(fmtRange(e)) + (e.ribbon ? '<span class="th-rib-note"> · ' + esc(e.ribbon) + "</span>" : "") + '</span><span class="th-cd"><span><b data-n="d"></b><i>D</i></span><span><b data-n="h"></b><i>H</i></span><span><b data-n="m"></b><i>M</i></span><span><b data-n="s"></b><i>S</i></span></span>' + (link ? '<a class="th-go" href="' + link + '">Details ›</a>' : "") + "</div>";
+          if (clock) clock.innerHTML = '<p class="th-clock-h">' + esc(e.clockLabel || (e.name + " starts in")) + '</p><div class="th-clock-n"><span><b data-n="d"></b><small>Days</small></span><span><b data-n="h"></b><small>Hours</small></span><span><b data-n="m"></b><small>Min</small></span><span class="is-s"><b data-n="s"></b><small>Sec</small></span></div>';
+        }
+        var vals = { d: String(d), h: two(h), m: two(m), s: two(s) };
+        [rib, clock].forEach(function (box) { if (box) box.querySelectorAll("[data-n]").forEach(function (n) { var v = vals[n.getAttribute("data-n")]; if (n.textContent !== v) n.textContent = v; }); });
+        if (clock) clock.querySelector('[data-n="d"]').textContent = two(d);
       } else if (t <= en.getTime()) {
         var L = tickerLines(); if (!L.length) L = [p.emoji + " " + (e.name || "") + " is on now. Go SPIDERx!"];
         var run = L.map(esc).join(' <i class="th-dot">•</i> ');
