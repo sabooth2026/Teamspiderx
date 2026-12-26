@@ -2887,3 +2887,6 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 .th-ed-top b { font: 800 20px var(--display); text-transform: uppercase; flex: 1; }
 .th-sw { width: 18px; height: 18px; border-radius: 5px; display: inline-block; vertical-align: middle; border: 1px solid #ffffff33; }
 @media (max-width: 800px) { .th-ed-ev { grid-template-columns: 1fr 1fr; } }
+/* keep hero art up in the corner, light, so it doesn't sit on the archer in the photo */
+.hero .th-art svg { width: min(44%, 560px); height: 62%; top: 4%; right: 1%; opacity: .55; }
+@media (max-width: 760px) { .hero .th-art svg { width: 70%; height: 40%; opacity: .45; } }
