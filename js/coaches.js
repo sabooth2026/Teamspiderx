@@ -3110,11 +3110,19 @@ function resultsDiff(before, after) {
   const rowsOf = (p) => (p && p.sections || []).flatMap((s) => (s.rows || []).map((r) => ({ ...r, sec: s.name })));
   const was = rowsOf(before), now = rowsOf(after);
   const k = (r) => `${r.sec}|${r.name}|${r.cat || ""}`;
-  const old = new Map(was.map((r) => [k(r), r])), oldNames = new Set(was.map((r) => r.name)), newNames = new Set(now.map((r) => r.name));
+  const oldNames = new Set(was.map((r) => r.name)), newNames = new Set(now.map((r) => r.name));
   const place = (r) => r.finish || (r.rank ? String(r.rank) : "");
   const d = { added: [], scores: [], places: [], gone: [] };
+  // The same archer can be listed twice in one round and category (signed up twice): pair identical rows first,
+  // then the rest in order, so the two rows aren't compared with each other on every refresh.
+  const same = (a, b) => (Number(a.total) || 0) === (Number(b.total) || 0) && (Number(a.inner) || 0) === (Number(b.inner) || 0) && place(a) === place(b);
+  const pool = new Map();
+  for (const r of was) { const l = pool.get(k(r)) || []; l.push(r); pool.set(k(r), l); }
+  const pair = new Map();
+  for (const r of now) { const l = pool.get(k(r)); const i = l ? l.findIndex((o) => same(o, r)) : -1; if (i >= 0) pair.set(r, l.splice(i, 1)[0]); }
+  for (const r of now) { if (pair.has(r)) continue; const l = pool.get(k(r)); if (l && l.length) pair.set(r, l.shift()); }
   for (const r of now) {
-    const o = old.get(k(r));
+    const o = pair.get(r);
     if (!o) { if (!oldNames.has(r.name)) d.added.push(r); continue; }
     if ((Number(r.total) || 0) !== (Number(o.total) || 0) || (Number(r.inner) || 0) !== (Number(o.inner) || 0)) d.scores.push({ r, o });
     if (place(r) !== place(o) && place(r)) d.places.push({ r, o });
