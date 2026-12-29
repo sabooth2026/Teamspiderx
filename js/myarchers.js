@@ -2903,7 +2903,7 @@ const FIN_STEPS = { birth: "🎂 Birthday", state: "📍 Home state", wa: "💬 
 function finMissing(a) {
   if (!a || a.parentArcher || coachHome) return [];
   return [!/^\d{4}-\d{2}-\d{2}$/.test(String(a.birthDate || "")) && "birth", !stateCode(a.state) && "state",
-    !waList(a).length && "wa", !(Array.isArray(a.memNums) && a.memNums.some((m) => m && m.num)) && "mem"].filter(Boolean);
+    !waList(a).length && "wa"].filter(Boolean);
 }
 const finLater = (a) => { try { return sessionStorage.getItem("spx-fin-later-" + a.id) === "1"; } catch { return false; } };
 const finOn = (a) => !coachView && finMissing(a).length > 0 && !finLater(a);
@@ -2912,7 +2912,7 @@ function finishCard(a) {
   if (!miss.length) return "";
   if (coachView) return `<div class="pa-fin pa-fin-coach"><b>📝 ${esc(a.firstName)} is missing: ${miss.map((k) => FIN_STEPS[k].replace(/^\S+\s/, "").toLowerCase()).join(", ")}</b><p class="muted-s">The family sees a "Finish ${esc(a.firstName)}'s info" card here.</p></div>`;
   if (finLater(a)) return "";
-  const all = ["birth", "state", "wa", "mem"], done = all.length - miss.length;
+  const all = ["birth", "state", "wa"], done = all.length - miss.length;
   const others = kids.filter((k) => k.id !== a.id && finMissing(k).length);
   const why = { birth: "sets the age division", state: "flag on the player card", wa: "team updates", mem: "so results match" };
   return `<section class="pa-fin" aria-label="Finish ${esc(a.firstName)}'s info">
