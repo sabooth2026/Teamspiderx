@@ -4524,7 +4524,7 @@ $("#dl-go").addEventListener("click", async () => {
   const q = (v) => { const s = v == null ? "" : String(v); return /[",\n\r]/.test(s) || /^[=+\-@]/.test(s) ? `"${(/^[=+\-@]/.test(s) ? "'" : "") + s.replace(/"/g, '""')}"` : s; };
   const lines = [["Tournament", "Year", "Start", "End", "Location", "Round", "Archer", "Category", "Place", "Of", "Score", "Xs / inner", "10s", "Arrows", "Round scores", "Team SPIDERx"].join(",")];
   if (!roster.length) await loadRoster().catch(() => {});
-  const ours = new Set(roster.map((a) => nameKey(a.firstName, a.lastName)));
+  const ours = new Set(roster.flatMap((a) => [nameKey(a.firstName, a.lastName), ...(a.resAlias || []).map((x) => nameKey(x, ""))]));
   const picked = tournaments.filter((t) => dlPicked.has(t.id)).sort((a, b) => (a.startDate || "").localeCompare(b.startDate || ""));
   let rows = 0, i = 0;
   try {
@@ -4535,7 +4535,7 @@ $("#dl-go").addEventListener("click", async () => {
         const r = fatRow(o), br = !!s.bracket;
         lines.push([t.name, (t.startDate || "").slice(0, 4), t.startDate || "", t.endDate || "", t.location || "", s.name, r.name, r.cat,
           r.finish || (r.rank ? ordinal(r.rank) : ""), r.of || "", r.total || "", br ? "" : r.inner || "", br ? "" : r.tens || "", br || r.arrows <= 1 ? "" : r.arrows,
-          Array.isArray(r.rs) ? r.rs.map((x) => x[0]).join(" + ") : "", ours.has(r.key || nameKey(r.name, "")) ? "Yes" : ""].map(q).join(","));
+          Array.isArray(r.rs) ? r.rs.map((x) => x[0]).join(" + ") : "", ours.has(nameKey(r.name, "")) ? "Yes" : ""].map(q).join(","));
         rows++;
       }
     }
