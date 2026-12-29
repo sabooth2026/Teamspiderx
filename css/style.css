@@ -2924,3 +2924,12 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 .pa-fin-done { text-align: center; display: flex; flex-direction: column; gap: 8px; align-items: center; }
 .pa-al-fin { width: 100%; background: linear-gradient(90deg, rgba(245, 158, 11, .14), transparent 70%); border: 0; color: inherit; text-align: left; cursor: pointer; font: inherit; }
 .pa-al-fin > i { background: #3a2606; }
+/* Download full results dialog */
+#dl-dialog{width:min(620px,94vw)}
+.dl-tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.dl-tools input{flex:1;min-width:180px}
+.dl-list{list-style:none;margin:0;padding:0;max-height:50vh;overflow:auto;border:1px solid var(--line,#333);border-radius:10px}
+.dl-list li{padding:8px 12px;border-bottom:1px solid var(--line,#333)}
+.dl-list li:last-child{border-bottom:0}
+.dl-list label{display:flex;gap:8px;align-items:baseline;cursor:pointer}
+.dl-list label .muted-s{margin-left:auto;white-space:nowrap}
