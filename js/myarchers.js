@@ -3106,8 +3106,10 @@ function cvPlace(h) {
   if (/ of /.test(p) || !h.of) return p;
   return /^(gold|silver|bronze)$/i.test(p) && h.rank ? `${p} · ${ordinal(h.rank)} of ${h.of}` : `${p} of ${h.of}`;
 }
+// Points possible for a result (rounds × round max), fixed up when a total is bigger than the rounds counted (a 1440 read as 720).
+const cvOut = (h) => { let o = h.rounds && h.rmax ? h.rounds * h.rmax : null; if (o && h.score > o) o = h.program === "outdoor" ? (h.score <= 1440 ? 1440 : null) : (h.score <= 1200 ? 1200 : null); return o; };
 function cvRound(h) {
-  const out = h.rounds && h.rmax ? h.rounds * h.rmax : null;
+  const out = cvOut(h);
   return out === 720 ? "720 round" : out === 1440 ? "1440 round" : out === 360 ? "36 arrows" : out ? `out of ${out}` : "";
 }
 function cvPbLabel(prog, out) {
@@ -3119,7 +3121,7 @@ function compileCV(a, hist, cfg) {
   const sc = hist.filter((h) => h.score && !h.live);
   const usa = sc.filter((h) => h.org === "usa");
   const indoor = usa.filter((h) => h.program === "indoor" && /indoor\s+national/i.test(h.name)).slice(0, 10)
-    .map((h) => ({ y: (h.date || "").slice(0, 4), ev: cvEv(h.name), div: h.cat, score: h.score, outOf: h.rounds && h.rmax ? h.rounds * h.rmax : null, place: cvPlace(h) }));
+    .map((h) => ({ y: (h.date || "").slice(0, 4), ev: cvEv(h.name), div: h.cat, score: h.score, outOf: cvOut(h), place: cvPlace(h) }));
   const big = (h) => /national|u\.?\s?s\.?\s+open|usat|\bworld|junior dream|olympic/i.test(h.name);
   const outdoor = usa.filter((h) => h.program === "outdoor").sort((x, y) => (big(y) - big(x)) || (y.date || "").localeCompare(x.date || "")).slice(0, 10)
     .sort((x, y) => (y.date || "").localeCompare(x.date || ""))
@@ -3130,8 +3132,8 @@ function compileCV(a, hist, cfg) {
     .map((h) => ({ d: cvMon(h.date), ev: cvEv(h.name), div: h.cat, score: h.score, place: cvPlace(h) }));
   // Personal bests: the best total for each standard USA Archery / state round, most-shot rounds first.
   const groups = new Map();
-  for (const h of sc.filter((x) => (x.org === "usa" || x.org === "tsaa") && x.rounds && x.rmax && x.exact !== false)) {
-    const out = h.rounds * h.rmax, k = `${h.program}|${out}`;
+  for (const h of sc.filter((x) => (x.org === "usa" || x.org === "tsaa") && cvOut(x))) {
+    const out = cvOut(h), k = `${h.program}|${out}`;
     const g = groups.get(k) || { prog: h.program, out, n: 0, best: null }; g.n++;
     if (!g.best || h.score > g.best.score) g.best = h;
     groups.set(k, g);
@@ -3143,7 +3145,7 @@ function compileCV(a, hist, cfg) {
   let chart = null;
   if (main) {
     const by = new Map();
-    for (const h of sc.filter((x) => (x.org === "usa" || x.org === "tsaa") && x.program === main.prog && x.rounds * x.rmax === main.out)) {
+    for (const h of sc.filter((x) => (x.org === "usa" || x.org === "tsaa") && x.program === main.prog && cvOut(x) === main.out)) {
       const y = +(h.date || "").slice(0, 4); if (y && (!by.has(y) || h.score > by.get(y))) by.set(y, h.score);
     }
     const pts = [...by.entries()].sort((x, y) => x[0] - y[0]).slice(-6);
