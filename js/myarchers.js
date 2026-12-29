@@ -3095,7 +3095,7 @@ const CV_DEFAULT = { honors: true, indoor: true, outdoor: true, natpod: true, st
 const CV_SECTIONS = [["honors", "World & national titles and records"], ["indoor", "Indoor Nationals scores"], ["outdoor", "USA Archery outdoor scores"], ["natpod", "National top-3 finishes"], ["state", "State top-3 finishes"], ["s3da", "S3DA results"], ["nfaa", "NFAA results (incl. Vegas Shoot)"], ["pbs", "Personal bests"], ["chart", "Score progress chart"], ["other", "Lancaster & other big events"], ["photo", "Player photo"], ["coach", "Coach reference"], ["videos", "Video links"], ["usanum", "USA Archery member #"], ["contact", "Parent email"]];
 const cvCfg = new Map(); // rosterId -> settings (or {} when none saved yet)
 let cvMod = null;
-const cvLib = () => cvMod || (cvMod = import("./resume.js?v=3"));
+const cvLib = () => cvMod || (cvMod = import("./resume.js?v=4"));
 const cvAge = (a) => { const by = birthYearOf(a); return by ? new Date().getFullYear() - by : null; };
 const cvShowCard = (a) => !isAdultRec(a) && (cvAge(a) == null || cvAge(a) >= 13);
 const cvEv = (n) => String(n || "").replace(/\s*-\s*Combined Results\s*$/i, "").replace(/\s+/g, " ").trim();
@@ -3156,11 +3156,12 @@ function compileCV(a, hist, cfg) {
   }
   const gl = [...groups.values()].sort((x, y) => y.n - x.n).slice(0, 4).sort((x, y) => (x.prog === y.prog ? x.out - y.out : x.prog === "indoor" ? -1 : 1));
   const pbs = gl.map((g) => ({ v: g.best.score, l: cvPbLabel(g.prog, g.out) + (g.prog === "outdoor" && cvDist(g.best.cat, g.best.date) ? ` · ${cvDist(g.best.cat, g.best.date)}` : ""), d: cvMon(g.best.date) }));
-  // Chart: best score per year, in the round with the most years of scores (outdoor 720 wins a tie).
-  const yearsOf = (g) => { const by = new Map(); for (const h of sc.filter((x) => (x.org === "usa" || x.org === "tsaa") && x.program === g.prog && cvOut(x) === g.out)) { const y = +(h.date || "").slice(0, 4); if (y && (!by.has(y) || h.score > by.get(y))) by.set(y, h.score); } return [...by.entries()].sort((x, y) => x[0] - y[0]).slice(-6); };
+  // Chart: outdoor only. Best score each year in the outdoor round with the most years of scores (720 wins a tie),
+  // with the distance shot that year (it changes as the archer moves up an age class).
+  const yearsOf = (g) => { const by = new Map(); for (const h of sc.filter((x) => (x.org === "usa" || x.org === "tsaa") && x.program === "outdoor" && cvOut(x) === g.out)) { const y = +(h.date || "").slice(0, 4); if (y && (!by.has(y) || h.score > by.get(y).score)) by.set(y, h); } return [...by.entries()].sort((x, y) => x[0] - y[0]).slice(-6).map(([y, h]) => [y, h.score, cvDist(h.cat, h.date)]); };
   let chart = null, bestN = 1;
-  for (const g of [...groups.values()].sort((x, y) => (y.prog === "outdoor" && y.out === 720) - (x.prog === "outdoor" && x.out === 720))) {
-    const pts = yearsOf(g); if (pts.length > bestN) { bestN = pts.length; chart = { label: `best ${cvPbLabel(g.prog, g.out)}`, pts }; }
+  for (const g of [...groups.values()].filter((g) => g.prog === "outdoor").sort((x, y) => (y.out === 720) - (x.out === 720))) {
+    const pts = yearsOf(g); if (pts.length > bestN) { bestN = pts.length; chart = { label: `${g.out === 720 ? "720 round" : g.out === 1440 ? "1440 round" : `out of ${g.out}`}`, pts }; }
   }
   // Titles & records first on the page: world records, world titles, national records, national titles
   // (records come from the roster, set by coaches; titles come from 1st places in the results, as on the player card).

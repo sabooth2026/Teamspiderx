@@ -44,12 +44,12 @@ export const CV_CSS = `
 function chartSVG(c) {
   const pts = (c && c.pts) || [];
   if (pts.length < 2) return "";
-  const W = 300, H = 92, ys = pts.map((p) => p[1]), lo = Math.min(...ys), hi = Math.max(...ys), span = Math.max(1, hi - lo);
-  const x = (i) => 14 + (i * (W - 28)) / (pts.length - 1), y = (v) => 70 - ((v - lo) / span) * 56;
+  const W = 300, H = 106, ys = pts.map((p) => p[1]), lo = Math.min(...ys), hi = Math.max(...ys), span = Math.max(1, hi - lo);
+  const x = (i) => 16 + (i * (W - 32)) / (pts.length - 1), y = (v) => 66 - ((v - lo) / span) * 52;
   const line = pts.map((p, i) => `${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ");
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="${esc(c.label)}: best score each year">
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="${esc(c.label)}: best score each year, with distance">
     <polyline fill="none" stroke="#C8102E" stroke-width="2.5" points="${line}"/>
-    ${pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="3" fill="#C8102E"/><text x="${x(i).toFixed(1)}" y="${(y(p[1]) - 6).toFixed(1)}" font-size="8.5" text-anchor="middle" fill="#333">${num(p[1])}</text><text x="${x(i).toFixed(1)}" y="${H - 4}" font-size="8.5" text-anchor="middle" fill="#777">${p[0]}</text>`).join("")}
+    ${pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="3" fill="#C8102E"/><text x="${x(i).toFixed(1)}" y="${(y(p[1]) - 6).toFixed(1)}" font-size="8.5" text-anchor="middle" fill="#333">${num(p[1])}</text><text x="${x(i).toFixed(1)}" y="${H - 16}" font-size="8.5" text-anchor="middle" fill="#777">${p[0]}</text>${p[2] ? `<text x="${x(i).toFixed(1)}" y="${H - 5}" font-size="8.5" font-weight="700" text-anchor="middle" fill="#C8102E">${esc(p[2])}</text>` : ""}`).join("")}
   </svg>`;
 }
 
@@ -77,7 +77,7 @@ export function cvHTML(d) {
   const honors = s.honors && d.honors && d.honors.length ? `<section class="cvp-sec cvp-hon"><h3>Titles &amp; records</h3><ul>${d.honors.map((h) =>
     `<li class="cvp-hon-${h.lv}"><span class="cvp-hi" aria-hidden="true">${h.kind === "record" ? (h.lv === "world" ? "🌎" : "★") : h.lv === "world" ? "🌎" : "🥇"}</span><span><b>${esc(h.b)}</b>${h.t ? ` · ${esc(h.t)}` : ""}</span></li>`).join("")}</ul></section>` : "";
   const pbs = s.pbs && d.pbs && d.pbs.length ? sec("Personal bests", `<div class="cvp-pb">${d.pbs.slice(0, 4).map((p) => `<div><b>${num(p.v)}</b><span>${esc(p.l)} · ${esc(p.d)}</span></div>`).join("")}</div>`) : "";
-  const chart = s.chart && d.chart && d.chart.pts && d.chart.pts.length > 1 ? `<section class="cvp-sec"><h3>Score progress · ${esc(d.chart.label)}</h3>${chartSVG(d.chart)}</section>` : "";
+  const chart = s.chart && d.chart && d.chart.pts && d.chart.pts.length > 1 ? `<section class="cvp-sec"><h3>Outdoor score progress · ${esc(d.chart.label)}</h3>${chartSVG(d.chart)}</section>` : "";
   const vids = (d.videos || []).map(safeUrl).filter(Boolean);
   const coach = (s.coach && d.coachNote) || (s.videos && vids.length) ? `<section class="cvp-sec"><h3>${s.coach && d.coachNote ? "Coach reference" : "Video"}</h3>
     ${s.coach && d.coachNote ? `<p class="cvp-note">“${esc(d.coachNote)}”</p><div class="cvp-kv"><b>Coach</b><span>${esc(d.coachName || "Team SPIDERx coach")}, ${esc(d.team || "Team SPIDERx")} <span class="cvp-ok">✓ Verified by coach</span></span></div>` : ""}
