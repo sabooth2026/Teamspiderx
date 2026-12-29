@@ -3205,8 +3205,8 @@ function resumeCard(a) {
   if (!cvShowCard(a)) return "";
   if (!cvCfg.has(a.id)) { loadCv(a); }
   const cfg = cvCfg.get(a.id) || {};
-  return `<section class="pa-cv" id="pa-cv-${esc(a.id)}" aria-label="College archery resume">
-    <b class="pa-cv-t">🎓 College archery resume</b>
+  return `<section class="pa-cv" id="pa-cv-${esc(a.id)}" aria-label="Archery Resume">
+    <b class="pa-cv-t">🎓 Archery Resume</b>
     <p class="muted-s">One page with ${esc(a.firstName)}'s Indoor Nationals, USA Archery outdoor and state podium results, ready for college coaches.</p>
     <div class="pa-cv-acts"><button type="button" class="btn btn-red btn-sm" data-cvopen="${esc(a.id)}">${cfg.at ? "Edit resume" : "Build resume"} →</button>
       <button type="button" class="btn btn-outline btn-sm" data-cvprev="${esc(a.id)}">Preview</button></div>
@@ -3222,7 +3222,7 @@ function cvDraw() {
   const link = c.token ? `${location.origin}/resume.html?t=${c.token}` : "";
   const canEdit = true; // everyone who sees this archer here is family or a coach (the database checks too)
   dlg.innerHTML = `<form class="pa-sheet-in pa-cv-form" novalidate>
-    <div class="pa-sheet-h"><b class="pa-fin-title">🎓 ${esc(a.firstName)}'s resume</b><button type="button" class="link-btn" data-cvclose>Close</button></div>
+    <div class="pa-sheet-h"><b class="pa-fin-title">🎓 ${esc(a.firstName)}'s Archery Resume</b><button type="button" class="link-btn" data-cvclose>Close</button></div>
     ${canEdit ? `<label class="field"><span>High school graduation year</span><select name="grad"><option value="">Not set</option>${Array.from({ length: 8 }, (_, i) => y + i).map((n) => `<option${String(c.grad) === String(n) ? " selected" : ""}>${n}</option>`).join("")}</select></label>
     <p class="pa-lab" style="margin:14px 0 4px">What goes on it</p>
     <div class="pa-cv-tg">${CV_SECTIONS.map(([k, t]) => `<label class="pa-al-row"><span><b>${t}</b><small>${k in cnt ? (cnt[k] ? `${cnt[k]} found · filled in automatically` : "None found yet") : k === "coach" ? (c.coachNote ? "✓ Your coach added a note" : "A coach adds this") : k === "videos" ? "Add links below" : k === "usanum" ? (d.usa || show.usanum ? "From the membership numbers" : "From the membership numbers") : k === "contact" ? "Off unless you want colleges to email you" : k === "photo" ? "The player card photo" : "Off to start"}</small></span><input type="checkbox" class="pa-al-sw" name="cv-${k}"${show[k] ? " checked" : ""}></label>`).join("")}</div>
