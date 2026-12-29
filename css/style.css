@@ -2896,3 +2896,31 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 .ph-paste { margin: 10px 0; background: #111; border: 1px solid #262626; border-radius: 10px; padding: 10px 12px; }
 .ph-paste textarea { width: 100%; margin: 8px 0; background: #000; color: #fff; border: 1px solid #333; border-radius: 8px; padding: 8px; font: inherit; }
 .ph-sum { margin: 6px 0; }
+/* 📝 Finish your archer's info (My Archers) */
+.pa-fin { background: linear-gradient(135deg, #3a2606, #1a1206); border: 1px solid #F59E0B; border-radius: 14px; padding: 16px 18px; margin: 0 0 16px; }
+.pa-fin-coach { background: #1a1206; }
+.pa-fin-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.pa-fin-h b { font: 800 22px/1.1 var(--display); text-transform: uppercase; }
+.pa-fin-bar { height: 8px; border-radius: 4px; background: #2a2a2a; margin: 10px 0 8px; overflow: hidden; max-width: 420px; }
+.pa-fin-bar span { display: block; height: 100%; background: #F59E0B; border-radius: 4px; }
+.pa-fin-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px 16px; font-size: 14.5px; }
+.pa-fin-list li::before { display: inline-block; width: 18px; }
+.pa-fin-list li.ok { color: #7CE39A; } .pa-fin-list li.ok::before { content: "✓"; }
+.pa-fin-list li.no::before { content: "○"; color: #F59E0B; }
+.pa-fin-acts { display: flex; gap: 14px; align-items: center; margin-top: 12px; }
+.pa-fin-more { margin: 8px 0 0; }
+.pa-fin-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #F59E0B; margin-left: 6px; vertical-align: 2px; }
+.pa-fin-form { display: flex; flex-direction: column; gap: 10px; }
+.pa-fin-title { font: 800 22px/1 var(--display); text-transform: uppercase; }
+.pa-fin-steps { display: flex; gap: 6px; } .pa-fin-steps span { flex: 1; height: 5px; border-radius: 3px; background: #2a2a2a; }
+.pa-fin-steps span.on { background: #F59E0B; } .pa-fin-steps span.ok { background: #4ade80; }
+.pa-fin-step { margin: 4px 0 0; font-size: 17px; font-weight: 600; }
+.pa-fin-form .pa-wa-row { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 8px; }
+@media (max-width: 520px) { .pa-fin-form .pa-wa-row { grid-template-columns: 1fr 1fr; } .pa-fin-form .pa-wa-row label:last-child { grid-column: 1 / -1; } }
+.pa-fin-mn { display: grid; grid-template-columns: 110px 1fr; gap: 10px; align-items: center; }
+.pa-fin-mn input, .pa-fin-form select, .pa-fin-form input { background: #000; color: #fff; border: 1px solid #3a3a3a; border-radius: 8px; padding: 9px 10px; font: inherit; }
+.pa-fin-save { margin-top: 6px; }
+.pa-fin-x { align-self: center; }
+.pa-fin-done { text-align: center; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.pa-al-fin { width: 100%; background: linear-gradient(90deg, rgba(245, 158, 11, .14), transparent 70%); border: 0; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.pa-al-fin > i { background: #3a2606; }
