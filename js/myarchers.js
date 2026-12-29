@@ -3087,6 +3087,212 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && alertsLoaded) loadAlerts(); });
 
+/* ---------- College archery resume (🎓) ----------
+   resumes/{rosterId}: the family's choices (grad year, sections, videos, share-link id) + a coach's reference note.
+   cv/{linkId}: the compiled page that the private share link (resume.html?t=…) shows. Refreshed when the family
+   or a coach opens My Archers, so new tournament results show up by themselves. */
+const CV_DEFAULT = { indoor: true, outdoor: true, state: true, pbs: true, chart: true, other: false, coach: true, videos: true, contact: false, usanum: false, photo: true };
+const CV_SECTIONS = [["indoor", "Indoor Nationals scores"], ["outdoor", "USA Archery outdoor scores"], ["state", "State top-3 finishes"], ["pbs", "Personal bests"], ["chart", "Score progress chart"], ["other", "Vegas & other big events"], ["photo", "Player photo"], ["coach", "Coach reference"], ["videos", "Video links"], ["usanum", "USA Archery member #"], ["contact", "Parent email"]];
+const cvCfg = new Map(); // rosterId -> settings (or {} when none saved yet)
+let cvMod = null;
+const cvLib = () => cvMod || (cvMod = import("./resume.js?v=1"));
+const cvAge = (a) => { const by = birthYearOf(a); return by ? new Date().getFullYear() - by : null; };
+const cvShowCard = (a) => !isAdultRec(a) && (cvAge(a) == null || cvAge(a) >= 13);
+const cvEv = (n) => String(n || "").replace(/\s*-\s*Combined Results\s*$/i, "").replace(/\s+/g, " ").trim();
+const cvMon = (d) => { const x = parseYmd(d); return x ? x.toLocaleDateString("en-US", { month: "short", year: "numeric" }) : ""; };
+function cvPlace(h) {
+  const p = String(h.place || "").trim();
+  if (!p) return h.rank ? `${ordinal(h.rank)}${h.of ? ` of ${h.of}` : ""}` : "";
+  if (/ of /.test(p) || !h.of) return p;
+  return /^(gold|silver|bronze)$/i.test(p) && h.rank ? `${p} · ${ordinal(h.rank)} of ${h.of}` : `${p} of ${h.of}`;
+}
+function cvRound(h) {
+  const out = h.rounds && h.rmax ? h.rounds * h.rmax : null;
+  return out === 720 ? "720 round" : out === 1440 ? "1440 round" : out === 360 ? "36 arrows" : out ? `out of ${out}` : "";
+}
+function cvPbLabel(prog, out) {
+  if (prog === "indoor") return { 300: "18m · 30 arrows", 600: "18m · 60 arrows", 1200: "Indoor Nationals · 2 × 60" }[out] || `Indoor · out of ${out}`;
+  return { 720: "720 round", 1440: "1440 round", 360: "36 arrows" }[out] || `Outdoor · out of ${out}`;
+}
+function compileCV(a, hist, cfg) {
+  const show = { ...CV_DEFAULT, ...(cfg.show || {}) };
+  const sc = hist.filter((h) => h.score && !h.live);
+  const usa = sc.filter((h) => h.org === "usa");
+  const indoor = usa.filter((h) => h.program === "indoor" && /indoor\s+national/i.test(h.name)).slice(0, 10)
+    .map((h) => ({ y: (h.date || "").slice(0, 4), ev: cvEv(h.name), div: h.cat, score: h.score, outOf: h.rounds && h.rmax ? h.rounds * h.rmax : null, place: cvPlace(h) }));
+  const big = (h) => /national|u\.?\s?s\.?\s+open|usat|\bworld|junior dream|olympic/i.test(h.name);
+  const outdoor = usa.filter((h) => h.program === "outdoor").sort((x, y) => (big(y) - big(x)) || (y.date || "").localeCompare(x.date || "")).slice(0, 10)
+    .sort((x, y) => (y.date || "").localeCompare(x.date || ""))
+    .map((h) => ({ d: cvMon(h.date), ev: cvEv(h.name), div: h.cat, round: cvRound(h), score: h.score, place: cvPlace(h) }));
+  const state = sc.filter((h) => h.podium && h.rank && h.rank <= 3 && /\bstate\b/i.test(h.name) && !/united states/i.test(h.name)).slice(0, 10)
+    .map((h) => ({ y: (h.date || "").slice(0, 4), ev: cvEv(h.name), div: h.cat, rank: h.rank, score: h.score }));
+  const other = sc.filter((h) => ["vegas", "lancaster", "s3da", "nfaa"].includes(h.org) && /vegas|lancaster|national|sectional|championship/i.test(h.name)).slice(0, 8)
+    .map((h) => ({ d: cvMon(h.date), ev: cvEv(h.name), div: h.cat, score: h.score, place: cvPlace(h) }));
+  // Personal bests: the best total for each standard USA Archery / state round, most-shot rounds first.
+  const groups = new Map();
+  for (const h of sc.filter((x) => (x.org === "usa" || x.org === "tsaa") && x.rounds && x.rmax && x.exact !== false)) {
+    const out = h.rounds * h.rmax, k = `${h.program}|${out}`;
+    const g = groups.get(k) || { prog: h.program, out, n: 0, best: null }; g.n++;
+    if (!g.best || h.score > g.best.score) g.best = h;
+    groups.set(k, g);
+  }
+  const gl = [...groups.values()].sort((x, y) => y.n - x.n).slice(0, 4).sort((x, y) => (x.prog === y.prog ? x.out - y.out : x.prog === "indoor" ? -1 : 1));
+  const pbs = gl.map((g) => ({ v: g.best.score, l: cvPbLabel(g.prog, g.out), d: cvMon(g.best.date) }));
+  // Chart: best score per year in the round shot most often (outdoor 720 first, as college coaches look at it).
+  const main = groups.get("outdoor|720") && groups.get("outdoor|720").n >= 2 ? groups.get("outdoor|720") : [...groups.values()].sort((x, y) => y.n - x.n)[0];
+  let chart = null;
+  if (main) {
+    const by = new Map();
+    for (const h of sc.filter((x) => (x.org === "usa" || x.org === "tsaa") && x.program === main.prog && x.rounds * x.rmax === main.out)) {
+      const y = +(h.date || "").slice(0, 4); if (y && (!by.has(y) || h.score > by.get(y))) by.set(y, h.score);
+    }
+    const pts = [...by.entries()].sort((x, y) => x[0] - y[0]).slice(-6);
+    if (pts.length > 1) chart = { label: `best ${cvPbLabel(main.prog, main.out)}`, pts };
+  }
+  const usaNum = ((Array.isArray(a.memNums) ? a.memNums : []).find((m) => m && m.num && /usa/i.test(m.org || "")) || {}).num || "";
+  const latest = hist.find((h) => h.cat) || {};
+  return {
+    v: 1, name: `${a.firstName || ""} ${a.lastName || ""}`.trim(), first: a.firstName || "",
+    bow: bowLabel(bowOf(a.division) || latest.bow || "") || "", div: latest.cat || a.division || "", grad: cfg.grad || "",
+    home: stateName(a.state) || "", team: "Team SPIDERx", usa: show.usanum ? usaNum : "", photo: show.photo ? kidPhoto(a) : "",
+    email: show.contact ? String(a.loginEmail || a.parentEmail || "") : "",
+    coachNote: show.coach ? cfg.coachNote || "" : "", coachName: show.coach ? cfg.coachName || "" : "",
+    videos: show.videos ? (cfg.videos || []).filter((u) => /^https:\/\//i.test(u)).slice(0, 3) : [],
+    show, indoor, outdoor, state, other: show.other ? other : [], pbs, chart,
+    updated: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+  };
+}
+const cvSame = (x, y) => JSON.stringify({ ...x, updated: "" }) === JSON.stringify({ ...y, updated: "" });
+async function loadCv(a) {
+  if (cvCfg.has(a.id)) return cvCfg.get(a.id);
+  cvCfg.set(a.id, {});
+  try { const s = await getDoc(doc(db, "resumes", a.id)); if (s.exists()) cvCfg.set(a.id, s.data()); } catch { /* none yet */ }
+  const cfg = cvCfg.get(a.id);
+  // Keep the shared page in step with new results.
+  if (cfg.token) {
+    try {
+      const d = compileCV(a, historyFor(a), cfg), s = await getDoc(doc(db, "cv", cfg.token));
+      const old = s.exists() ? JSON.parse(s.data().json || "{}") : null;
+      if (!old || !cvSame(old, d)) await setDoc(doc(db, "cv", cfg.token), { rid: a.id, json: JSON.stringify(d), at: serverTimestamp() });
+    } catch { /* tries again next visit */ }
+  }
+  const box = document.getElementById("pa-cv-" + a.id); if (box) box.outerHTML = resumeCard(a);
+  return cfg;
+}
+function resumeCard(a) {
+  if (!cvShowCard(a)) return "";
+  if (!cvCfg.has(a.id)) { loadCv(a); }
+  const cfg = cvCfg.get(a.id) || {};
+  return `<section class="pa-cv" id="pa-cv-${esc(a.id)}" aria-label="College archery resume">
+    <b class="pa-cv-t">🎓 College archery resume</b>
+    <p class="muted-s">One page with ${esc(a.firstName)}'s Indoor Nationals, USA Archery outdoor and state podium results, ready for college coaches.</p>
+    <div class="pa-cv-acts"><button type="button" class="btn btn-red btn-sm" data-cvopen="${esc(a.id)}">${cfg.at ? "Edit resume" : "Build resume"} →</button>
+      <button type="button" class="btn btn-outline btn-sm" data-cvprev="${esc(a.id)}">Preview</button></div>
+    <p class="muted-s pa-cv-sub">${cfg.token ? "🔗 Share link is on · updates itself after every tournament" : "Updates itself after every tournament"}${cfg.coachNote ? " · ✓ coach reference added" : ""}</p>
+  </section>`;
+}
+let cvState = null;
+function cvDraw() {
+  const dlg = document.getElementById("pa-cv-dlg"); if (!dlg || !cvState) return;
+  const a = kids.find((k) => k.id === cvState.id); if (!a) return;
+  const c = cvState.cfg, show = { ...CV_DEFAULT, ...(c.show || {}) }, d = compileCV(a, historyFor(a), c), y = new Date().getFullYear();
+  const cnt = { indoor: d.indoor.length, outdoor: d.outdoor.length, state: d.state.length, pbs: d.pbs.length, chart: d.chart ? d.chart.pts.length : 0 };
+  const link = c.token ? `${location.origin}/resume.html?t=${c.token}` : "";
+  const canEdit = true; // everyone who sees this archer here is family or a coach (the database checks too)
+  dlg.innerHTML = `<form class="pa-sheet-in pa-cv-form" novalidate>
+    <div class="pa-sheet-h"><b class="pa-fin-title">🎓 ${esc(a.firstName)}'s resume</b><button type="button" class="link-btn" data-cvclose>Close</button></div>
+    ${canEdit ? `<label class="field"><span>High school graduation year</span><select name="grad"><option value="">Not set</option>${Array.from({ length: 8 }, (_, i) => y + i).map((n) => `<option${String(c.grad) === String(n) ? " selected" : ""}>${n}</option>`).join("")}</select></label>
+    <p class="pa-lab" style="margin:14px 0 4px">What goes on it</p>
+    <div class="pa-cv-tg">${CV_SECTIONS.map(([k, t]) => `<label class="pa-al-row"><span><b>${t}</b><small>${k in cnt ? (cnt[k] ? `${cnt[k]} found · filled in automatically` : "None found yet") : k === "coach" ? (c.coachNote ? "✓ Your coach added a note" : "A coach adds this") : k === "videos" ? "Add links below" : k === "usanum" ? (d.usa || show.usanum ? "From the membership numbers" : "From the membership numbers") : k === "contact" ? "Off unless you want colleges to email you" : k === "photo" ? "The player card photo" : "Off to start"}</small></span><input type="checkbox" class="pa-al-sw" name="cv-${k}"${show[k] ? " checked" : ""}></label>`).join("")}</div>
+    <p class="pa-lab" style="margin:14px 0 4px">Video links</p>
+    ${[0, 1].map((i) => `<label class="field"><span class="sr-only">Video link ${i + 1}</span><input name="vid${i}" type="url" inputmode="url" maxlength="300" placeholder="https://youtube.com/…" value="${esc((c.videos || [])[i] || "")}"></label>`).join("")}
+    ${coachView ? `<p class="pa-lab" style="margin:14px 0 4px">Coach reference (coaches only)</p>
+      <label class="field"><span>Your name</span><input name="coachName" maxlength="60" value="${esc(c.coachName || "")}" placeholder="Coach name"></label>
+      <label class="field"><span>A few sentences for college coaches</span><textarea name="coachNote" rows="3" maxlength="600">${esc(c.coachNote || "")}</textarea></label>` : c.coachNote ? `<p class="muted-s" style="margin-top:10px">✓ ${esc(c.coachName || "Your coach")} wrote: “${esc(c.coachNote)}”</p>` : ""}
+    <p class="join-error" data-cverr role="alert" hidden></p>
+    <div class="pa-cv-btns"><button class="btn btn-red" type="submit">Save</button>
+      <button type="button" class="btn btn-outline" data-cvpdf>⬇ PDF</button>
+      <button type="button" class="btn btn-outline" data-cvpreview>Preview</button></div>
+    <div class="pa-cv-share"><p class="pa-lab" style="margin:16px 0 4px">Share with college coaches</p>
+      ${link ? `<div class="pa-cv-link"><input readonly value="${esc(link)}" aria-label="Share link"><button type="button" class="btn btn-sm btn-red" data-cvcopy>Copy</button></div>
+        <p class="muted-s">Anyone with this link can see the resume. It isn't listed or searchable. <button type="button" class="link-btn" data-cvoff>Turn off link</button></p>`
+      : `<p class="muted-s">Make a private link to email or text to college coaches. It always shows the latest results.</p><button type="button" class="btn btn-outline btn-sm" data-cvon>🔗 Make share link</button>`}</div>`
+    : `<p class="muted">Only ${esc(a.firstName)}'s family and coaches can change this resume.</p><div class="pa-cv-btns"><button type="button" class="btn btn-outline" data-cvpreview>Preview</button></div>`}
+    <p class="muted-s" data-cvok hidden></p>
+  </form>`;
+}
+function cvFromForm() {
+  const f = document.querySelector("#pa-cv-dlg form"); if (!f || !f.elements.grad) return cvState.cfg;
+  const c = { ...cvState.cfg };
+  c.grad = /^\d{4}$/.test(f.elements.grad.value) ? f.elements.grad.value : "";
+  c.show = Object.fromEntries(CV_SECTIONS.map(([k]) => [k, !!(f.elements["cv-" + k] || {}).checked]));
+  c.videos = [0, 1].map((i) => String(f.elements["vid" + i].value || "").trim()).filter(Boolean);
+  if (coachView && f.elements.coachNote) { c.coachNote = f.elements.coachNote.value.trim().slice(0, 600); c.coachName = f.elements.coachName.value.trim().slice(0, 60); }
+  return c;
+}
+async function cvSave(c) {
+  const a = kids.find((k) => k.id === cvState.id);
+  const bad = (c.videos || []).find((u) => !/^https:\/\/\S+$/i.test(u));
+  if (bad) throw new Error("Video links need to start with https://");
+  const rec = { grad: c.grad || "", show: c.show || { ...CV_DEFAULT }, videos: (c.videos || []).slice(0, 3), token: c.token || "", by: String(viewer.email || "").toLowerCase(), at: serverTimestamp() };
+  if (coachView) { rec.coachNote = c.coachNote || ""; rec.coachName = c.coachName || ""; rec.coachBy = String(viewer.email || "").toLowerCase(); }
+  await setDoc(doc(db, "resumes", a.id), rec, { merge: true });
+  const saved = { ...cvState.cfg, ...rec, at: true };
+  if (saved.token) await setDoc(doc(db, "cv", saved.token), { rid: a.id, json: JSON.stringify(compileCV(a, historyFor(a), saved)), at: serverTimestamp() });
+  cvState.cfg = saved; cvCfg.set(a.id, saved);
+}
+async function cvWindow(a, c, print) {
+  const { cvHTML, CV_CSS } = await cvLib();
+  const w = window.open("", "_blank");
+  if (!w) return false;
+  const d = compileCV(a, historyFor(a), c);
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.name)} · Archery resume</title><meta name="viewport" content="width=device-width, initial-scale=1">
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>body{margin:0;background:#e9e9e9}.cvp{margin:16px auto;box-shadow:0 10px 40px #0002}.cv-bar{text-align:center;padding:12px;font:600 14px Inter,sans-serif}.cv-bar button{background:#C8102E;color:#fff;border:0;border-radius:8px;padding:9px 16px;font:700 14px Inter,sans-serif;cursor:pointer}${CV_CSS}</style></head>
+    <body><div class="cv-bar cv-noprint"><button onclick="print()">⬇ Save as PDF / Print</button></div>${cvHTML(d)}${print ? `<script>document.fonts&&document.fonts.ready?document.fonts.ready.then(()=>setTimeout(()=>print(),300)):setTimeout(()=>print(),800)<\/script>` : ""}</body></html>`);
+  w.document.close();
+  return true;
+}
+function openCv(id, previewOnly) {
+  const a = kids.find((k) => k.id === id); if (!a) return;
+  cvState = { id, cfg: { ...(cvCfg.get(id) || {}) } };
+  if (previewOnly) { cvWindow(a, cvState.cfg, false); return; }
+  let dlg = document.getElementById("pa-cv-dlg");
+  if (!dlg) {
+    dlg = document.createElement("dialog"); dlg.id = "pa-cv-dlg"; dlg.className = "pa-sheet";
+    const say = (m, bad) => { const x = dlg.querySelector(bad ? "[data-cverr]" : "[data-cvok]"), o = dlg.querySelector(bad ? "[data-cvok]" : "[data-cverr]"); if (o) o.hidden = true; if (x) { x.textContent = m; x.hidden = false; } };
+    dlg.addEventListener("click", async (e) => {
+      const a2 = kids.find((k) => k.id === cvState.id);
+      if (e.target.closest("[data-cvclose]")) { dlg.close(); render(); return; }
+      if (e.target.closest("[data-cvpreview]")) { if (!(await cvWindow(a2, cvFromForm(), false))) say("Your browser blocked the new window. Allow pop-ups for teamspiderx.com.", true); return; }
+      if (e.target.closest("[data-cvpdf]")) { if (!(await cvWindow(a2, cvFromForm(), true))) say("Your browser blocked the new window. Allow pop-ups for teamspiderx.com.", true); else say("In the print window, choose “Save as PDF”."); return; }
+      if (e.target.closest("[data-cvcopy]")) { const i = dlg.querySelector(".pa-cv-link input"); try { await navigator.clipboard.writeText(i.value); say("✓ Link copied."); } catch { i.select(); say("Press Ctrl+C (or ⌘C) to copy."); } return; }
+      const on = e.target.closest("[data-cvon]"), off = e.target.closest("[data-cvoff]");
+      if (on || off) {
+        const b = on || off; b.disabled = true;
+        try {
+          const c = cvFromForm();
+          if (on) { const r = crypto.getRandomValues(new Uint8Array(16)), A = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"; c.token = [...r].map((n) => A[n % A.length]).join(""); }
+          else { const t = c.token; c.token = ""; if (t) await deleteDoc(doc(db, "cv", t)); }
+          await cvSave(c); cvDraw(); say(on ? "✓ Share link made. Copy it and send it to college coaches." : "Share link turned off. Anyone who had it can no longer open the resume.");
+        } catch (ex) { b.disabled = false; say("Couldn't save: " + (ex && ex.message ? ex.message : "try again"), true); }
+      }
+    });
+    dlg.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const b = e.target.querySelector('button[type="submit"]'); b.disabled = true;
+      try { await cvSave(cvFromForm()); cvDraw(); say("✓ Saved."); }
+      catch (ex) { b.disabled = false; say(ex && ex.message && /https/.test(ex.message) ? ex.message : "Couldn't save. Check your connection and try again.", true); logSaveFail(ex); }
+    });
+    document.body.appendChild(dlg);
+  }
+  cvDraw(); dlg.showModal();
+}
+document.addEventListener("click", (e) => {
+  const o = e.target.closest("[data-cvopen]"); if (o) { openCv(o.dataset.cvopen); return; }
+  const p = e.target.closest("[data-cvprev]"); if (p) openCv(p.dataset.cvprev, true);
+});
+
 function render() {
   if (coachHome) return renderCoach();
   const a = kids[cur];
@@ -3195,7 +3401,7 @@ function render() {
 
       <div data-pt="trips">${tripsBlock()}</div>
       <div data-pt="family">${familyArchers()}</div>
-      <div data-pt="overview">${newBoxHTML()}${homeChalCard(a)}${yearStatsBlock(a, histAll)}${latestBlock(histAll)}</div>
+      <div data-pt="overview">${newBoxHTML()}${resumeCard(a)}${homeChalCard(a)}${yearStatsBlock(a, histAll)}${latestBlock(histAll)}</div>
       <section class="pa-sec" data-pt="goals" aria-labelledby="pa-glance-h">
         <div class="pa-sec-h"><h2 class="pa-h2" id="pa-glance-h">Goals &amp; challenges</h2></div>
         ${bowSwitch(bs)}
