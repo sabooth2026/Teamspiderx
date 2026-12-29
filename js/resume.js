@@ -54,15 +54,21 @@ export function cvHTML(d) {
   const sub = [d.bow, d.grad ? `High school class of ${d.grad}` : "", d.home].filter(Boolean).join(" · ");
   const chips = [d.div, s.usanum && d.usa ? `USA Archery #${d.usa}` : "", d.team].filter(Boolean);
   const sec = (title, inner) => `<section class="cvp-sec"><h3>${title}</h3>${inner}</section>`;
-  const none = (t) => `<p class="cvp-empty">${t}</p>`;
-  const indoor = s.indoor ? sec("USA Archery Indoor Nationals", d.indoor && d.indoor.length ? `<table><tr><th>Year</th><th>Event</th><th>Division</th><th class="n">Score</th><th>Place</th></tr>
-    ${d.indoor.map((r) => `<tr><td>${esc(r.y)}</td><td>${esc(r.ev)}</td><td>${esc(r.div)}</td><td class="n">${num(r.score)}${r.outOf ? ` <span style="color:#888">/ ${num(r.outOf)}</span>` : ""}</td><td>${esc(r.place)}</td></tr>`).join("")}</table>` : none("No Indoor Nationals results yet.")) : "";
-  const outdoor = s.outdoor ? sec("USA Archery outdoor", d.outdoor && d.outdoor.length ? `<table><tr><th>Date</th><th>Event</th><th>Division</th><th>Round</th><th class="n">Score</th><th>Place</th></tr>
-    ${d.outdoor.map((r) => `<tr><td style="white-space:nowrap">${esc(r.d)}</td><td>${esc(r.ev)}</td><td>${esc(r.div)}</td><td>${esc(r.round)}</td><td class="n">${num(r.score)}</td><td>${esc(r.place)}</td></tr>`).join("")}</table>` : none("No USA Archery outdoor results yet.")) : "";
-  const state = s.state ? sec("State top-3 finishes", d.state && d.state.length ? `<table><tr><th>Year</th><th>Event</th><th>Division</th><th>Place</th><th class="n">Score</th></tr>
-    ${d.state.map((r) => `<tr><td>${esc(r.y)}</td><td>${esc(r.ev)}</td><td>${esc(r.div)}</td><td style="white-space:nowrap">${medal(r.rank)}</td><td class="n">${num(r.score)}</td></tr>`).join("")}</table>` : none("No state podium finishes yet.")) : "";
-  const other = s.other && d.other && d.other.length ? sec("Other major events", `<table><tr><th>Date</th><th>Event</th><th>Division</th><th class="n">Score</th><th>Place</th></tr>
-    ${d.other.map((r) => `<tr><td style="white-space:nowrap">${esc(r.d)}</td><td>${esc(r.ev)}</td><td>${esc(r.div)}</td><td class="n">${num(r.score)}</td><td>${esc(r.place)}</td></tr>`).join("")}</table>`) : "";
+    // Sections with nothing in them are left off, so college coaches only see real results.
+  const tbl = (head, rows) => `<table><tr>${head.map(([t, n]) => `<th${n ? ' class="n"' : ""}>${t}</th>`).join("")}</tr>${rows.join("")}</table>`;
+  const td = (v, n, nw) => `<td${n ? ' class="n"' : nw ? ' style="white-space:nowrap"' : ""}>${v}</td>`;
+  const indoor = s.indoor && d.indoor && d.indoor.length ? sec("USA Archery Indoor Nationals", tbl([["Year"], ["Event"], ["Division"], ["Score", 1], ["Place"]],
+    d.indoor.map((r) => `<tr>${td(esc(r.y))}${td(esc(r.ev))}${td(esc(r.div))}${td(`${num(r.score)}${r.outOf ? ` <span style="color:#888">/ ${num(r.outOf)}</span>` : ""}`, 1)}${td(esc(r.place))}</tr>`))) : "";
+  const outdoor = s.outdoor && d.outdoor && d.outdoor.length ? sec("USA Archery outdoor", tbl([["Date"], ["Event"], ["Division"], ["Distance"], ["Round"], ["Score", 1], ["Place"]],
+    d.outdoor.map((r) => `<tr>${td(esc(r.d), 0, 1)}${td(esc(r.ev))}${td(esc(r.div))}${td(`<b>${esc(r.dist || "—")}</b>`, 0, 1)}${td(esc(r.round), 0, 1)}${td(num(r.score), 1)}${td(esc(r.place))}</tr>`))) : "";
+  const pod = (title, list) => list && list.length ? sec(title, tbl([["Year"], ["Event"], ["Division"], ["Place"], ["Score", 1]],
+    list.map((r) => `<tr>${td(esc(r.y))}${td(esc(r.ev))}${td(esc(r.div))}${td(medal(r.rank), 0, 1)}${td(num(r.score), 1)}</tr>`))) : "";
+  const natpod = s.natpod ? pod("National top-3 finishes", d.natpod) : "";
+  const state = s.state ? pod("State top-3 finishes", d.state) : "";
+  const list = (title, rows) => rows && rows.length ? sec(title, tbl([["Date"], ["Event"], ["Division"], ["Score", 1], ["Place"]],
+    rows.map((r) => `<tr>${td(esc(r.d), 0, 1)}${td(esc(r.ev))}${td(esc(r.div))}${td(num(r.score), 1)}${td(esc(r.place))}</tr>`))) : "";
+  const s3da = s.s3da ? list("S3DA", d.s3da) : "", nfaa = s.nfaa ? list("NFAA (including the Vegas Shoot)", d.nfaa) : "";
+  const other = s.other ? list("Other major events", d.other) : "";
   const pbs = s.pbs && d.pbs && d.pbs.length ? sec("Personal bests", `<div class="cvp-pb">${d.pbs.slice(0, 4).map((p) => `<div><b>${num(p.v)}</b><span>${esc(p.l)} · ${esc(p.d)}</span></div>`).join("")}</div>`) : "";
   const chart = s.chart && d.chart && d.chart.pts && d.chart.pts.length > 1 ? `<section class="cvp-sec"><h3>Score progress · ${esc(d.chart.label)}</h3>${chartSVG(d.chart)}</section>` : "";
   const vids = (d.videos || []).map(safeUrl).filter(Boolean);
@@ -77,9 +83,9 @@ export function cvHTML(d) {
         <div class="cvp-chips">${chips.map((c) => `<span class="cvp-chip">${esc(c)}</span>`).join("")}</div></div>
       <div class="cvp-ct">${s.contact && d.email ? `${esc(d.email)}<br>` : ""}${esc(d.team || "Team SPIDERx")}<br>teamspiderx.com</div>
     </header>
-    ${pbs}${indoor}${outdoor}
+    ${pbs}${natpod}${indoor}${outdoor}
     ${lower.length === 2 ? `<div class="cvp-two">${lower[0]}${lower[1]}</div>` : lower.join("")}
-    ${other}
+    ${s3da}${nfaa}${other}
     <footer class="cvp-foot"><span>Scores from official tournament results · teamspiderx.com</span><span>Updated ${esc(d.updated || "")}</span></footer>
   </article>`;
 }

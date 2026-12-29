@@ -3091,11 +3091,11 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
    resumes/{rosterId}: the family's choices (grad year, sections, videos, share-link id) + a coach's reference note.
    cv/{linkId}: the compiled page that the private share link (resume.html?t=…) shows. Refreshed when the family
    or a coach opens My Archers, so new tournament results show up by themselves. */
-const CV_DEFAULT = { indoor: true, outdoor: true, state: true, pbs: true, chart: true, other: false, coach: true, videos: true, contact: false, usanum: false, photo: true };
-const CV_SECTIONS = [["indoor", "Indoor Nationals scores"], ["outdoor", "USA Archery outdoor scores"], ["state", "State top-3 finishes"], ["pbs", "Personal bests"], ["chart", "Score progress chart"], ["other", "Vegas & other big events"], ["photo", "Player photo"], ["coach", "Coach reference"], ["videos", "Video links"], ["usanum", "USA Archery member #"], ["contact", "Parent email"]];
+const CV_DEFAULT = { indoor: true, outdoor: true, natpod: true, state: true, s3da: true, nfaa: true, pbs: true, chart: true, other: false, coach: true, videos: true, contact: false, usanum: false, photo: true };
+const CV_SECTIONS = [["indoor", "Indoor Nationals scores"], ["outdoor", "USA Archery outdoor scores"], ["natpod", "National top-3 finishes"], ["state", "State top-3 finishes"], ["s3da", "S3DA results"], ["nfaa", "NFAA results (incl. Vegas Shoot)"], ["pbs", "Personal bests"], ["chart", "Score progress chart"], ["other", "Lancaster & other big events"], ["photo", "Player photo"], ["coach", "Coach reference"], ["videos", "Video links"], ["usanum", "USA Archery member #"], ["contact", "Parent email"]];
 const cvCfg = new Map(); // rosterId -> settings (or {} when none saved yet)
 let cvMod = null;
-const cvLib = () => cvMod || (cvMod = import("./resume.js?v=1"));
+const cvLib = () => cvMod || (cvMod = import("./resume.js?v=2"));
 const cvAge = (a) => { const by = birthYearOf(a); return by ? new Date().getFullYear() - by : null; };
 const cvShowCard = (a) => !isAdultRec(a) && (cvAge(a) == null || cvAge(a) >= 13);
 const cvEv = (n) => String(n || "").replace(/\s*-\s*Combined Results\s*$/i, "").replace(/\s+/g, " ").trim();
@@ -3108,6 +3108,18 @@ function cvPlace(h) {
 }
 // Points possible for a result (rounds × round max), fixed up when a total is bigger than the rounds counted (a 1440 read as 720).
 const cvOut = (h) => { let o = h.rounds && h.rmax ? h.rounds * h.rmax : null; if (o && h.score > o) o = h.program === "outdoor" ? (h.score <= 1440 ? 1440 : null) : (h.score <= 1200 ? 1200 : null); return o; };
+// USA Archery outdoor distance from the bow and age class in the division ("Recurve U18 Men" → 60m).
+// 2024 on: U15 is its own class (recurve 40m, compound / fixed pins 40m); before 2024 recurve U15 shot 50m and compound 30m.
+function cvDist(cat, date) {
+  const c = String(cat || ""), b = bowTag(c, ""), yr = +String(date || "").slice(0, 4) || 2026;
+  const m = /\b(U13|U15|U18|U21|Senior|Collegiate|50\+|60\+|70\+|Master)/i.exec(c), age = m ? m[1].toUpperCase() : /cub/i.test(c) ? "U13" : "";
+  if (!b || !age) return "";
+  const adult = ["U21", "SENIOR", "COLLEGIATE"].includes(age), masters = /\+|MASTER/.test(age);
+  if (b === "Recurve") return adult ? "70m" : age === "U18" || masters ? "60m" : age === "U15" ? (yr < 2024 ? "50m" : "40m") : age === "U13" ? "30m" : "";
+  if (b === "Compound" || b === "Bowhunter") return adult || masters || age === "U18" ? "50m" : age === "U15" ? (yr < 2024 ? "30m" : "40m") : age === "U13" && yr >= 2024 ? "30m" : "";
+  if (b === "Barebow") return adult || masters || age === "U18" ? "50m" : age === "U15" || age === "U13" ? "30m" : "";
+  return "";
+}
 function cvRound(h) {
   const out = cvOut(h);
   return out === 720 ? "720 round" : out === 1440 ? "1440 round" : out === 360 ? "36 arrows" : out ? `out of ${out}` : "";
@@ -3125,11 +3137,15 @@ function compileCV(a, hist, cfg) {
   const big = (h) => /national|u\.?\s?s\.?\s+open|usat|\bworld|junior dream|olympic/i.test(h.name);
   const outdoor = usa.filter((h) => h.program === "outdoor").sort((x, y) => (big(y) - big(x)) || (y.date || "").localeCompare(x.date || "")).slice(0, 10)
     .sort((x, y) => (y.date || "").localeCompare(x.date || ""))
-    .map((h) => ({ d: cvMon(h.date), ev: cvEv(h.name), div: h.cat, round: cvRound(h), score: h.score, place: cvPlace(h) }));
+    .map((h) => ({ d: cvMon(h.date), ev: cvEv(h.name), div: h.cat, dist: cvDist(h.cat, h.date), round: cvRound(h), score: h.score, place: cvPlace(h) }));
   const state = sc.filter((h) => h.podium && h.rank && h.rank <= 3 && /\bstate\b/i.test(h.name) && !/united states/i.test(h.name)).slice(0, 10)
     .map((h) => ({ y: (h.date || "").slice(0, 4), ev: cvEv(h.name), div: h.cat, rank: h.rank, score: h.score }));
-  const other = sc.filter((h) => ["vegas", "lancaster", "s3da", "nfaa"].includes(h.org) && /vegas|lancaster|national|sectional|championship/i.test(h.name)).slice(0, 8)
-    .map((h) => ({ d: cvMon(h.date), ev: cvEv(h.name), div: h.cat, score: h.score, place: cvPlace(h) }));
+  const nat = (h) => /national|u\.?\s?s\.?\s+open|vegas shoot|\bvegas\b|lancaster|world/i.test(h.name);
+  const row = (h) => ({ d: cvMon(h.date), y: (h.date || "").slice(0, 4), ev: cvEv(h.name), div: h.cat, score: h.score, place: cvPlace(h), rank: h.rank });
+  const natpod = sc.filter((h) => h.podium && h.rank && h.rank <= 3 && nat(h)).slice(0, 12).map(row);
+  const s3da = sc.filter((h) => h.org === "s3da").slice(0, 10).map(row);
+  const nfaa = sc.filter((h) => ["nfaa", "tfaa", "sywab", "vegas"].includes(h.org)).slice(0, 10).map(row);
+  const other = sc.filter((h) => ["lancaster", "hlsr", "asa", "other"].includes(h.org) && (nat(h) || /championship|classic|cup/i.test(h.name))).slice(0, 8).map(row);
   // Personal bests: the best total for each standard USA Archery / state round, most-shot rounds first.
   const groups = new Map();
   for (const h of sc.filter((x) => (x.org === "usa" || x.org === "tsaa") && cvOut(x))) {
@@ -3139,7 +3155,7 @@ function compileCV(a, hist, cfg) {
     groups.set(k, g);
   }
   const gl = [...groups.values()].sort((x, y) => y.n - x.n).slice(0, 4).sort((x, y) => (x.prog === y.prog ? x.out - y.out : x.prog === "indoor" ? -1 : 1));
-  const pbs = gl.map((g) => ({ v: g.best.score, l: cvPbLabel(g.prog, g.out), d: cvMon(g.best.date) }));
+  const pbs = gl.map((g) => ({ v: g.best.score, l: cvPbLabel(g.prog, g.out) + (g.prog === "outdoor" && cvDist(g.best.cat, g.best.date) ? ` · ${cvDist(g.best.cat, g.best.date)}` : ""), d: cvMon(g.best.date) }));
   // Chart: best score per year, in the round with the most years of scores (outdoor 720 wins a tie).
   const yearsOf = (g) => { const by = new Map(); for (const h of sc.filter((x) => (x.org === "usa" || x.org === "tsaa") && x.program === g.prog && cvOut(x) === g.out)) { const y = +(h.date || "").slice(0, 4); if (y && (!by.has(y) || h.score > by.get(y))) by.set(y, h.score); } return [...by.entries()].sort((x, y) => x[0] - y[0]).slice(-6); };
   let chart = null, bestN = 1;
@@ -3155,7 +3171,7 @@ function compileCV(a, hist, cfg) {
     email: show.contact ? String(a.loginEmail || a.parentEmail || "") : "",
     coachNote: show.coach ? cfg.coachNote || "" : "", coachName: show.coach ? cfg.coachName || "" : "",
     videos: show.videos ? (cfg.videos || []).filter((u) => /^https:\/\//i.test(u)).slice(0, 3) : [],
-    show, indoor, outdoor, state, other: show.other ? other : [], pbs, chart,
+    show, indoor, outdoor, natpod, state, s3da, nfaa, other: show.other ? other : [], pbs, chart,
     updated: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
   };
 }
@@ -3193,7 +3209,7 @@ function cvDraw() {
   const dlg = document.getElementById("pa-cv-dlg"); if (!dlg || !cvState) return;
   const a = kids.find((k) => k.id === cvState.id); if (!a) return;
   const c = cvState.cfg, show = { ...CV_DEFAULT, ...(c.show || {}) }, d = compileCV(a, historyFor(a), c), y = new Date().getFullYear();
-  const cnt = { indoor: d.indoor.length, outdoor: d.outdoor.length, state: d.state.length, pbs: d.pbs.length, chart: d.chart ? d.chart.pts.length : 0 };
+  const cnt = { indoor: d.indoor.length, outdoor: d.outdoor.length, natpod: d.natpod.length, state: d.state.length, s3da: d.s3da.length, nfaa: d.nfaa.length, other: compileCV(a, historyFor(a), { ...c, show: { ...show, other: true } }).other.length, pbs: d.pbs.length, chart: d.chart ? d.chart.pts.length : 0 };
   const link = c.token ? `${location.origin}/resume.html?t=${c.token}` : "";
   const canEdit = true; // everyone who sees this archer here is family or a coach (the database checks too)
   dlg.innerHTML = `<form class="pa-sheet-in pa-cv-form" novalidate>
