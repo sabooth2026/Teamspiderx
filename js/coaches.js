@@ -2032,6 +2032,7 @@ async function loadTournaments() {
       ${fullBadge(t)}${["eosweb", "lfaa", "4h", "s3da"].includes(t.source) ? "" : `<button class="link-btn" data-tref="${esc(t.id)}" title="Pull just this tournament again and update its public results">↻ Update</button>`}<button class="link-btn danger" data-tdel="${esc(t.id)}">Remove</button>
     </li>`).join("") : `<li class="empty">No tournaments yet. Add one above.</li>`;
   filterTournaments();
+  { const dl = document.getElementById("tourn-dl"); if (dl) dl.hidden = !canAll; }
   if (canAll && !fullIdx) loadFullIdx().then(() => { document.querySelectorAll("#tourn-list [data-fullfor]").forEach((x) => { const t = tournaments.find((y) => y.id === x.dataset.fullfor); if (t) x.outerHTML = fullBadge(t); }); }).catch(() => {});
 }
 // Search the tournaments already added (and the family-entered ones): every word must match the name, date, place or source.
@@ -4487,6 +4488,64 @@ $("#tourn-refresh").addEventListener("click", async (e) => {
   renderRefreshLog(log);
   setDoc(doc(db, "site", "refreshlog"), { json: JSON.stringify(log).slice(0, 900000), updatedAt: serverTimestamp() }).catch(() => {});
   btn.disabled = false; btn.textContent = "↻ Refresh all results";
+});
+/* Download the saved full fields (every archer, coaches with "all results" only) as one CSV file. */
+const DL_BIG = /national|vegas|lancaster|u\.?s\.? open|usat/i, DL_NOT = /state|tsaa|tfaa|hlsr/i;
+function dlRender() {
+  const idx = fullIdx || {}, w = norm($("#dl-search").value).split(" ").filter(Boolean);
+  const list = tournaments.filter((t) => idx[t.id]).sort((a, b) => (b.startDate || "").localeCompare(a.startDate || ""));
+  $("#dl-list").innerHTML = list.length ? list.map((t) => { const hide = w.length && !w.every((x) => norm(`${t.name} ${t.startDate || ""}`).includes(x));
+    return `<li${hide ? " hidden" : ""}><label><input type="checkbox" value="${esc(t.id)}"${dlPicked.has(t.id) ? " checked" : ""}> <span>${esc(t.name)}</span> <span class="muted-s">${esc((t.startDate || "").slice(0, 4))} · ${Number(idx[t.id].n).toLocaleString()} archers</span></label></li>`; }).join("")
+    : `<li class="muted-s">No full fields saved yet. Tap ↻ Update on a tournament to save its whole field.</li>`;
+  dlSum();
+}
+let dlPicked = new Set();
+function dlSum() {
+  const idx = fullIdx || {}, n = [...dlPicked].reduce((s, id) => s + (idx[id] ? Number(idx[id].n) || 0 : 0), 0);
+  $("#dl-sum").textContent = dlPicked.size ? `${dlPicked.size} tournament${dlPicked.size === 1 ? "" : "s"} · about ${n.toLocaleString()} archers` : "Pick at least one tournament.";
+  $("#dl-go").disabled = !dlPicked.size;
+}
+$("#tourn-dl").addEventListener("click", async () => {
+  await loadFullIdx();
+  if (!dlPicked.size) tournaments.forEach((t) => { if (fullIdx[t.id] && DL_BIG.test(t.name) && !DL_NOT.test(t.name)) dlPicked.add(t.id); });
+  $("#dl-search").value = ""; dlRender(); $("#dl-dialog").showModal();
+});
+$("#dl-close").addEventListener("click", () => $("#dl-dialog").close());
+$("#dl-search").addEventListener("input", dlRender);
+$("#dl-list").addEventListener("change", (e) => { const c = e.target.closest("input[type=checkbox]"); if (!c) return; c.checked ? dlPicked.add(c.value) : dlPicked.delete(c.value); dlSum(); });
+document.querySelector("#dl-dialog .dl-tools").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-dlpick]"); if (!b) return;
+  const idx = fullIdx || {}, k = b.dataset.dlpick;
+  dlPicked = new Set(k === "none" ? [] : tournaments.filter((t) => idx[t.id] && (k === "all" || (DL_BIG.test(t.name) && !DL_NOT.test(t.name)))).map((t) => t.id));
+  dlRender();
+});
+$("#dl-go").addEventListener("click", async () => {
+  const btn = $("#dl-go"); btn.disabled = true;
+  const q = (v) => { const s = v == null ? "" : String(v); return /[",\n\r]/.test(s) || /^[=+\-@]/.test(s) ? `"${(/^[=+\-@]/.test(s) ? "'" : "") + s.replace(/"/g, '""')}"` : s; };
+  const lines = [["Tournament", "Year", "Start", "End", "Location", "Round", "Archer", "Category", "Place", "Of", "Score", "Xs / inner", "10s", "Arrows", "Round scores", "Team SPIDERx"].join(",")];
+  if (!roster.length) await loadRoster().catch(() => {});
+  const ours = new Set(roster.map((a) => nameKey(a.firstName, a.lastName)));
+  const picked = tournaments.filter((t) => dlPicked.has(t.id)).sort((a, b) => (a.startDate || "").localeCompare(b.startDate || ""));
+  let rows = 0, i = 0;
+  try {
+    for (const t of picked) {
+      btn.textContent = `Loading ${++i} of ${picked.length}…`;
+      const f = await loadFull(t.id); if (!f) continue;
+      for (const s of f.sections || []) for (const o of s.rows || []) {
+        const r = fatRow(o), br = !!s.bracket;
+        lines.push([t.name, (t.startDate || "").slice(0, 4), t.startDate || "", t.endDate || "", t.location || "", s.name, r.name, r.cat,
+          r.finish || (r.rank ? ordinal(r.rank) : ""), r.of || "", r.total || "", br ? "" : r.inner || "", br ? "" : r.tens || "", br || r.arrows <= 1 ? "" : r.arrows,
+          Array.isArray(r.rs) ? r.rs.map((x) => x[0]).join(" + ") : "", ours.has(r.key || nameKey(r.name, "")) ? "Yes" : ""].map(q).join(","));
+        rows++;
+      }
+    }
+    const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+    a.download = `SPIDERx full results ${new Date().toLocaleDateString("en-CA")}.csv`; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    $("#dl-dialog").close(); flash(`✓ Downloaded ${rows.toLocaleString()} rows from ${picked.length} tournament${picked.length === 1 ? "" : "s"}.`);
+  } catch (ex) { flash("Couldn't build the download: " + (ex && ex.message ? ex.message : "try again"), "err"); }
+  btn.textContent = "⬇ Download"; btn.disabled = false;
 });
 // Redraw the "Full field / Our archers only" pill on these tournaments' rows after their full field was saved.
 function refreshFullPills(ids) {
