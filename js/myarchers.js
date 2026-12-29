@@ -3140,16 +3140,11 @@ function compileCV(a, hist, cfg) {
   }
   const gl = [...groups.values()].sort((x, y) => y.n - x.n).slice(0, 4).sort((x, y) => (x.prog === y.prog ? x.out - y.out : x.prog === "indoor" ? -1 : 1));
   const pbs = gl.map((g) => ({ v: g.best.score, l: cvPbLabel(g.prog, g.out), d: cvMon(g.best.date) }));
-  // Chart: best score per year in the round shot most often (outdoor 720 first, as college coaches look at it).
-  const main = groups.get("outdoor|720") && groups.get("outdoor|720").n >= 2 ? groups.get("outdoor|720") : [...groups.values()].sort((x, y) => y.n - x.n)[0];
-  let chart = null;
-  if (main) {
-    const by = new Map();
-    for (const h of sc.filter((x) => (x.org === "usa" || x.org === "tsaa") && x.program === main.prog && cvOut(x) === main.out)) {
-      const y = +(h.date || "").slice(0, 4); if (y && (!by.has(y) || h.score > by.get(y))) by.set(y, h.score);
-    }
-    const pts = [...by.entries()].sort((x, y) => x[0] - y[0]).slice(-6);
-    if (pts.length > 1) chart = { label: `best ${cvPbLabel(main.prog, main.out)}`, pts };
+  // Chart: best score per year, in the round with the most years of scores (outdoor 720 wins a tie).
+  const yearsOf = (g) => { const by = new Map(); for (const h of sc.filter((x) => (x.org === "usa" || x.org === "tsaa") && x.program === g.prog && cvOut(x) === g.out)) { const y = +(h.date || "").slice(0, 4); if (y && (!by.has(y) || h.score > by.get(y))) by.set(y, h.score); } return [...by.entries()].sort((x, y) => x[0] - y[0]).slice(-6); };
+  let chart = null, bestN = 1;
+  for (const g of [...groups.values()].sort((x, y) => (y.prog === "outdoor" && y.out === 720) - (x.prog === "outdoor" && x.out === 720))) {
+    const pts = yearsOf(g); if (pts.length > bestN) { bestN = pts.length; chart = { label: `best ${cvPbLabel(g.prog, g.out)}`, pts }; }
   }
   const usaNum = ((Array.isArray(a.memNums) ? a.memNums : []).find((m) => m && m.num && /usa/i.test(m.org || "")) || {}).num || "";
   const latest = hist.find((h) => h.cat) || {};
