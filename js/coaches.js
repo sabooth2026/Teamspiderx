@@ -4615,6 +4615,78 @@ if ($("#panel-themes")) {
     $("#th-save").disabled = false;
   });
 }
+
+/* ---------- Phone numbers & WhatsApp check (My Archers logins tab) ----------
+   One row per number: the roster phone and the WhatsApp numbers a family entered in My Archers. Paste the WhatsApp
+   group's member list to see who's in it and who isn't. Everything stays in this browser; nothing is saved. */
+let phRows = [], phPaste = "", phFilter = "all";
+const phNorm = (v) => { const t = String(v || "").trim(), d = t.replace(/\D/g, ""); if (t.startsWith("+")) return d.length >= 8 && d.length <= 15 ? "+" + d : ""; if (d.length === 10) return "+1" + d; if (d.length === 11 && d[0] === "1") return "+" + d; return ""; };
+const phFmt = (p) => { const m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(p || ""); return m ? `(${m[1]}) ${m[2]}-${m[3]}` : p; };
+function phBuild() {
+  const by = new Map();
+  const add = (num, a, src, who) => {
+    const p = phNorm(num); if (!p) return;
+    const r = by.get(p) || { phone: p, archers: new Set(), fam: a.familyId || "solo:" + a.id, src: new Set(), who: new Set() };
+    r.archers.add(`${a.firstName || ""} ${a.lastName || ""}`.trim()); r.src.add(src); if (who) r.who.add(who);
+    by.set(p, r);
+  };
+  for (const a of roster) {
+    if (a.phone) add(a.phone, a, "Roster", a.parent || "");
+    for (const c of (Array.isArray(a.whatsapp) ? a.whatsapp : [])) if (c && c.phone) add(c.phone, a, "WhatsApp", [c.rel, c.name].filter(Boolean).join(" · "));
+  }
+  phRows = [...by.values()].map((r) => ({ ...r, archers: [...r.archers], src: [...r.src], who: [...r.who] }))
+    .sort((x, y) => (x.archers[0] || "").split(" ").pop().localeCompare((y.archers[0] || "").split(" ").pop()) || x.archers[0].localeCompare(y.archers[0]));
+  const noPhone = new Map();
+  for (const a of roster) { const k = a.familyId || "solo:" + a.id; if (!phRows.some((r) => r.fam === k)) { if (!noPhone.has(k)) noPhone.set(k, []); noPhone.get(k).push(`${a.firstName || ""} ${a.lastName || ""}`.trim()); } }
+  phRows.noPhone = [...noPhone.values()];
+  phRender();
+}
+function phGroup() {
+  // Numbers in what was pasted; WhatsApp shows saved contacts by name, so names are matched too.
+  const nums = new Set((phPaste.match(/\+?\d[\d\s().-]{8,}\d/g) || []).map(phNorm).filter(Boolean));
+  const words = phPaste.toLowerCase().split(/\n|,|;/).map((x) => x.replace(/[^a-z\s'-]/g, " ").replace(/\s+/g, " ").trim()).filter((x) => x.length > 2);
+  return { nums, words };
+}
+function phIn(r, g) {
+  if (g.nums.has(r.phone)) return "number";
+  const names = r.who.map((w) => w.split(" · ").pop()).concat(r.who).map((x) => String(x).toLowerCase().trim()).filter((x) => x.length > 2);
+  return names.some((n) => g.words.some((w) => w === n || (n.includes(" ") && w.includes(n)) || (w.includes(" ") && n.includes(" ") && n.split(" ").every((p) => w.includes(p))))) ? "name" : "";
+}
+function phRender() {
+  const pasted = phPaste.trim().length > 0, g = phGroup();
+  const rows = phRows.map((r) => ({ ...r, inG: pasted ? phIn(r, g) : "" }));
+  const known = new Set(phRows.map((r) => r.phone)), extra = pasted ? [...g.nums].filter((p) => !known.has(p)) : [];
+  const out = rows.filter((r) => pasted && !r.inG), inn = rows.filter((r) => r.inG);
+  const F = { all: rows, out, in: inn };
+  const list = F[phFilter] || rows;
+  const chip = (k, n, t) => `<button type="button" class="gs-chip${phFilter === k ? " on" : ""}" data-phf="${k}">${t} · ${n}</button>`;
+  $("#ph-body").innerHTML = `<p class="muted-s">${phRows.length} numbers for ${new Set(phRows.map((r) => r.fam)).size} families${phRows.noPhone.length ? ` · <b>${phRows.noPhone.length}</b> famil${phRows.noPhone.length === 1 ? "y has" : "ies have"} no number at all` : ""}.</p>
+    <details class="ph-paste"${pasted ? "" : " open"}><summary><b>Compare with the WhatsApp group</b></summary>
+      <p class="muted-s">In WhatsApp on a computer (web.whatsapp.com or the desktop app): open the group → tap its name → <b>View all</b> members, select the list, copy, and paste it here. People saved in your contacts show by name, so names are matched too. Nothing you paste is saved.</p>
+      <textarea id="ph-paste" rows="5" placeholder="Paste the group's member list here">${esc(phPaste)}</textarea>
+      <div class="btn-row"><button type="button" class="btn btn-red btn-sm" id="ph-cmp">Compare</button>${pasted ? `<button type="button" class="link-btn" id="ph-clear">Clear</button>` : ""}</div></details>
+    ${pasted ? `<p class="ph-sum"><b class="member-ok">${inn.length} in the group</b> · <b class="exp-expired">${out.length} not found in the group</b>${extra.length ? ` · ${extra.length} number${extra.length === 1 ? "" : "s"} in the group that aren't on the roster` : ""}</p>` : ""}
+    <div class="lr-chips">${chip("all", rows.length, "All numbers")}${pasted ? chip("out", out.length, "Not in group") + chip("in", inn.length, "In group") : ""}<button type="button" class="link-btn" data-phcsv>⬇ Download CSV</button></div>
+    <div class="om-scroll"><table class="ctable lr-table"><thead><tr><th>Number</th><th>Archers</th><th>Who</th><th>From</th>${pasted ? "<th>WhatsApp group</th>" : ""}</tr></thead><tbody>
+    ${list.map((r) => `<tr><td><strong>${esc(phFmt(r.phone))}</strong></td><td>${esc(r.archers.join(", "))}</td><td class="muted-s">${esc(r.who.join("; ") || "—")}</td><td class="muted-s">${esc(r.src.join(" + "))}</td>${pasted ? `<td>${r.inG === "number" ? `<span class="member-ok">✓ In group</span>` : r.inG === "name" ? `<span class="member-ok">✓ By name</span>` : `<span class="exp-expired">Not found</span>`}</td>` : ""}</tr>`).join("")}
+    </tbody></table></div>
+    ${extra.length && phFilter !== "in" ? `<p class="muted-s" style="margin-top:10px"><b>In the group, not on the roster:</b> ${extra.map((p) => esc(phFmt(p))).join(", ")}</p>` : ""}
+    ${phRows.noPhone.length && phFilter === "all" ? `<p class="muted-s" style="margin-top:10px"><b>No phone number on file:</b> ${phRows.noPhone.map((l) => esc(l.join(" & "))).join(" · ")}</p>` : ""}`;
+}
+if ($("#ph-box")) {
+  $("#ph-run").addEventListener("click", async () => { const b = $("#ph-run"); b.disabled = true; b.textContent = "Building…"; if (!roster.length) await loadRoster().catch(() => {}); phBuild(); b.disabled = false; b.textContent = "Refresh list"; });
+  $("#ph-body").addEventListener("click", (e) => {
+    if (e.target.closest("#ph-cmp")) { phPaste = $("#ph-paste").value; phFilter = "out"; phRender(); return; }
+    if (e.target.closest("#ph-clear")) { phPaste = ""; phFilter = "all"; phRender(); return; }
+    const f = e.target.closest("[data-phf]"); if (f) { phFilter = f.dataset.phf; phRender(); return; }
+    if (e.target.closest("[data-phcsv]")) {
+      const g = phGroup(), pasted = phPaste.trim().length > 0, q = (v) => `"${String(v).replace(/"/g, '""')}"`;
+      const lines = [["Number", "Archers", "Who", "From"].concat(pasted ? ["WhatsApp group"] : []).map(q).join(",")]
+        .concat(phRows.map((r) => [phFmt(r.phone), r.archers.join(", "), r.who.join("; "), r.src.join(" + ")].concat(pasted ? [phIn(r, g) ? "In group" : "Not found"] : []).map(q).join(",")));
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" })); a.download = "SPIDERx phone numbers.csv"; a.click();
+    }
+  });
+}
 /* ---------- Saves that didn't go through ----------
    When a family's save in My Archers is refused, My Archers writes savefails/{id} (who, what, which archers, the error).
    Coaches see the last 14 days here and in the Inbox, so a problem shows up the same day. Clear removes one. */
