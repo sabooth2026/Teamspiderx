@@ -2892,3 +2892,7 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 @media (max-width: 760px) { .hero .th-art svg { width: 70%; height: 40%; opacity: .45; } }
 .th-cd b { font: inherit; display: inline-block; min-width: 1.2em; text-align: right; }
 .th-ribbon, .site-header { transform: translateZ(0); }
+#ph-box { margin-top: 18px; }
+.ph-paste { margin: 10px 0; background: #111; border: 1px solid #262626; border-radius: 10px; padding: 10px 12px; }
+.ph-paste textarea { width: 100%; margin: 8px 0; background: #000; color: #fff; border: 1px solid #333; border-radius: 8px; padding: 8px; font: inherit; }
+.ph-sum { margin: 6px 0; }
