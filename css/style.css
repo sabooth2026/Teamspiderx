@@ -2935,3 +2935,16 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 .dl-list label .muted-s{margin-left:auto;white-space:nowrap}
 #dl-dialog .dialog-actions{position:sticky;bottom:-1px;background:inherit;padding-top:10px;padding-bottom:4px;margin-bottom:-4px;z-index:1}
 #dl-dialog .dialog-actions{background:var(--panel)}
+/* College archery resume card + builder (My Archers) */
+.pa-cv{background:linear-gradient(135deg,#0d1b3a,#0a1020);border:1px solid #3B82F6;border-radius:14px;padding:14px 16px;margin:0 0 14px}
+.pa-cv-t{display:block;font:800 21px/1.1 var(--font-display,'Barlow Condensed',sans-serif);text-transform:uppercase}
+.pa-cv .muted-s{color:#b9c8e6}
+.pa-cv-acts{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 6px}
+.pa-cv-sub{margin:0;font-size:12px}
+.pa-cv-tg{border:1px solid var(--line,#2a2a2a);border-radius:10px;padding:2px 12px}
+.pa-cv-tg .pa-al-row{border-bottom:1px solid var(--line,#222)}
+.pa-cv-tg .pa-al-row:last-child{border-bottom:0}
+.pa-cv-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.pa-cv-link{display:flex;gap:8px}
+.pa-cv-link input{flex:1;min-width:0;font-size:13px}
+.pa-cv-form textarea{width:100%;box-sizing:border-box}
