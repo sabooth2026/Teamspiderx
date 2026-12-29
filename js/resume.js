@@ -32,6 +32,11 @@ export const CV_CSS = `
 .cvp-note{font-size:10.8px;line-height:1.5;border-left:3px solid #C8102E;padding:2px 0 2px 9px;margin:0 0 4px}
 .cvp-ok{color:#15803d;font-weight:700}
 .cvp-empty{color:#888;font-size:10.5px;margin:0}
+.cvp-hon{background:#fff7f8;border:1px solid #f3c6cd;border-radius:8px;padding:10px 12px}
+.cvp-hon ul{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:4px 16px}
+.cvp-hon li{display:flex;gap:7px;align-items:baseline;font-size:11.5px}
+.cvp-hon li b{font-weight:700}.cvp-hon-world b{color:#C8102E}
+.cvp-hi{width:16px;flex:none;text-align:center}
 .cvp-foot{margin-top:auto;display:flex;justify-content:space-between;font-size:9px;color:#888;border-top:1px solid #eee;padding-top:6px}
 @media print{@page{size:letter;margin:0}body{margin:0;background:#fff}.cvp{margin:0;width:8.5in;min-height:11in}.cv-noprint{display:none!important}}
 `;
@@ -69,6 +74,8 @@ export function cvHTML(d) {
     rows.map((r) => `<tr>${td(esc(r.d), 0, 1)}${td(esc(r.ev))}${td(esc(r.div))}${td(num(r.score), 1)}${td(esc(r.place))}</tr>`))) : "";
   const s3da = s.s3da ? list("S3DA", d.s3da) : "", nfaa = s.nfaa ? list("NFAA (including the Vegas Shoot)", d.nfaa) : "";
   const other = s.other ? list("Other major events", d.other) : "";
+  const honors = s.honors && d.honors && d.honors.length ? `<section class="cvp-sec cvp-hon"><h3>Titles &amp; records</h3><ul>${d.honors.map((h) =>
+    `<li class="cvp-hon-${h.lv}"><span class="cvp-hi" aria-hidden="true">${h.kind === "record" ? (h.lv === "world" ? "🌎" : "★") : h.lv === "world" ? "🌎" : "🥇"}</span><span><b>${esc(h.b)}</b>${h.t ? ` · ${esc(h.t)}` : ""}</span></li>`).join("")}</ul></section>` : "";
   const pbs = s.pbs && d.pbs && d.pbs.length ? sec("Personal bests", `<div class="cvp-pb">${d.pbs.slice(0, 4).map((p) => `<div><b>${num(p.v)}</b><span>${esc(p.l)} · ${esc(p.d)}</span></div>`).join("")}</div>`) : "";
   const chart = s.chart && d.chart && d.chart.pts && d.chart.pts.length > 1 ? `<section class="cvp-sec"><h3>Score progress · ${esc(d.chart.label)}</h3>${chartSVG(d.chart)}</section>` : "";
   const vids = (d.videos || []).map(safeUrl).filter(Boolean);
@@ -83,7 +90,7 @@ export function cvHTML(d) {
         <div class="cvp-chips">${chips.map((c) => `<span class="cvp-chip">${esc(c)}</span>`).join("")}</div></div>
       <div class="cvp-ct">${s.contact && d.email ? `${esc(d.email)}<br>` : ""}${esc(d.team || "Team SPIDERx")}<br>teamspiderx.com</div>
     </header>
-    ${pbs}${natpod}${indoor}${outdoor}
+    ${honors}${pbs}${natpod}${indoor}${outdoor}
     ${lower.length === 2 ? `<div class="cvp-two">${lower[0]}${lower[1]}</div>` : lower.join("")}
     ${s3da}${nfaa}${other}
     <footer class="cvp-foot"><span>Scores from official tournament results · teamspiderx.com</span><span>Updated ${esc(d.updated || "")}</span></footer>

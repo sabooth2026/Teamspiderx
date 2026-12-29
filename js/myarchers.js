@@ -3091,11 +3091,11 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
    resumes/{rosterId}: the family's choices (grad year, sections, videos, share-link id) + a coach's reference note.
    cv/{linkId}: the compiled page that the private share link (resume.html?t=…) shows. Refreshed when the family
    or a coach opens My Archers, so new tournament results show up by themselves. */
-const CV_DEFAULT = { indoor: true, outdoor: true, natpod: true, state: true, s3da: true, nfaa: true, pbs: true, chart: true, other: false, coach: true, videos: true, contact: false, usanum: false, photo: true };
-const CV_SECTIONS = [["indoor", "Indoor Nationals scores"], ["outdoor", "USA Archery outdoor scores"], ["natpod", "National top-3 finishes"], ["state", "State top-3 finishes"], ["s3da", "S3DA results"], ["nfaa", "NFAA results (incl. Vegas Shoot)"], ["pbs", "Personal bests"], ["chart", "Score progress chart"], ["other", "Lancaster & other big events"], ["photo", "Player photo"], ["coach", "Coach reference"], ["videos", "Video links"], ["usanum", "USA Archery member #"], ["contact", "Parent email"]];
+const CV_DEFAULT = { honors: true, indoor: true, outdoor: true, natpod: true, state: true, s3da: true, nfaa: true, pbs: true, chart: true, other: false, coach: true, videos: true, contact: false, usanum: false, photo: true };
+const CV_SECTIONS = [["honors", "World & national titles and records"], ["indoor", "Indoor Nationals scores"], ["outdoor", "USA Archery outdoor scores"], ["natpod", "National top-3 finishes"], ["state", "State top-3 finishes"], ["s3da", "S3DA results"], ["nfaa", "NFAA results (incl. Vegas Shoot)"], ["pbs", "Personal bests"], ["chart", "Score progress chart"], ["other", "Lancaster & other big events"], ["photo", "Player photo"], ["coach", "Coach reference"], ["videos", "Video links"], ["usanum", "USA Archery member #"], ["contact", "Parent email"]];
 const cvCfg = new Map(); // rosterId -> settings (or {} when none saved yet)
 let cvMod = null;
-const cvLib = () => cvMod || (cvMod = import("./resume.js?v=2"));
+const cvLib = () => cvMod || (cvMod = import("./resume.js?v=3"));
 const cvAge = (a) => { const by = birthYearOf(a); return by ? new Date().getFullYear() - by : null; };
 const cvShowCard = (a) => !isAdultRec(a) && (cvAge(a) == null || cvAge(a) >= 13);
 const cvEv = (n) => String(n || "").replace(/\s*-\s*Combined Results\s*$/i, "").replace(/\s+/g, " ").trim();
@@ -3162,6 +3162,14 @@ function compileCV(a, hist, cfg) {
   for (const g of [...groups.values()].sort((x, y) => (y.prog === "outdoor" && y.out === 720) - (x.prog === "outdoor" && x.out === 720))) {
     const pts = yearsOf(g); if (pts.length > bestN) { bestN = pts.length; chart = { label: `best ${cvPbLabel(g.prog, g.out)}`, pts }; }
   }
+  // Titles & records first on the page: world records, world titles, national records, national titles
+  // (records come from the roster, set by coaches; titles come from 1st places in the results, as on the player card).
+  const recs = (Array.isArray(a.records) ? a.records : []).filter((r) => r && r.t);
+  const tis = kidTitles(a).filter((x) => x && x.t && (x.k === "world" || x.k === "national") && (x.p || 1) === 1);
+  const tiRow = (x) => { const i = x.t.indexOf(" · "); return { lv: x.k, kind: "title", b: i > 0 ? x.t.slice(0, i) : x.t, t: i > 0 ? x.t.slice(i + 3) : "" }; };
+  const recRow = (r) => ({ lv: r.lv === "world" ? "world" : "national", kind: "record", b: r.lv === "world" ? "World Record" : "National Record", t: `${r.t}${r.y ? " · " + r.y : ""}` });
+  const honors = [...recs.filter((r) => r.lv === "world").map(recRow), ...tis.filter((x) => x.k === "world").map(tiRow),
+    ...recs.filter((r) => r.lv !== "world").map(recRow), ...tis.filter((x) => x.k === "national").map(tiRow)].slice(0, 12);
   const usaNum = ((Array.isArray(a.memNums) ? a.memNums : []).find((m) => m && m.num && /usa/i.test(m.org || "")) || {}).num || "";
   const latest = hist.find((h) => h.cat) || {};
   return {
@@ -3171,7 +3179,7 @@ function compileCV(a, hist, cfg) {
     email: show.contact ? String(a.loginEmail || a.parentEmail || "") : "",
     coachNote: show.coach ? cfg.coachNote || "" : "", coachName: show.coach ? cfg.coachName || "" : "",
     videos: show.videos ? (cfg.videos || []).filter((u) => /^https:\/\//i.test(u)).slice(0, 3) : [],
-    show, indoor, outdoor, natpod, state, s3da, nfaa, other: show.other ? other : [], pbs, chart,
+    show, honors: show.honors ? honors : [], indoor, outdoor, natpod, state, s3da, nfaa, other: show.other ? other : [], pbs, chart,
     updated: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
   };
 }
@@ -3209,7 +3217,7 @@ function cvDraw() {
   const dlg = document.getElementById("pa-cv-dlg"); if (!dlg || !cvState) return;
   const a = kids.find((k) => k.id === cvState.id); if (!a) return;
   const c = cvState.cfg, show = { ...CV_DEFAULT, ...(c.show || {}) }, d = compileCV(a, historyFor(a), c), y = new Date().getFullYear();
-  const cnt = { indoor: d.indoor.length, outdoor: d.outdoor.length, natpod: d.natpod.length, state: d.state.length, s3da: d.s3da.length, nfaa: d.nfaa.length, other: compileCV(a, historyFor(a), { ...c, show: { ...show, other: true } }).other.length, pbs: d.pbs.length, chart: d.chart ? d.chart.pts.length : 0 };
+  const cnt = { honors: d.honors.length, indoor: d.indoor.length, outdoor: d.outdoor.length, natpod: d.natpod.length, state: d.state.length, s3da: d.s3da.length, nfaa: d.nfaa.length, other: compileCV(a, historyFor(a), { ...c, show: { ...show, other: true } }).other.length, pbs: d.pbs.length, chart: d.chart ? d.chart.pts.length : 0 };
   const link = c.token ? `${location.origin}/resume.html?t=${c.token}` : "";
   const canEdit = true; // everyone who sees this archer here is family or a coach (the database checks too)
   dlg.innerHTML = `<form class="pa-sheet-in pa-cv-form" novalidate>
