@@ -2894,13 +2894,131 @@ function renderCoach() {
   appSync();
   gearMount();
 }
+
+/* ---------- 📝 Finish your archer's info ----------
+   One card at the top lists what's missing for this archer (birthday, state, a WhatsApp number, a membership number)
+   with a "Finish now" button that walks through only those, one short screen each. "Later" hides it until the app is
+   opened again. Parents who shoot aren't asked (they're on the team free). Photo is offered, never required. */
+const FIN_STEPS = { birth: "🎂 Birthday", state: "📍 Home state", wa: "💬 WhatsApp numbers", mem: "🪪 Membership numbers" };
+function finMissing(a) {
+  if (!a || a.parentArcher || coachHome) return [];
+  return [!/^\d{4}-\d{2}-\d{2}$/.test(String(a.birthDate || "")) && "birth", !stateCode(a.state) && "state",
+    !waList(a).length && "wa", !(Array.isArray(a.memNums) && a.memNums.some((m) => m && m.num)) && "mem"].filter(Boolean);
+}
+const finLater = (a) => { try { return sessionStorage.getItem("spx-fin-later-" + a.id) === "1"; } catch { return false; } };
+const finOn = (a) => !coachView && finMissing(a).length > 0 && !finLater(a);
+function finishCard(a) {
+  const miss = finMissing(a);
+  if (!miss.length) return "";
+  if (coachView) return `<div class="pa-fin pa-fin-coach"><b>📝 ${esc(a.firstName)} is missing: ${miss.map((k) => FIN_STEPS[k].replace(/^\S+\s/, "").toLowerCase()).join(", ")}</b><p class="muted-s">The family sees a "Finish ${esc(a.firstName)}'s info" card here.</p></div>`;
+  if (finLater(a)) return "";
+  const all = ["birth", "state", "wa", "mem"], done = all.length - miss.length;
+  const others = kids.filter((k) => k.id !== a.id && finMissing(k).length);
+  const why = { birth: "sets the age division", state: "flag on the player card", wa: "team updates", mem: "so results match" };
+  return `<section class="pa-fin" aria-label="Finish ${esc(a.firstName)}'s info">
+    <div class="pa-fin-h"><b>📝 Finish ${esc(a.firstName)}'s info</b><span class="muted-s">${miss.length} thing${miss.length === 1 ? "" : "s"} missing · about ${Math.max(1, miss.length)} min</span></div>
+    <div class="pa-fin-bar"><span style="width:${Math.round(((done + 1) / (all.length + 1)) * 100)}%"></span></div>
+    <ul class="pa-fin-list">${all.map((k) => `<li class="${miss.includes(k) ? "no" : "ok"}">${esc(FIN_STEPS[k].replace(/^\S+\s/, ""))}${miss.includes(k) ? ` <span class="muted-s">· ${why[k]}</span>` : ""}</li>`).join("")}</ul>
+    <div class="pa-fin-acts"><button type="button" class="btn btn-red" data-finstart="${esc(a.id)}">Finish now →</button>
+      <button type="button" class="link-btn" data-finlater="${esc(a.id)}">Later</button></div>
+    ${others.length ? `<p class="muted-s pa-fin-more">${others.map((k) => esc(k.firstName)).join(" and ")} ${others.length === 1 ? "is" : "are"} missing info too.</p>` : ""}
+  </section>`;
+}
+let finState = null;
+function finStep() {
+  const dlg = document.getElementById("pa-fin-dlg"); if (!dlg || !finState) return;
+  const a = kids.find((k) => k.id === finState.id), steps = finState.steps, i = finState.i, key = steps[i];
+  if (!a || i >= steps.length) {
+    dlg.innerHTML = `<div class="pa-sheet-in pa-fin-done"><p style="font-size:44px;margin:6px 0">🎉</p><b class="pa-fin-title">${a ? esc(a.firstName) + "'s info is done" : "All done"}</b>
+      <p class="muted">Thank you! ${a && !(a.photoUrl) ? `Want ${esc(a.firstName)} on a player card? <a href="photo.html">Send a photo</a>.` : ""}</p>
+      <button type="button" class="btn btn-red" data-finclose>Close</button></div>`;
+    return;
+  }
+  const y = new Date().getFullYear();
+  const body = key === "birth" ? `<label class="field"><span>${esc(a.firstName)}'s birthday</span><input type="date" name="bday" required min="${y - 30}-01-01" max="${y - 3}-12-31"></label><p class="muted-s">Sets the USA Archery age class and the move-up reminder. Only coaches and your family see it.</p>`
+    : key === "state" ? `<label class="field"><span>Home state</span><select name="st">${stateOptions("TX")}</select></label><p class="muted-s">Shows as a flag on ${esc(a.firstName)}'s player card.</p>`
+    : key === "wa" ? `<p class="muted-s">Everyone who should get team updates: mom, dad, ${esc(a.firstName)}, grandparents. Only coaches see these.</p>
+        ${[0, 1].map((n) => `<div class="pa-wa-row" data-warow><label class="field"><span>Who</span><select name="rel">${WA_RELS.map((r) => `<option${r === (n ? "Dad" : "Mom") ? " selected" : ""}>${r}</option>`).join("")}</select></label>
+          <label class="field"><span>Name</span><input name="nm" maxlength="40"></label><label class="field"><span>WhatsApp number</span><input name="ph" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="(281) 555-0123"></label></div>`).join("")}
+        <button type="button" class="link-btn" data-finwaadd>+ Add another number</button>
+        ${kids.length > 1 ? `<p class="muted-s">These are saved for ${kids.map((k) => esc(k.firstName)).join(", ")} too.</p>` : ""}`
+    : `<p class="muted-s">Add the numbers you have. They help us match ${esc(a.firstName)}'s tournament results.</p>
+        ${["USA Archery", "NFAA", "S3DA"].map((o) => `<div class="pa-fin-mn"><span>${o}</span><input name="mn-${o}" maxlength="40" placeholder="Member number"></div>`).join("")}`;
+  dlg.innerHTML = `<form class="pa-sheet-in pa-fin-form" novalidate>
+    <div class="pa-sheet-h"><b class="pa-fin-title">${esc(a.firstName)}'s info · ${i + 1} of ${steps.length}</b><button type="button" class="link-btn" data-finskip>Skip ›</button></div>
+    <div class="pa-fin-steps">${steps.map((k, n) => `<span class="${n < i ? "ok" : n === i ? "on" : ""}"></span>`).join("")}</div>
+    <p class="pa-fin-step">${FIN_STEPS[key]}</p>${body}
+    <p class="join-error" data-finerr role="alert" hidden></p>
+    <button class="btn btn-red pa-fin-save" type="submit">Save &amp; ${i + 1 < steps.length ? "next →" : "finish"}</button>
+    <button type="button" class="link-btn pa-fin-x" data-finclose>Close</button></form>`;
+}
+function openFinish(id) {
+  const a = kids.find((k) => k.id === id); if (!a) return;
+  let dlg = document.getElementById("pa-fin-dlg");
+  if (!dlg) {
+    dlg = document.createElement("dialog"); dlg.id = "pa-fin-dlg"; dlg.className = "pa-sheet";
+    dlg.addEventListener("click", (e) => {
+      if (e.target.closest("[data-finclose]")) { dlg.close(); render(); return; }
+      if (e.target.closest("[data-finskip]")) { finState.i++; finStep(); return; }
+      if (e.target.closest("[data-finwaadd]")) { const r = dlg.querySelector("[data-warow]"); r.insertAdjacentHTML("afterend", r.outerHTML.replace(/ selected/g, "")); return; }
+    });
+    dlg.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = e.target, a2 = kids.find((k) => k.id === finState.id), key = finState.steps[finState.i];
+      const err = (m) => { const x = f.querySelector("[data-finerr]"); x.textContent = m; x.hidden = false; };
+      const btn = f.querySelector(".pa-fin-save"); btn.disabled = true;
+      try {
+        if (key === "birth") {
+          const v = f.elements.bday.value, yr = +v.slice(0, 4), now = new Date().getFullYear();
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || yr < now - 30 || yr > now - 3) { btn.disabled = false; return err("Please pick the birthday from the calendar."); }
+          await famSave(a2.id, "birth", { birthDate: v, birthYear: yr }, () => setDoc(doc(db, "roster", a2.id), { birthDate: v, birthYear: yr, birthBy: String(viewer.email || "").toLowerCase(), birthAt: serverTimestamp() }, { merge: true }));
+          a2.birthDate = v; a2.birthYear = yr;
+        } else if (key === "state") {
+          const v = stateCode(f.elements.st.value); if (!v) { btn.disabled = false; return err("Pick a state."); }
+          await famSave(a2.id, "state", { state: v }, () => setDoc(doc(db, "roster", a2.id), { state: v, stateBy: String(viewer.email || "").toLowerCase(), stateAt: serverTimestamp() }, { merge: true }));
+          a2.state = v;
+        } else if (key === "wa") {
+          const list = [];
+          for (const row of f.querySelectorAll("[data-warow]")) {
+            const rel = row.querySelector('[name="rel"]').value, name = row.querySelector('[name="nm"]').value.trim().slice(0, 40), raw = row.querySelector('[name="ph"]').value.trim();
+            if (!raw && !name) continue;
+            const phone = normPhone(raw);
+            if (!phone) { btn.disabled = false; return err(`Please check the number for ${name || rel}. Use a 10-digit US number, or start with + and the country code.`); }
+            if (!list.some((c) => c.phone === phone)) list.push({ rel: WA_RELS.includes(rel) ? rel : "Other", name, phone });
+          }
+          if (!list.length) { btn.disabled = false; return err("Add at least one WhatsApp number, or tap Skip."); }
+          for (const k of [a2, ...kids.filter((k) => k.id !== a2.id && !waList(k).length)]) {
+            await famSave(k.id, "whatsapp", { whatsapp: list }, () => setDoc(doc(db, "roster", k.id), { whatsapp: list, whatsappBy: String(viewer.email || "").toLowerCase(), whatsappAt: serverTimestamp() }, { merge: true }));
+            k.whatsapp = list;
+          }
+        } else if (key === "mem") {
+          const rows = ["USA Archery", "NFAA", "S3DA"].map((o) => ({ org: o, num: (f.elements["mn-" + o].value || "").trim().slice(0, 40), exp: "" })).filter((m) => m.num);
+          if (!rows.length) { btn.disabled = false; return err("Add at least one number, or tap Skip."); }
+          const keep = (Array.isArray(a2.memNums) ? a2.memNums : []).filter((m) => m && m.num && !rows.some((r) => r.org === m.org));
+          const all = [...keep, ...rows].slice(0, 10);
+          await famSave(a2.id, "memNums", { memNums: all }, () => updateDoc(doc(db, "roster", a2.id), { memNums: all, memNumsAt: serverTimestamp() }));
+          a2.memNums = all;
+        }
+        finState.i++; finStep();
+      } catch (ex) { btn.disabled = false; err(saveError(ex)); }
+    });
+    document.body.appendChild(dlg);
+  }
+  finState = { id, steps: finMissing(a), i: 0 };
+  finStep(); dlg.showModal();
+}
+document.addEventListener("click", (e) => {
+  const s = e.target.closest("[data-finstart]"); if (s) { const d = document.getElementById("pa-alerts-dlg"); if (d && d.open) d.close(); openFinish(s.dataset.finstart); return; }
+  const l = e.target.closest("[data-finlater]"); if (l) { try { sessionStorage.setItem("spx-fin-later-" + l.dataset.finlater, "1"); } catch { /* */ } render(); }
+});
 /* ---------- 🔔 Alerts list ----------
    Every alert sent to this account (phone or not) is saved by the alerts service in alerts/{uid}/items. The bell at
    the top shows how many are new since the list was last opened (alerts/{uid}.seenAt); "New for you" on Overview
    shows the newest few. Older than 30 days are cleared. */
 let alertItems = [], alertSeen = 0, alertsLoaded = false;
 const alertMs = (x) => (x.at && x.at.toMillis ? x.at.toMillis() : 0);
-const alertNew = () => (coachView ? [] : alertItems.filter((x) => alertMs(x) > alertSeen));
+const finTodo = () => (coachView ? [] : kids.filter((k) => finMissing(k).length).map((k) => ({ id: "fin-" + k.id, fin: k.id, title: `📝 ${k.firstName}'s info is missing ${finMissing(k).length} thing${finMissing(k).length === 1 ? "" : "s"}`, body: "Tap to finish it now.", url: "myarchers.html", at: null })));
+const alertNew = () => (coachView ? [] : [...finTodo(), ...alertItems.filter((x) => alertMs(x) > alertSeen)]);
 const alertIcon = (t) => { const m = String(t).match(/^(\p{Extended_Pictographic}\uFE0F?)\s*/u); return m ? [m[1], t.slice(m[0].length)] : ["🔔", t]; };
 function alertWhen(ms) {
   const d = Date.now() - ms;
@@ -2917,11 +3035,12 @@ function bellHTML() {
 }
 function alertRow(x, isNew) {
   const [ic, t] = alertIcon(x.title || "");
+  if (x.fin) return `<button type="button" class="pa-al is-new pa-al-fin" data-finstart="${esc(x.fin)}"><i aria-hidden="true">📝</i><span class="pa-al-txt"><b>${esc(x.title.replace(/^📝\s*/, ""))}</b><span>${esc(x.body)}</span><small>To do</small></span><span class="pa-al-go" aria-hidden="true">›</span></button>`;
   return `<a class="pa-al${isNew ? " is-new" : ""}" href="${esc(x.url || "myarchers.html")}" data-alert="${esc(x.id)}"><i aria-hidden="true">${ic}</i>
     <span class="pa-al-txt"><b>${esc(t)}</b>${x.body ? `<span>${esc(x.body).replace(/\n/g, "<br>")}</span>` : ""}<small>${esc(alertWhen(alertMs(x)))}</small></span><span class="pa-al-go" aria-hidden="true">›</span></a>`;
 }
 function newBoxHTML() {
-  const fresh = alertNew();
+  const fresh = alertNew().filter((x) => !x.fin);
   if (!fresh.length) return `<div data-newbox hidden></div>`;
   return `<section class="pa-newbox" data-newbox aria-label="New for you"><div class="pa-newbox-h"><b>🔔 New for you</b><button type="button" class="link-btn" data-bell>See all (${fresh.length})</button></div>
     ${fresh.slice(0, 3).map((x) => alertRow(x, true)).join("")}</section>`;
@@ -2948,12 +3067,14 @@ function openAlerts() {
     dlg.addEventListener("click", (e) => { if (e.target === dlg || e.target.closest("[data-close]")) dlg.close(); });
     document.body.appendChild(dlg);
   }
-  const fresh = new Set(alertNew().map((x) => x.id));
+  const todo = finTodo();
+  const fresh = new Set(alertNew().filter((x) => !x.fin).map((x) => x.id));
   const rows = alertItems.map((x) => alertRow(x, fresh.has(x.id)));
   dlg.innerHTML = `<div class="pa-sheet-in"><div class="pa-sheet-h"><b>🔔 Alerts</b><button type="button" class="link-btn" data-close>Close ✕</button></div>
+    ${todo.length ? `<p class="pa-al-sec">To do</p>${todo.map((x) => alertRow(x, true)).join("")}` : ""}
     ${alertItems.length ? (fresh.size ? `<p class="pa-al-sec">New</p>${rows.filter((r, i) => fresh.has(alertItems[i].id)).join("")}` : "")
       + (alertItems.length > fresh.size ? `<p class="pa-al-sec">${fresh.size ? "Earlier" : "Last 30 days"}</p>${rows.filter((r, i) => !fresh.has(alertItems[i].id)).join("")}` : "")
-      : `<p class="muted pa-al-empty">No alerts yet. Challenges, new tournaments, results, pins, coach announcements and Gear Swap news will show up here.</p>`}
+      : todo.length ? "" : `<p class="muted pa-al-empty">No alerts yet. Challenges, new tournaments, results, pins, coach announcements and Gear Swap news will show up here.</p>`}
     <p class="muted-s pa-al-foot">Alerts from the last 30 days. Choose which ones go to your phone in Family → Phone alerts.</p></div>`;
   dlg.showModal();
   // Opening the list marks everything seen.
@@ -3029,7 +3150,7 @@ function render() {
     ${bellHTML()}<div><p class="eyebrow">${coachView ? "Coach preview · what this parent sees" : "Parents"}</p><h1 class="h2">My Archers</h1>
       <p class="pa-tagline">Next-gen archer management for SPIDERx families</p>
       <p class="muted">${coachView ? "" : `Signed in as ${esc(viewer.email)} · `}<button type="button" class="link-btn" data-signout>Sign out</button></p></div>
-    <div class="pa-tabs" role="tablist" aria-label="Choose archer or family">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur && !["family", "trips", "gear", "coach"].includes(paTab)}" data-kid="${i}">${esc(k.firstName)}${isAdultRec(k) ? " · adult" : ""}${flagImg(k.state)}</button>`).join("")}<button type="button" role="tab" class="pa-famtab" aria-selected="${paTab === "family"}" data-patab="family"><span aria-hidden="true">👪</span> Family</button>${coachView ? "" : `<button type="button" role="tab" class="pa-geartab" aria-selected="${paTab === "gear"}" data-patab="gear"><span aria-hidden="true">🏷️</span> Gear Swap<span class="pa-tabdot" id="pa-tab-gdot"${gearN ? "" : " hidden"}></span></button>`}${!coachView && (amStaff || amCoach) ? `<button type="button" role="tab" class="pa-coachtab" aria-selected="${paTab === "coach"}" data-patab="coach"><span aria-hidden="true">🧑‍🏫</span> Coach</button>` : ""}${coachView ? "" : `<button type="button" role="tab" class="pa-triptab" aria-selected="${paTab === "trips"}" data-patab="trips"><span aria-hidden="true">🗓</span> My tournaments</button>`}</div>
+    <div class="pa-tabs" role="tablist" aria-label="Choose archer or family">${kids.map((k, i) => `<button type="button" role="tab" aria-selected="${i === cur && !["family", "trips", "gear", "coach"].includes(paTab)}" data-kid="${i}">${esc(k.firstName)}${isAdultRec(k) ? " · adult" : ""}${flagImg(k.state)}${!coachView && finMissing(k).length ? `<i class="pa-fin-dot" title="Info missing"></i>` : ""}</button>`).join("")}<button type="button" role="tab" class="pa-famtab" aria-selected="${paTab === "family"}" data-patab="family"><span aria-hidden="true">👪</span> Family</button>${coachView ? "" : `<button type="button" role="tab" class="pa-geartab" aria-selected="${paTab === "gear"}" data-patab="gear"><span aria-hidden="true">🏷️</span> Gear Swap<span class="pa-tabdot" id="pa-tab-gdot"${gearN ? "" : " hidden"}></span></button>`}${!coachView && (amStaff || amCoach) ? `<button type="button" role="tab" class="pa-coachtab" aria-selected="${paTab === "coach"}" data-patab="coach"><span aria-hidden="true">🧑‍🏫</span> Coach</button>` : ""}${coachView ? "" : `<button type="button" role="tab" class="pa-triptab" aria-selected="${paTab === "trips"}" data-patab="trips"><span aria-hidden="true">🗓</span> My tournaments</button>`}</div>
   </div>
   ${coachView ? "" : `<div id="pa-install" class="pa-inst" hidden></div>${pushAskBlock()}`}
   ${expiryAlert()}
@@ -3038,8 +3159,9 @@ function render() {
   ${tabBar()}
   ${renewBox()}
 
-  ${birthdayBlock(a)}
-  ${whatsappBlock(a)}
+  ${finishCard(a)}
+  ${finOn(a) && !bdayEdit ? "" : birthdayBlock(a)}
+  ${finOn(a) && !waEdit ? "" : whatsappBlock(a)}
   ${ageUpBlock(a)}
   ${parentOkBlock()}
   <div data-pt="family">${membershipBlock()}</div>

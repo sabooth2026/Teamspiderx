@@ -1243,6 +1243,9 @@ $("#family-save").addEventListener("click", async () => {
 });
 
 let rosterFilter = "all";
+// Same list families see in My Archers' "Finish your info" card: birthday, state, a WhatsApp number, a membership number.
+const missingInfo = (a) => a.parentArcher ? [] : [!/^\d{4}-\d{2}-\d{2}$/.test(String(a.birthDate || "")) && "birthday", !a.state && "state",
+  !(Array.isArray(a.whatsapp) && a.whatsapp.some((c) => c && c.phone)) && "WhatsApp", !(Array.isArray(a.memNums) && a.memNums.some((m) => m && m.num)) && "membership #"].filter(Boolean);
 // Roster → Monthly income: what current members pay per month (yearly payments spread over 12 months).
 const perMonth = (amt, plan) => (amt == null || isNaN(+amt) ? 0 : plan === "yearly" ? +amt / 12 : +amt);
 const activeMember = (a) => isMember(a) && expiryState(expiryOf(a)) !== "expired";
@@ -1283,6 +1286,7 @@ function renderRoster() {
     : rosterFilter === "family" ? familyOf(a).length > 0 : rosterFilter === "siblings" ? siblingSuggestions(a).length > 0
     : rosterFilter === "usa" ? a.usaTeam === true : rosterFilter === "photo" ? hasPhoto(a) : rosterFilter === "nophoto" ? !hasPhoto(a)
     : rosterFilter === "waived" ? a.feeWaived === true && isMember(a) : rosterFilter === "adults" ? isAdultRec(a)
+    : rosterFilter === "missing" ? missingInfo(a).length > 0
     : rosterFilter === "noloc" ? !a.teamLoc : rosterFilter.startsWith("loc:") ? a.teamLoc === rosterFilter.slice(4) : a.badge === rosterFilter);
   const rows = roster.filter((a) => pass(a) && (!q || norm([a.firstName, a.lastName, a.division, a.ageClass, a.group, a.club, a.badge].join(" ")).includes(q)));
   const shown = roster.filter((a) => a.publicShow === true).length;
