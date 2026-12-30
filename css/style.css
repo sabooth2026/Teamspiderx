@@ -2948,3 +2948,8 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 .pa-cv-link{display:flex;gap:8px}
 .pa-cv-link input{flex:1;min-width:0;font-size:13px}
 .pa-cv-form textarea{width:100%;box-sizing:border-box}
+/* My Archers request: archer not on the team -> Join first */
+.pa-notroster{border:1px solid #F5B54A;background:rgba(245,181,74,.1);border-radius:12px;padding:14px 16px;margin:6px 0 12px}
+.pa-notroster b{display:block;margin-bottom:6px}
+.pa-notroster p{margin:6px 0}
+.pa-notroster .btn{margin:6px 0}
