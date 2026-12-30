@@ -384,12 +384,12 @@ function renderPayments() {
     const sent = f.sent ? `✉ Payment info sent ${fmtDate(new Date(f.sent), false)}` : "";
     if (f.stage === "new") return `<div class="pay-card">${head}<span class="pay-m">${f.fam.length} archer${f.fam.length === 1 ? "" : "s"}${amt(f)}${f.why === "expired" ? ` · ended ${fmtDate(parseYmd(expiryOf(f.lead)), false)}` : ""}</span>
       <div class="pay-acts">${noMail(f) ? `<span class="muted-s">No email on file</span>` : `<a class="btn btn-red btn-sm" href="${esc(payMailUrl(f.lead))}" target="_blank" rel="noopener" data-paymail="${esc(f.lead.id)}">✉ Send payment info</a>`}${paidBtn(f)}</div></div>`;
-    if (f.stage === "sent") return `<div class="pay-card">${head}<span class="pay-m">${sent} (${daysSince(f.sent)} day${daysSince(f.sent) === 1 ? "" : "s"} ago)</span>
+    if (f.stage === "sent") return `<div class="pay-card">${head}<span class="pay-m">${sent} (${daysSince(f.sent)} day${daysSince(f.sent) === 1 ? "" : "s"} ago) <button type="button" class="link-btn pay-undo" data-payundo="sent" data-rid="${esc(f.lead.id)}" title="Didn't actually send it? This takes the sent date off.">Undo</button></span>
       <div class="pay-acts">${noMail(f) ? `<span class="muted-s">No email on file</span>` : `<a class="btn btn-amber btn-sm" href="${esc(finalMailUrl(f.lead, ymd(new Date(Date.now() + PAY_DAYS * 864e5))))}" target="_blank" rel="noopener" data-payfinal="${esc(f.lead.id)}">⚠ Send final notice</a>`}<a class="btn btn-outline btn-sm" href="${esc(payMailUrl(f.lead))}" target="_blank" rel="noopener" data-paymail="${esc(f.lead.id)}">Resend</a>${paidBtn(f)}</div></div>`;
     if (f.stage === "final") {
       const start = new Date(f.final), end = f.pauseOn ? parseYmd(f.pauseOn) : new Date(start.getTime() + PAY_DAYS * 864e5);
       const total = Math.max(1, Math.round((end - new Date(start.toDateString())) / 864e5)), gone = Math.min(total, Math.max(0, Math.round((new Date(new Date().toDateString()) - new Date(start.toDateString())) / 864e5)));
-      return `<div class="pay-card${f.due ? " pay-due" : ""}">${head}<span class="pay-m">${sent ? sent + " · " : ""}⚠ Final notice ${fmtDate(start, false)}</span>
+      return `<div class="pay-card${f.due ? " pay-due" : ""}">${head}<span class="pay-m">${sent ? sent + " · " : ""}⚠ Final notice ${fmtDate(start, false)} <button type="button" class="link-btn pay-undo" data-payundo="final" data-rid="${esc(f.lead.id)}" title="Didn't actually send it? This takes the final notice off.">Undo</button></span>
         <div class="pay-bar" role="img" aria-label="Day ${gone} of ${total}"><i style="width:${Math.round((gone / total) * 100)}%"></i></div>
         <span class="pay-m${f.due ? " pay-now" : ""}">${f.due ? "Week is up: ready to pause" : `Day ${gone} of ${total} · pauses ${fmtDate(end, false)}`}</span>
         <div class="pay-acts">${f.due ? `<button type="button" class="btn btn-red btn-sm" data-paypause="${esc(f.lead.id)}">⏸ Pause access</button><button type="button" class="btn btn-outline btn-sm" data-payweek="${esc(f.lead.id)}">+1 week</button>` : ""}${paidBtn(f)}</div></div>`;
@@ -414,6 +414,16 @@ document.addEventListener("click", async (e) => {
     const a = roster.find((x) => x.id === fn.dataset.payfinal); if (!a) return;
     const when = new Date().toISOString(), on = ymd(new Date(Date.now() + PAY_DAYS * 864e5));
     famSet(a, { payFinalAt: when, payPauseOn: on }).then((fam) => { fam.forEach((k) => { k.payFinalAt = when; k.payPauseOn = on; }); renderPayments(); payBadge(); }).catch((err) => flash("Couldn't save the date: " + err.message, "err"));
+    return;
+  }
+  const un = e.target.closest("[data-payundo]");
+  if (un) {
+    const a = roster.find((x) => x.id === un.dataset.rid); if (!a) return;
+    const fin = un.dataset.payundo === "final";
+    if (!confirm(fin ? `Take the final notice off the ${a.lastName} family?\n\nUse this if the email wasn't actually sent. They go back to "Payment info sent" and no pause date is set.` : `Take the "payment info sent" date off the ${a.lastName} family?\n\nUse this if the email wasn't actually sent. They go back to "Needs payment info".`)) return;
+    const keys = fin ? ["payFinalAt", "payPauseOn"] : ["payRemindedAt"];
+    try { const fam = await famSet(a, Object.fromEntries(keys.map((k) => [k, deleteField()]))); fam.forEach((k) => keys.forEach((x) => delete k[x])); renderPayments(); payBadge(); if (typeof renderRoster === "function") renderRoster(); flash(fin ? `OK: final notice taken off the ${a.lastName} family.` : `OK: sent date taken off the ${a.lastName} family.`); }
+    catch (err) { flash("Couldn't undo: " + err.message, "err"); }
     return;
   }
   const op = e.target.closest("[data-payopen]");
