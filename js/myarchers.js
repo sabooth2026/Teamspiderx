@@ -482,6 +482,21 @@ function requestView(user, msg) {
     }
   });
 }
+function pausedView(list) {
+  const names = [...new Set(list.map((k) => k.firstName))];
+  const who = names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0] || "your archer";
+  root.innerHTML = `<section class="pa-paused">
+    <p class="eyebrow">My Archers</p>
+    <h1 class="pa-paused-h">Access paused</h1>
+    <p>Your My Archers access for <strong>${esc(who)}</strong> is paused because we haven't received the Team SPIDERx membership payment. Everything is saved: practices, scores, pins and the resume.</p>
+    <a class="btn btn-red btn-lg" href="${ORGMYRANGE}" target="_blank" rel="noopener">Pay membership in OrgMyRange →</a>
+    <p class="muted-s">In OrgMyRange go to "Gift Cards / Range Time / Memberships / Range Passes", then "Buy a Range Pass or Membership". Yearly plans are available too.</p>
+    <p class="muted-s">Already paid? Email <a href="mailto:IamTeamSPIDERx@gmail.com">IamTeamSPIDERx@gmail.com</a> and a coach will turn it back on.</p>
+    <p><button type="button" class="btn btn-outline" data-signout>Sign out</button></p>
+  </section>`;
+  // No alerts while paused (they can turn them back on once reactivated).
+  try { pushOff(); } catch { /* none */ }
+}
 let reqSkipCheck = false;
 root.addEventListener("click", (e) => { if (e.target.closest("[data-reqanyway]")) { reqSkipCheck = true; $("#pa-reqform").requestSubmit(); } });
 // Names typed in the request that aren't on the team (site/nameKeys: scrambled names the coaches' page publishes).
@@ -681,6 +696,13 @@ onAuthStateChanged(auth, async (user) => {
   // Kids first (and open first); parent / adult archers after them.
   const grown = (a) => (a.parentArcher || a.adult ? 1 : 0);
   kids.sort((a, b) => grown(a) - grown(b) || String(a.firstName).localeCompare(String(b.firstName)));
+  // Paused for no payment (a coach did this on the Payments page): the family sees "Access paused" until a coach
+  // reactivates them. Archers from another family that isn't paused still show.
+  if (!coachView && kids.some((k) => k.paused === true)) {
+    const active = kids.filter((k) => k.paused !== true && !(k.parentArcher && kids.some((x) => x.paused === true && !x.parentArcher)));
+    if (!active.some((k) => !k.parentArcher)) { pausedView(kids.filter((k) => k.paused === true)); return; }
+    kids = active;
+  }
   // Dollar amounts are kept apart (money/{id}): the family and coaches with money access can read them.
   for (const k of kids) for (const f of ["teamFee", "rangeFee", "waiveReason"]) delete k[f];
   if (!selfView) await Promise.all(kids.map((k) => getDoc(doc(db, "money", k.id)).then((m) => {

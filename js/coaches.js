@@ -210,6 +210,7 @@ function openTab(name) {
   if (name === "allres" && !canAll) name = "inbox";
   if (name === "sendalert" && !canSend) name = "inbox";
   const g = groupOf(name);
+  csCurrent(name);
   $$(".cgroup").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.group === g)));
   $$(".csub .ctab").forEach((b) => { b.classList.toggle("in-group", b.dataset.group === g); b.setAttribute("aria-selected", String(b.dataset.tab === name)); });
   $(".csub").classList.toggle("csub-one", $$(`.csub .ctab[data-group="${g}"]`).filter((b) => !b.hidden).length < 2);
@@ -218,7 +219,7 @@ function openTab(name) {
   lastInGroup[g] = name;
   setTimeout(groupState, 0);
   ({ inbox: loadInbox, roster: loadRoster, signups: loadSignups, events: loadEvents, pins: loadPins, tournaments: () => { loadTournaments(); loadRefreshLog(); }, photos: loadPhotos, coaches: loadCoaches, shop: loadShop, corner: loadCorner, logins: loadAccess,
-    teampage: loadRoster, challenges: loadRoster, prices: loadPrices, themes: loadThemes, income: loadRoster, allres: loadAllRes, gear: loadGear, sendalert: loadSendAlert, members: loadMembers, stats: loadStats }[name] || (() => {}))();
+    teampage: loadRoster, challenges: loadRoster, prices: loadPrices, themes: loadThemes, income: loadRoster, allres: loadAllRes, gear: loadGear, sendalert: loadSendAlert, members: loadMembers, stats: loadStats, payments: loadPayments }[name] || (() => {}))();
 }
 // A group opens the tab you last used in it (or its first tab).
 const lastInGroup = {};
@@ -241,6 +242,210 @@ function groupState() {
 function moreState() { groupState(); }
 new MutationObserver(() => { groupState(); if (!$("#panel-inbox").hidden) renderInbox(); }).observe(document.querySelector(".csub"), { subtree: true, attributes: true, attributeFilter: ["hidden"], childList: true, characterData: true });
 $("#panel-members").addEventListener("click", (e) => { const c = e.target.closest("[data-click]"); if (c) { const t = document.querySelector(c.dataset.click); if (t) t.click(); } });
+
+
+/* ---------------- Left menu ----------------
+   Every page in one list (the .ctab buttons), grouped by job. "Find a page" filters by name and common words;
+   "/" jumps to it. On phones the menu folds behind ☰. Website settings start folded unless one of them is open. */
+function csCurrent(name) {
+  const b = document.querySelector(`.ctab[data-tab="${CSS.escape(name)}"]`);
+  const cur = document.getElementById("cs-current");
+  if (cur && b) { const c = b.cloneNode(true); c.querySelectorAll(".cs-ic, .tab-badge").forEach((x) => x.remove()); cur.textContent = c.textContent.trim() || "Menu"; }
+  const web = document.getElementById("cs-web");
+  if (web && b && web.contains(b)) csFold(true);
+  document.body.classList.remove("cs-open");
+  const t = document.getElementById("cs-toggle"); if (t) t.setAttribute("aria-expanded", "false");
+}
+function csFold(open) {
+  const web = document.getElementById("cs-web"), f = document.getElementById("cs-fold");
+  if (!web || !f) return;
+  web.hidden = !open; f.setAttribute("aria-expanded", String(open));
+  try { localStorage.setItem("cs-web", open ? "1" : "0"); } catch { /* private mode */ }
+}
+(() => {
+  const f = document.getElementById("cs-fold"), t = document.getElementById("cs-toggle"), q = document.getElementById("cs-find");
+  if (!f) return;
+  try { if (localStorage.getItem("cs-web") === "1") csFold(true); } catch { /* private mode */ }
+  f.addEventListener("click", () => csFold(document.getElementById("cs-web").hidden));
+  t.addEventListener("click", () => { const o = !document.body.classList.contains("cs-open"); document.body.classList.toggle("cs-open", o); t.setAttribute("aria-expanded", String(o)); if (o) setTimeout(() => q.focus(), 50); });
+  document.addEventListener("click", (e) => { if (document.body.classList.contains("cs-open") && !e.target.closest("#cside, #cs-toggle")) { document.body.classList.remove("cs-open"); t.setAttribute("aria-expanded", "false"); } });
+  const items = () => [...document.querySelectorAll("#cside .ctab")];
+  const match = () => {
+    const w = q.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    let any = 0;
+    for (const b of items()) {
+      const hay = (b.textContent + " " + (b.dataset.kw || "")).toLowerCase();
+      const ok = !w.length || w.every((x) => hay.includes(x));
+      b.classList.toggle("cs-miss", !ok); if (ok && !b.hidden) any++;
+    }
+    document.getElementById("cside").classList.toggle("cs-searching", !!w.length);
+    if (w.length) document.getElementById("cs-web").hidden = false; else csFold((() => { try { return localStorage.getItem("cs-web") === "1"; } catch { return false; } })() || !!document.querySelector('#cs-web .ctab[aria-selected="true"]'));
+    return any;
+  };
+  q.addEventListener("input", match);
+  q.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); const b = items().find((x) => !x.hidden && !x.classList.contains("cs-miss")); if (b) { openTab(b.dataset.tab); q.value = ""; match(); q.blur(); } }
+    if (e.key === "Escape") { q.value = ""; match(); q.blur(); }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tg = e.target; if (tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) return;
+    if (document.querySelector("dialog[open]")) return;
+    e.preventDefault(); if (window.matchMedia("(max-width: 900px)").matches) { document.body.classList.add("cs-open"); t.setAttribute("aria-expanded", "true"); }
+    q.focus();
+  });
+})();
+
+/* ---------------- Payments ----------------
+   Families who owe, left to right: Not paid → Payment email sent → Final notice → Paused.
+   Saved on each archer in the family: payRemindedAt (payment email), payFinalAt + payPauseOn (final notice, pause
+   7 days later), paused / pausedAt / pausedBy, unpausedAt. Paused families can't use My Archers (Firestore rules)
+   and are left off the public Our Team page. Pausing and reactivating are always a coach's click. */
+const PAY_DAYS = 7;
+const todayYmd = () => ymd(new Date());
+const famLead = (a) => { const f = [a, ...familyOf(a)].filter((x) => !x.parentArcher); return f.sort((x, y) => (x.id < y.id ? -1 : 1))[0] || a; };
+function payFamilies() {
+  const seen = new Set(), out = [];
+  for (const a of roster) {
+    if (seen.has(a.id) || a.parentArcher) continue;
+    const fam = [a, ...familyOf(a)].filter((x) => !x.parentArcher);
+    fam.forEach((k) => seen.add(k.id));
+    const lead = famLead(a), paused = fam.some((k) => k.paused === true);
+    const why = paused ? "" : fam.map(payReason).find(Boolean) || "";
+    if (!paused && !why) continue;
+    const final = fam.map((k) => k.payFinalAt).filter(Boolean).sort().pop() || "";
+    const pauseOn = fam.map((k) => k.payPauseOn).filter(Boolean).sort().pop() || "";
+    const sent = fam.map((k) => k.payRemindedAt).filter(Boolean).sort().pop() || "";
+    const stage = paused ? "paused" : final ? "final" : sent ? "sent" : "new";
+    out.push({ lead, fam, why, stage, final, pauseOn, sent, due: stage === "final" && pauseOn && pauseOn <= todayYmd(),
+      pausedAt: fam.map((k) => k.pausedAt).filter(Boolean).sort().pop() || "", pausedBy: (fam.find((k) => k.pausedBy) || {}).pausedBy || "" });
+  }
+  return out;
+}
+function payBadge() {
+  const b = document.getElementById("pay-badge"); if (!b || !roster.length) return;
+  const n = payFamilies().filter((f) => f.due).length;
+  b.textContent = n; b.hidden = !n; b.classList.toggle("tab-badge-warn", true);
+}
+const famNames = (f) => { const n = f.fam.map((k) => k.firstName); return (n.length > 1 ? n.slice(0, -1).join(", ") + " & " + n[n.length - 1] : n[0]) + " " + f.lead.lastName; };
+const daysSince = (iso) => Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 864e5));
+function finalMailUrl(a, pauseOn) {
+  const kids = [a, ...familyOf(a)].filter((k) => !k.parentArcher);
+  const names = kids.map((k) => k.firstName);
+  const who = names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0];
+  const n = Math.min(kids.length, 3);
+  const plan = a.plan === "yearly" ? "yearly" : "monthly";
+  const mo = `New Team SPIDERx (${n} Archer)`, yr = `New Yearly Team SPIDERx (${n} Archer)`;
+  const monthly = a.teamFee != null && plan === "monthly" ? `${money(a.teamFee)} a month` : `${PRICES.monthly[n - 1]} a month`;
+  const yearly = a.teamFee != null && plan === "yearly" ? `${money(a.teamFee)} a year` : `${PRICES.yearly[n - 1]} a year`;
+  const when = parseYmd(pauseOn).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  const planLines = plan === "yearly" ? `Membership: ${yr}, ${yearly}`
+    : `Membership: ${mo}, ${monthly}\n\nYearly plans are available too: ${yr}, ${yearly}. Pay once and you're set for 12 months (that's 2 months free compared with monthly).`;
+  const body = `Hi ${a.lastName} family,
+
+We haven't received the Team SPIDERx membership payment for ${who} yet. This is a friendly final notice: if we don't receive payment by ${when}, we'll pause your My Archers access (practice log, scores and alerts).
+
+Nothing will be deleted. As soon as payment comes in, we'll turn your access back on with everything right where you left it.
+
+${planLines}
+
+How to pay in OrgMyRange:
+1. Open ${ORGMYRANGE}
+2. If you've never logged in, choose "Forgot my username and password" to set up your account.
+3. Go to "Gift Cards / Range Time / Memberships / Range Passes".
+4. Click "Buy a Range Pass or Membership" and choose your plan.
+
+If you've already paid, or something's going on, just reply to this email and we'll sort it out.
+
+Thank you!
+Team SPIDERx Coaches`;
+  const subject = `Action needed: Team SPIDERx membership payment (My Archers access pauses ${parseYmd(pauseOn).toLocaleDateString("en-US", { month: "short", day: "numeric" })})`;
+  return `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(a.email || "")}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+async function loadPayments() { if (!roster.length) await loadRoster(); renderPayments(); }
+function renderPayments() {
+  const board = document.getElementById("pay-board"); if (!board) return;
+  const fams = payFamilies(), by = (st) => fams.filter((f) => f.stage === st);
+  const order = { expired: 0, unpaid: 1, soon: 2 };
+  const sortF = (x, y) => (y.due - x.due) || ((order[x.why] ?? 3) - (order[y.why] ?? 3)) || x.lead.lastName.localeCompare(y.lead.lastName);
+  const paidUp = roster.filter((a) => !a.parentArcher && !isAdultRec(a) && !a.paused && !payReason(a)).length;
+  $("#pay-sum").innerHTML = [[roster.filter((a) => !a.parentArcher && !isAdultRec(a)).length, "archers"], [paidUp, "paid up"],
+    [fams.filter((f) => f.stage !== "paused").length, "families not paid"], [fams.filter((f) => f.due).length, "ready to pause"], [by("paused").length, "paused"]]
+    .map(([n, t]) => `<div><b>${n}</b>${t}</div>`).join("");
+  const label = { expired: "Expired", soon: "Ends soon", unpaid: "Not confirmed" };
+  const tag = (f) => f.why ? `<span class="pay-tag pay-${f.why}">${label[f.why]}</span>` : "";
+  const amt = (f) => { if (!canMoney) return ""; const n = Math.min(f.fam.length, 3), pl = f.lead.plan === "yearly" ? "yearly" : "monthly"; return ` · ${pl} ${f.lead.teamFee != null ? money(f.lead.teamFee) : PRICES[pl][n - 1]}`; };
+  const paidBtn = (f) => `<button type="button" class="btn btn-outline btn-sm" data-paydate="${esc(f.lead.id)}">✓ Paid</button>`;
+  const noMail = (f) => !f.lead.email;
+  const card = (f) => {
+    const head = `<b><button type="button" class="link-btn pay-name" data-payopen="${esc(f.lead.id)}">${esc(famNames(f))}</button>${tag(f)}</b>`;
+    const sent = f.sent ? `✉ Payment info sent ${fmtDate(new Date(f.sent), false)}` : "";
+    if (f.stage === "new") return `<div class="pay-card">${head}<span class="pay-m">${f.fam.length} archer${f.fam.length === 1 ? "" : "s"}${amt(f)}${f.why === "expired" ? ` · ended ${fmtDate(parseYmd(expiryOf(f.lead)), false)}` : ""}</span>
+      <div class="pay-acts">${noMail(f) ? `<span class="muted-s">No email on file</span>` : `<a class="btn btn-red btn-sm" href="${esc(payMailUrl(f.lead))}" target="_blank" rel="noopener" data-paymail="${esc(f.lead.id)}">✉ Send payment info</a>`}${paidBtn(f)}</div></div>`;
+    if (f.stage === "sent") return `<div class="pay-card">${head}<span class="pay-m">${sent} (${daysSince(f.sent)} day${daysSince(f.sent) === 1 ? "" : "s"} ago)</span>
+      <div class="pay-acts">${noMail(f) ? `<span class="muted-s">No email on file</span>` : `<a class="btn btn-amber btn-sm" href="${esc(finalMailUrl(f.lead, ymd(new Date(Date.now() + PAY_DAYS * 864e5))))}" target="_blank" rel="noopener" data-payfinal="${esc(f.lead.id)}">⚠ Send final notice</a>`}<a class="btn btn-outline btn-sm" href="${esc(payMailUrl(f.lead))}" target="_blank" rel="noopener" data-paymail="${esc(f.lead.id)}">Resend</a>${paidBtn(f)}</div></div>`;
+    if (f.stage === "final") {
+      const start = new Date(f.final), end = f.pauseOn ? parseYmd(f.pauseOn) : new Date(start.getTime() + PAY_DAYS * 864e5);
+      const total = Math.max(1, Math.round((end - new Date(start.toDateString())) / 864e5)), gone = Math.min(total, Math.max(0, Math.round((new Date(new Date().toDateString()) - new Date(start.toDateString())) / 864e5)));
+      return `<div class="pay-card${f.due ? " pay-due" : ""}">${head}<span class="pay-m">${sent ? sent + " · " : ""}⚠ Final notice ${fmtDate(start, false)}</span>
+        <div class="pay-bar" role="img" aria-label="Day ${gone} of ${total}"><i style="width:${Math.round((gone / total) * 100)}%"></i></div>
+        <span class="pay-m${f.due ? " pay-now" : ""}">${f.due ? "Week is up: ready to pause" : `Day ${gone} of ${total} · pauses ${fmtDate(end, false)}`}</span>
+        <div class="pay-acts">${f.due ? `<button type="button" class="btn btn-red btn-sm" data-paypause="${esc(f.lead.id)}">⏸ Pause access</button><button type="button" class="btn btn-outline btn-sm" data-payweek="${esc(f.lead.id)}">+1 week</button>` : ""}${paidBtn(f)}</div></div>`;
+    }
+    return `<div class="pay-card">${head}<span class="pay-m">Paused ${f.pausedAt ? fmtDate(new Date(f.pausedAt), false) : ""}${f.pausedBy ? " by " + esc(coachName(f.pausedBy)) : ""} · hidden from Our Team</span>
+      <div class="pay-acts"><button type="button" class="btn btn-green btn-sm" data-payresume="${esc(f.lead.id)}">▶ Reactivate</button>${paidBtn(f)}</div></div>`;
+  };
+  const col = (st, title) => { const l = by(st).sort(sortF); return `<section class="pay-col pay-col-${st}"><h3>${title}<span class="pay-n">${l.length}</span></h3>${l.map(card).join("") || `<p class="muted-s pay-empty">Nobody here.</p>`}</section>`; };
+  board.innerHTML = col("new", "Not paid") + col("sent", "Payment email sent") + col("final", "Final notice") + col("paused", "Paused");
+}
+const coachName = (email) => String(email || "").split("@")[0].replace(/[._]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+async function famSet(lead, fields) {
+  const fam = [lead, ...familyOf(lead)].filter((k) => !k.parentArcher);
+  const batch = writeBatch(db);
+  fam.forEach((k) => putRoster(batch, k.id, fields));
+  await batch.commit();
+  return fam;
+}
+document.addEventListener("click", async (e) => {
+  const fn = e.target.closest("[data-payfinal]");
+  if (fn) {
+    const a = roster.find((x) => x.id === fn.dataset.payfinal); if (!a) return;
+    const when = new Date().toISOString(), on = ymd(new Date(Date.now() + PAY_DAYS * 864e5));
+    famSet(a, { payFinalAt: when, payPauseOn: on }).then((fam) => { fam.forEach((k) => { k.payFinalAt = when; k.payPauseOn = on; }); renderPayments(); payBadge(); }).catch((err) => flash("Couldn't save the date: " + err.message, "err"));
+    return;
+  }
+  const op = e.target.closest("[data-payopen]");
+  if (op) { const a = roster.find((x) => x.id === op.dataset.payopen); if (a) openArcher(a); return; }
+  const pb = e.target.closest("[data-paydate]");
+  if (pb && pb.closest("#panel-payments")) { await rosterClick(e); renderPayments(); payBadge(); return; }
+  const wk = e.target.closest("[data-payweek]");
+  if (wk) {
+    const a = roster.find((x) => x.id === wk.dataset.payweek); if (!a) return;
+    const on = ymd(new Date(Date.now() + PAY_DAYS * 864e5));
+    try { const fam = await famSet(a, { payPauseOn: on }); fam.forEach((k) => { k.payPauseOn = on; }); renderPayments(); payBadge(); flash(`OK: ${a.lastName} family now pauses on ${fmtDate(parseYmd(on))}.`); }
+    catch (err) { flash("Couldn't save: " + err.message, "err"); }
+    return;
+  }
+  const ps = e.target.closest("[data-paypause]"), rs = e.target.closest("[data-payresume]");
+  if (ps || rs) {
+    const a = roster.find((x) => x.id === (ps || rs).dataset[ps ? "paypause" : "payresume"]); if (!a) return;
+    const names = famNames({ fam: [a, ...familyOf(a)].filter((k) => !k.parentArcher), lead: a });
+    if (ps && !confirm(`Pause My Archers for ${names}?\n\nTheir logins stop working and they're hidden from the Our Team page. Nothing is deleted. You can reactivate them any time from Payments or the Roster.`)) return;
+    const me = String(auth.currentUser.email || "").toLowerCase(), now = new Date().toISOString();
+    const fields = ps ? { paused: true, pausedAt: now, pausedBy: me } : { paused: deleteField(), unpausedAt: now, unpausedBy: me, payFinalAt: deleteField(), payPauseOn: deleteField() };
+    (ps || rs).disabled = true;
+    try {
+      const fam = await famSet(a, fields);
+      fam.forEach((k) => { if (ps) { k.paused = true; k.pausedAt = now; k.pausedBy = me; } else { delete k.paused; delete k.payFinalAt; delete k.payPauseOn; k.unpausedAt = now; } });
+      renderPayments(); payBadge(); renderRoster();
+      if (fam.some((k) => k.publicShow === true)) publishTeam().catch(() => {});
+      // Paused: stop this family's phone alerts too (they can turn alerts back on after they're reactivated).
+      if (ps) for (const k of fam) getDocs(query(collection(db, "pushsubs"), where("archers", "array-contains", k.id)))
+        .then((q) => Promise.all(q.docs.map((d) => deleteDoc(d.ref)))).catch(() => {});
+      flash(ps ? `Paused: ${names}. They'll see "Access paused" in My Archers.` : `Reactivated: ${names}. Their My Archers works again.`);
+    } catch (err) { (ps || rs).disabled = false; flash("Couldn't save: " + err.message, "err"); }
+  }
+});
 
 /* ---------------- Sign-ups (from the website's Join page) ----------------
    Families fill in the Join page, then pay in OrgMyRange. A coach checks the payment there and clicks
@@ -1296,6 +1501,8 @@ function renderMoney() {
 }
 
 function renderRoster() {
+  if (document.getElementById("panel-payments") && !$("#panel-payments").hidden) setTimeout(renderPayments, 0);
+  payBadge();
   renderMoney();
   const q = norm($("#roster-search").value);
   const pass = (a) => rosterFilter === "all" || (rosterFilter === "shown" ? a.publicShow === true : rosterFilter === "hidden" ? a.publicShow !== true
@@ -1305,7 +1512,7 @@ function renderRoster() {
     : rosterFilter === "family" ? familyOf(a).length > 0 : rosterFilter === "siblings" ? siblingSuggestions(a).length > 0
     : rosterFilter === "usa" ? a.usaTeam === true : rosterFilter === "photo" ? hasPhoto(a) : rosterFilter === "nophoto" ? !hasPhoto(a)
     : rosterFilter === "waived" ? a.feeWaived === true && isMember(a) : rosterFilter === "adults" ? isAdultRec(a)
-    : rosterFilter === "missing" ? missingInfo(a).length > 0
+    : rosterFilter === "missing" ? missingInfo(a).length > 0 : rosterFilter === "paused" ? a.paused === true
     : rosterFilter === "noloc" ? !a.teamLoc : rosterFilter.startsWith("loc:") ? a.teamLoc === rosterFilter.slice(4) : a.badge === rosterFilter);
   const rows = roster.filter((a) => pass(a) && (!q || norm([a.firstName, a.lastName, a.division, a.ageClass, a.group, a.club, a.badge].join(" ")).includes(q)));
   const shown = roster.filter((a) => a.publicShow === true).length;
@@ -1434,7 +1641,7 @@ async function loadTitleMap() {
 let teamBests = new Map(); // name key -> best scores (titles.js), for the open spots on the card
 async function teamArchers() {
   const tmap = await loadTitleMap();
-  return roster.filter((a) => a.publicShow === true && !isAdultRec(a)).map((a) => {
+  return roster.filter((a) => a.publicShow === true && !isAdultRec(a) && a.paused !== true).map((a) => {
     const noPhoto = a.photoRelease === false; // no photo release: the public page shows the spider logo
     const o = { name: publicName(a), badge: BADGES.includes(a.badge) ? a.badge : "", photo: noPhoto ? "" : a.photoUrl || "", photoKey: noPhoto ? "" : "elite-" + slug(`${a.firstName} ${a.lastName}`) };
     if (noPhoto) o.noPhoto = true;
@@ -1603,7 +1810,7 @@ async function rosterClick(e) {
     const status = (x) => mo.feeWaived ? "waived" : x.memberStatus === "waived" || !isMember(x) ? "paid" : x.memberStatus;
     const batch = writeBatch(db);
     for (const x of targets) {
-      const f = { ...shared, memberStatus: status(x) };
+      const f = { ...shared, memberStatus: status(x), payFinalAt: deleteField(), payPauseOn: deleteField() };
       if (!isMember(x)) { f.memberCheckedBy = auth.currentUser.email; f.memberCheckedAt = serverTimestamp(); }
       if (canMoney) {
         f.waiveReason = mo.feeWaived && mo.waiveReason ? mo.waiveReason : deleteField();
@@ -4451,7 +4658,8 @@ document.addEventListener("click", (e) => {
   batch.commit().then(() => renderRoster()).catch(() => {});
 });
 // Toolbar: list every family that needs a payment email, with one link each.
-$("#pay-remind").addEventListener("click", () => {
+$("#pay-remind").addEventListener("click", () => openTab("payments"));
+$("#pay-remind-old") && $("#pay-remind-old").addEventListener("click", () => {
   const seen = new Set(), rows = [];
   for (const a of roster) {
     if (!payReason(a) || seen.has(a.id)) continue;
@@ -6712,6 +6920,10 @@ function inboxItems() {
       note: saveFails.slice(0, 3).map((f) => `${SF_WHERE[f.where] || f.where || "A save"} · ${f.email}`).join(" · ") });
   }
   if (roster.length) {
+    const due = payFamilies().filter((f) => f.due);
+    if (due.length) out.push({ n: due.length, tab: "payments", box: "#pay-board", what: "Payments", warn: true,
+      title: `⏸ ${due.length} famil${due.length === 1 ? "y is" : "ies are"} ready to pause (final notice was a week ago, still not paid)`,
+      note: due.slice(0, 3).map((f) => `${famNames(f)} · final notice ${fmtDate(new Date(f.final), false)}`).join(" · ") });
     const m = memberState();
     if (m.ending.length) out.push({ n: m.ending.length, tab: "members", box: "#mem-ending", what: "Memberships", warn: true,
       title: `${m.ending.length} famil${m.ending.length === 1 ? "y" : "ies"}: membership ends within 30 days`,
