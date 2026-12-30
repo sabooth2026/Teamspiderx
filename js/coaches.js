@@ -5312,6 +5312,36 @@ document.addEventListener("change", async (ev) => {
 
 /* ---------- WhatsApp numbers on the roster ---------- */
 const WA_RELS = ["Mom", "Dad", "Archer", "Guardian", "Grandparent", "Other"];
+/* Coaches & staff who aren't on the roster (no archer of their own) but are in the team WhatsApp.
+   Kept in the coach-only private/teamcontacts document. Their numbers go into the contacts download and count as
+   "in our system" for the WhatsApp check. */
+let teamContacts = [];
+async function loadTeamContacts() {
+  try { const d = await getDoc(doc(db, "private", "teamcontacts")); teamContacts = (d.exists() && Array.isArray(d.data().list)) ? d.data().list : []; }
+  catch { teamContacts = []; }
+  renderTeamContacts(); cdlCount();
+}
+function renderTeamContacts() {
+  const ul = $("#tc-list"); if (!ul) return;
+  ul.innerHTML = teamContacts.length ? teamContacts.map((c, i) => `<li><span><b>${esc(c.name)}</b> <span class="muted-s">${esc(c.role || "Coach")} · ${esc(c.phone.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3"))}</span></span><button type="button" class="link-btn danger" data-tcdel="${i}">Remove</button></li>`).join("")
+    : `<li class="muted-s">Nobody added yet.</li>`;
+}
+async function saveTeamContacts(list, msg) {
+  try {
+    await setDoc(doc(db, "private", "teamcontacts"), { list, updatedBy: auth.currentUser.email, updatedAt: serverTimestamp() });
+    teamContacts = list; renderTeamContacts(); cdlCount(); flash(msg);
+  } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+}
+document.addEventListener("submit", (ev) => {
+  if (ev.target.id !== "tc-form") return;
+  ev.preventDefault();
+  const f = ev.target, name = f.elements.tcName.value.trim(), role = f.elements.tcRole.value, phone = waNorm(f.elements.tcPhone.value);
+  if (!name) return flash("Add their name.", "err");
+  if (!phone) return flash("That phone number doesn't look right. Use 10 digits, like (281) 555-0123.", "err");
+  if (teamContacts.some((c) => c.phone === phone)) return flash("That number is already on the list.", "err");
+  saveTeamContacts([...teamContacts, { name, role, phone }].sort((a, b) => a.name.localeCompare(b.name)), `${name} added.`);
+  f.reset();
+});
 function waNorm(v) {
   const t = String(v || "").trim(), d = t.replace(/\D/g, "");
   if (t.startsWith("+")) return d.length >= 8 && d.length <= 15 ? "+" + d : "";
@@ -5357,7 +5387,9 @@ function cdlPhones() {
     if (wa.length) wa.forEach((c) => add(c.phone, c.rel === "Archer" ? `${a.firstName} ${a.lastName || ""}`.trim() : c.name || "", c.rel || "", a));
     else String(a.phone || "").split(/[,;/]|\bor\b/i).map(waNorm).filter(Boolean).slice(0, 2).forEach((ph) => add(ph, isAdultRec(a) ? `${a.firstName} ${a.lastName || ""}`.trim() : a.parent || "", isAdultRec(a) ? "Archer" : "Parent", a));
   }
+  for (const c of teamContacts) if (!byPhone.has(c.phone)) byPhone.set(c.phone, { phone: c.phone, name: c.name, rels: new Set([c.role || "Coach"]), archers: [], staff: true });
   return [...byPhone.values()].map((e) => {
+    if (e.staff) return { ...e, display: `${e.name} – ${[...e.rels][0]} (SPIDERx)`, rel: [...e.rels][0] };
     const rels = [...e.rels].filter((r) => r !== "Other");
     const label = e.name || (rels[0] === "Archer" ? "" : `${cdlJoin(e.archers)}'s ${(rels[0] || "family").toLowerCase()}`) || cdlJoin(e.archers);
     const display = rels.length === 1 && rels[0] === "Archer" ? `${label} (SPIDERx)` : `${label} – ${cdlJoin(e.archers)} (SPIDERx)`;
@@ -5389,7 +5421,12 @@ function cdlCount() {
 }
 const stamp = () => ymd(new Date());
 document.addEventListener("click", async (ev) => {
-  if (ev.target.closest("#contacts-dl")) { cdlCount(); $("#contacts-dialog").showModal(); return; }
+  if (ev.target.closest("#contacts-dl")) { cdlCount(); $("#contacts-dialog").showModal(); loadTeamContacts(); return; }
+  const tcx = ev.target.closest("[data-tcdel]");
+  if (tcx) {
+    const c = teamContacts[+tcx.dataset.tcdel]; if (!c || !confirm(`Take ${c.name} off the coaches & staff list?`)) return;
+    saveTeamContacts(teamContacts.filter((_, i) => i !== +tcx.dataset.tcdel), `${c.name} taken off.`); return;
+  }
   if (ev.target.closest("#cdl-close")) { $("#contacts-dialog").close(); return; }
   const btn = ev.target.closest("[data-cdl]"); if (!btn) return;
   const kind = btn.dataset.cdl;
