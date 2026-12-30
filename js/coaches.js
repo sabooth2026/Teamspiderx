@@ -618,7 +618,7 @@ function renderSignups() {
         ? `<button type="button" class="btn btn-red btn-sm" data-invite="${esc(s.id)}">Send WhatsApp invite</button><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`
         : `<span class="muted-s">Sent${s.invitedBy ? " by " + esc(s.invitedBy.split("@")[0]) : ""}${s.invitedAt && s.invitedAt.toDate ? " · " + s.invitedAt.toDate().toLocaleDateString("en-US", { month: "short", day: "numeric" }) : ""}</span><button type="button" class="link-btn" data-invite="${esc(s.id)}">Send again</button><button type="button" class="link-btn danger" data-sdel="${esc(s.id)}">Remove</button>`;
     return `<tr>
-      <td class="signup-archers">${archers}</td>
+      <td class="signup-archers"><div class="su-loc${s.teamLoc ? "" : " su-loc-none"}">📍 ${s.teamLoc ? esc(s.teamLoc) : "No location picked"}</div>${archers}</td>
       <td><div>${esc(s.parentFirst)} ${esc(s.parentLast)}</div><div class="muted-s"><a href="mailto:${esc(s.email)}">${esc(s.email)}</a> · <a href="tel:${esc(s.phone)}">${esc(s.phone)}</a></div><div class="muted-s">${flags}</div></td>
       <td>${membership}</td>
       <td>${ago(d)}${late ? ` <span class="signup-late">· follow up</span>` : ""}</td>
