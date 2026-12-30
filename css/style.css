@@ -3011,3 +3011,4 @@ button.cs-fold{display:flex;align-items:center;width:calc(100% - 20px);backgroun
 .pa-paused-h{margin:0;font:800 44px/1 var(--display);text-transform:uppercase}
 .pa-paused p{margin:0;line-height:1.55}
 .pa-paused .btn-lg{align-self:flex-start}
+.pay-undo { font-size: 12.5px; padding: 0 0 0 6px; min-height: 0; text-decoration: underline; }
