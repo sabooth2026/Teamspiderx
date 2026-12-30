@@ -262,7 +262,22 @@ function csCurrent(name) {
   if (web && b && web.contains(b)) csFold(true);
   document.body.classList.remove("cs-open");
   const t = document.getElementById("cs-toggle"); if (t) t.setAttribute("aria-expanded", "false");
+  csQuick(name);
 }
+// Phones: a row of shortcut buttons under the menu bar for the pages used most (only ones this coach can open).
+const CS_QUICK = ["inbox", "roster", "payments", "signups", "upcoming", "results", "stats"];
+function csQuick(cur) {
+  const box = document.getElementById("cs-quick"); if (!box) return;
+  box.innerHTML = CS_QUICK.map((n) => document.querySelector(`#cside .ctab[data-tab="${n}"]`)).filter((b) => b && !b.hidden).map((b) => {
+    const c = b.cloneNode(true); c.querySelectorAll(".tab-badge").forEach((x) => x.remove());
+    const badge = b.querySelector(".tab-badge:not([hidden])");
+    return `<button type="button" class="cs-q${b.dataset.tab === cur ? " on" : ""}" data-csq="${b.dataset.tab}">${c.innerHTML}${badge && badge.textContent.trim() ? `<span class="tab-badge">${esc(badge.textContent.trim())}</span>` : ""}</button>`;
+  }).join("");
+}
+document.addEventListener("click", (e) => {
+  const q = e.target.closest("[data-csq]"); if (q) { openTab(q.dataset.csq); window.scrollTo({ top: 0 }); return; }
+  if (e.target.closest("#cs-close")) { document.body.classList.remove("cs-open"); document.getElementById("cs-toggle")?.setAttribute("aria-expanded", "false"); }
+});
 function csFold(open) {
   const web = document.getElementById("cs-web"), f = document.getElementById("cs-fold");
   if (!web || !f) return;
@@ -333,6 +348,7 @@ function payBadge() {
   const b = document.getElementById("pay-badge"); if (!b || !roster.length) return;
   const n = payFamilies().filter((f) => f.due).length;
   b.textContent = n; b.hidden = !n; b.classList.toggle("tab-badge-warn", true);
+  csQuick((document.querySelector('#cside .ctab[aria-selected="true"]') || {}).dataset?.tab);
 }
 const famNames = (f) => { const n = f.fam.map((k) => k.firstName); return (n.length > 1 ? n.slice(0, -1).join(", ") + " & " + n[n.length - 1] : n[0]) + " " + f.lead.lastName; };
 const daysSince = (iso) => Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 864e5));
