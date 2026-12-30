@@ -340,3 +340,38 @@ export function computeResults(source, extId, isOurs) {
 export function publicRows(rows) {
   return rows.map((r) => ({ name: r.name, cat: r.cat, total: r.total, inner: r.inner, tens: r.tens, arrows: r.arrows, rank: r.rank, of: r.of, ...(r.finish ? { finish: r.finish } : {}), ...(r.rs ? { rs: r.rs } : {}), ...(r.nr ? { nr: r.nr } : {}), ...(r.listedAs ? { listedAs: r.listedAs } : {}) }));
 }
+
+/* TFAA: one score per location per season. When an archer shot two (or more) TFAA tournaments at the same location
+   in the same season (e.g. "Texas Archery - 1" and "Texas Archery - 2"), only the highest score counts: the lower
+   rows are left out everywhere these results are shown (Results page, My Archers, stats, pins, resume). The saved
+   results are not changed, so nothing is lost. Same bow only: a different bow at the same location counts on its own. */
+const TFAA_BOW = /freestyle|barebow|bowhunter|traditional|longbow|recurve|compound|olympic|crossbow|limited|flatbow/i;
+export function tfaaSeasonOf(p) {
+  if (p.season) return String(p.season).toLowerCase();
+  const y = +String(p.startDate || "").slice(0, 4), mo = +String(p.startDate || "").slice(5, 7);
+  return y ? `${mo >= 7 ? y : y - 1}-${mo >= 7 ? y + 1 : y}` : "";
+}
+export const tfaaLocOf = (p) => norm(p.location || String(p.name || "").replace(/\s*[-–#]\s*\d+\s*$/, ""));
+export function tfaaBestOnly(list) {
+  if (!Array.isArray(list)) return list;
+  const isT = (p) => p && p.source === "tfaa" && Array.isArray(p.sections);
+  const rowKey = (p, r) => `${tfaaLocOf(p)}|${tfaaSeasonOf(p)}|${nameKey(r.name, "")}|${((String(r.cat || "").match(TFAA_BOW) || [""])[0]).toLowerCase()}`;
+  const best = new Map();
+  for (const p of list) if (isT(p)) for (const s of p.sections) if (!s.bracket) for (const r of s.rows || []) {
+    const t = +r.total || 0; if (!t) continue;
+    const k = rowKey(p, r), b = best.get(k);
+    if (!b || t > b.t || (t === b.t && String(p.startDate || "") < b.d)) best.set(k, { t, id: p.id, d: String(p.startDate || "") });
+  }
+  let changed = false;
+  const out = [];
+  for (const p of list) {
+    if (!isT(p)) { out.push(p); continue; }
+    const sections = p.sections.map((s) => {
+      const rows = (s.rows || []).filter((r) => { const b = best.get(rowKey(p, r)); const keep = !b || b.id === p.id || !(+r.total); if (!keep) changed = true; return keep; });
+      return rows.length === (s.rows || []).length ? s : { ...s, rows };
+    }).filter((s) => (s.rows || []).length);
+    if (sections.length) out.push(sections === p.sections ? p : { ...p, sections, tfaaHidden: true });
+    else changed = true;
+  }
+  return changed ? out : list;
+}

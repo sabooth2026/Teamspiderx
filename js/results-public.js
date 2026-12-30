@@ -1,7 +1,7 @@
 // Team SPIDERx: public results, on the homepage (#latest-root) and the Results page (#results-page-root).
 // Reads the public copies coaches publish from the Coaches page, and refreshes live tournaments every 15 seconds.
 import { renderTeamStats } from "./teamstats.js?v=6";
-import { computeResults, publicRows } from "./results-core.js?v=10";
+import { computeResults, publicRows, tfaaBestOnly } from "./results-core.js?v=11";
 
 const LIST_URL = "https://firestore.googleapis.com/v1/projects/teamspiderx-e6648/databases/(default)/documents/results?pageSize=300";
 const LIVE_EVERY = 15000;
@@ -57,9 +57,9 @@ async function loadAll() {
   const r = await fetch(LIST_URL);
   if (!r.ok) throw new Error("results " + r.status);
   const j = await r.json();
-  return (j.documents || [])
+  return tfaaBestOnly((j.documents || [])
     .map((d) => { try { return JSON.parse(d.fields.data.stringValue); } catch { return null; } })
-    .filter((p) => p && p.sections && p.sections.some((s) => s.rows.length))
+    .filter((p) => p && p.sections && p.sections.some((s) => s.rows.length)))
     .map((p) => ({ ...p, state: statusOf(p) }))
     .sort((a, b) => (b.state === "live") - (a.state === "live") || (b.startDate || "").localeCompare(a.startDate || ""));
 }

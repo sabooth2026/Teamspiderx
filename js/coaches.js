@@ -13,8 +13,8 @@ import { pcardHTML } from "./pcard.js?v=16";
 import { titleIndex, titleKey, applyTitleTweaks, bestIndex, bestLines, bowTag } from "./titles.js?v=6";
 import { stateCode, stateOptions } from "./states.js?v=1";
 import { PINS, CHART_KEYS, mergeChart, fmtReq, parseReq, highestPin, needText, jerseyFor, badgeFor, columnFor, distancesFor, INDOOR_DISTANCES, indoorDistLabel, isTenYards, TEN_YARD_MAX, SIXTY_ROUND, SIXTY_MAX, sixtyBow } from "./pins-core.js?v=6";
-import { fourhPdfFromLink, parseFourhPdf, fourhRank, fourhCat } from "./fourh.js?v=2";
-import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason, parseAsaLink, asaMenus, parseIanseoLink, computeIanseo } from "./results-core.js?v=10";
+import { fourhPdfFromLink, parseFourhPdf, fourhRank, fourhCat } from "./fourh.js?v=3";
+import { BE_API, eosGet, computeResults, publicRows, nameKey, tfaaSeasons, tfaaSeason, parseAsaLink, asaMenus, parseIanseoLink, computeIanseo, tfaaBestOnly } from "./results-core.js?v=11";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -1635,7 +1635,7 @@ const PUBLIC_RANK = { Platinum: 0, Gold: 1, Elite: 2 };
 // Titles for the player cards (World / National / HLSR 1st places), from the public results.
 async function loadTitleMap() {
   try {
-    const pubs = (await getDocs(collection(db, "results"))).docs.map((d) => { try { return JSON.parse(d.data().data); } catch { return null; } }).filter(Boolean);
+    const pubs = tfaaBestOnly((await getDocs(collection(db, "results"))).docs.map((d) => { try { return JSON.parse(d.data().data); } catch { return null; } }).filter(Boolean));
     teamBests = bestIndex(pubs);
     return titleIndex(pubs);
   } catch { teamBests = new Map(); return new Map(); }
@@ -5936,7 +5936,7 @@ async function autoTournamentPins() {
   tpRunning = true;
   try {
     await loadPinChart();
-    const pubs = (await getDocs(collection(db, "results"))).docs.map((d) => { try { return JSON.parse(d.data().data); } catch { return null; } }).filter((p) => p && p.id && Array.isArray(p.sections));
+    const pubs = tfaaBestOnly((await getDocs(collection(db, "results"))).docs.map((d) => { try { return JSON.parse(d.data().data); } catch { return null; } }).filter((p) => p && p.id && Array.isArray(p.sections)));
     for (const a of roster.filter(isAdultRec)) {
       try { const sn = await getDoc(doc(db, "presults", a.id)); if (sn.exists()) for (const e of JSON.parse(sn.data().data || "{}").entries || []) if (e && e.id && Array.isArray(e.sections)) pubs.push(e); } catch { /* none */ }
     }
@@ -6519,8 +6519,8 @@ async function loadStats() {
   if (!roster.length) { try { await loadRoster(); } catch { /* */ } }
   if (!stPubs) {
     box.innerHTML = `<tr><td colspan="6" class="empty">Loading results…</td></tr>`;
-    const pubs = (await getDocs(collection(db, "results"))).docs.map((d) => { try { return JSON.parse(d.data().data); } catch { return null; } })
-      .filter((p) => p && p.id && p.startDate && Array.isArray(p.sections) && p.status !== "live");
+    const pubs = tfaaBestOnly((await getDocs(collection(db, "results"))).docs.map((d) => { try { return JSON.parse(d.data().data); } catch { return null; } })
+      .filter((p) => p && p.id && p.startDate && Array.isArray(p.sections) && p.status !== "live"));
     const ids = new Set(pubs.map((p) => p.id));
     for (const a of roster.filter(isAdultRec)) {
       try { const sn = await getDoc(doc(db, "presults", a.id)); if (sn.exists()) for (const e of JSON.parse(sn.data().data || "{}").entries || []) if (e && e.id && e.startDate && Array.isArray(e.sections) && !ids.has(e.id)) { ids.add(e.id); pubs.push(e); } } catch { /* none */ }

@@ -1,7 +1,7 @@
 // Texas 4-H results: the State Office posts each match as a PDF (texas4-h.tamu.edu). This reads the PDF in the
 // coach's browser (pdf.js), finds the rows and works out places within each class (bow class · division · first year),
 // since the 4-H PDF lists scores but not places.
-import { EOS_RELAY } from "./results-core.js?v=10";
+import { EOS_RELAY } from "./results-core.js?v=11";
 
 const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379/pdf.min.mjs";
 const PDFJS_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379/pdf.worker.min.mjs";

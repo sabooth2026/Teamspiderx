@@ -18,7 +18,7 @@ import { pcardHTML } from "./pcard.js?v=16";
 import { titleIndex, titleKey, applyTitleTweaks, bestIndex, bestLines } from "./titles.js?v=6";
 import { stateCode, stateName, flagImg, stateOptions } from "./states.js?v=1";
 import { PINS, mergeChart, needText, columnFor, SIXTY_ROUND, sixtyBow } from "./pins-core.js?v=6";
-import { BE_API, eosGet } from "./results-core.js?v=10";
+import { BE_API, eosGet, tfaaBestOnly } from "./results-core.js?v=11";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -587,8 +587,8 @@ async function isCoach(user) {
 async function loadResults() {
   try {
     const j = await (await fetch(RESULTS_URL)).json();
-    return (j.documents || []).map((d) => { try { return JSON.parse(d.fields.data.stringValue); } catch { return null; } })
-      .filter((p) => p && Array.isArray(p.sections));
+    return tfaaBestOnly((j.documents || []).map((d) => { try { return JSON.parse(d.fields.data.stringValue); } catch { return null; } })
+      .filter((p) => p && Array.isArray(p.sections)));
   } catch { return []; }
 }
 // Older parent-archer scores kept in presults/{rosterId} (family + coaches only). New ones are on the public Results page.
