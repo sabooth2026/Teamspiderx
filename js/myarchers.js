@@ -2568,11 +2568,18 @@ function gearAlert() {
     ...buys.filter((o) => o.status === "paid").map((o) => o.delivery === "ship" ? `<li>📦 <b>${esc(o.title)}</b> ${o.tracking ? `shipped (tracking ${esc(o.tracking)}). When it arrives, tap "I've got it".` : "the shop will ship it soon."}</li>` : `<li>📍 <b>Pick up ${esc(o.title)}</b> at ${esc(o.pickup)} (show your receipt), then tap "I've got it".</li>`),
   ];
   if (!rows.length) return "";
-  return `<div class="pa-expalert pa-gearalert" role="alert">
+  // Dismissed: stays hidden until something new or different comes in (a new offer, a sale, a pickup...).
+  const sig = gearSig(rows.join("|"));
+  try { if (localStorage.getItem("pa-gear-x") === sig) return ""; } catch {}
+  return `<div class="pa-expalert pa-gearalert" role="alert" data-gearsig="${sig}">
+    <button type="button" class="pa-alert-x" data-gearx aria-label="Dismiss Gear Swap alert" title="Dismiss (it comes back if something new happens)">✕</button>
     <div><strong>🏷️ Gear Swap: ${rows.length === 1 ? "something needs you" : `${rows.length} things need you`}</strong><ul class="pa-memalert-l">${rows.join("")}</ul></div>
     <div class="pa-expalert-acts"><button type="button" class="btn btn-red btn-sm" data-gearjump>Open my Gear</button></div></div>`;
 }
+function gearSig(t) { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36); }
 document.addEventListener("click", (e) => {
+  const x = e.target.closest("[data-gearx]");
+  if (x) { const box = x.closest(".pa-gearalert"); try { localStorage.setItem("pa-gear-x", box.dataset.gearsig); } catch {} box.remove(); return; }
   if (!e.target.closest("[data-gearjump]")) return;
   setTab("gear"); render(); window.scrollTo({ top: 0 });
 });
