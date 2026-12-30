@@ -2953,3 +2953,61 @@ html.is-app body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 .pa-notroster b{display:block;margin-bottom:6px}
 .pa-notroster p{margin:6px 0}
 .pa-notroster .btn{margin:6px 0}
+/* ===== Coaches: left menu (every page in one list) ===== */
+.clayout{display:grid;grid-template-columns:232px minmax(0,1fr);gap:28px;align-items:start}
+#cside.cside{position:sticky;top:12px;display:flex;flex-direction:column;flex-wrap:nowrap;gap:1px;margin:0;padding:12px 8px;border:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:14px;background:#0c0c0c;max-height:calc(100vh - 24px);overflow:auto;scrollbar-width:thin}
+#cside.csub-one{display:flex}
+#cside .ctab{display:flex!important;align-items:center;gap:9px;width:100%;text-align:left;border:0;border-radius:8px;background:none;padding:7px 10px;min-height:36px;font:500 14px var(--body);letter-spacing:0;text-transform:none;color:#cfcfcf;cursor:pointer;box-sizing:border-box}
+#cside .ctab[hidden],#cside .ctab.cs-miss{display:none!important}
+#cside .ctab:hover{background:#171717;color:#fff}
+#cside .ctab[aria-selected="true"]{background:rgba(225,29,46,.13);color:#fff;font-weight:700;box-shadow:inset 3px 0 0 var(--red-bg)}
+#cside .ctab .tab-badge{margin-left:auto}
+.cs-ic{width:20px;flex:none;text-align:center;font-size:15px}
+.cs-h{margin:12px 10px 4px;font:700 12px/1 var(--display);letter-spacing:.16em;text-transform:uppercase;color:#727272}
+#cside.cs-searching .cs-h{display:none}
+button.cs-fold{display:flex;align-items:center;width:calc(100% - 20px);background:none;border:0;padding:0;cursor:pointer;text-align:left}
+.cs-fold .cs-car{margin-left:auto;transition:transform .15s}
+.cs-fold[aria-expanded="true"] .cs-car{transform:rotate(90deg)}
+.cs-find{display:flex;align-items:center;gap:8px;background:#161616;border:1px solid #2a2a2a;border-radius:9px;padding:0 10px;margin:0 2px 8px;color:#888}
+.cs-find input{flex:1;min-width:0;background:none;border:0;outline:0;color:#fff;font:14px var(--body);padding:9px 0}
+.cs-find:focus-within{border-color:#555}
+.cs-find kbd{font:11px var(--body);border:1px solid #3a3a3a;border-radius:4px;padding:0 5px;color:#777}
+.cs-toggle{display:none}
+.cmain{min-width:0}
+.coach-app .cmain .cpanel{margin-top:0}
+@media (max-width:900px){
+  .clayout{display:block}
+  .cs-toggle{display:flex;align-items:center;gap:8px;width:100%;background:#111;border:1px solid var(--line);border-radius:10px;color:#fff;font:700 18px var(--display);text-transform:uppercase;letter-spacing:.04em;padding:10px 14px;margin:0 0 14px;cursor:pointer;min-height:48px}
+  .cs-toggle .tab-badge{margin-left:auto}
+  #cside.cside{display:none;position:fixed;z-index:60;top:0;left:0;bottom:0;width:min(290px,86vw);max-height:none;border-radius:0 14px 14px 0;box-shadow:20px 0 50px #000c}
+  body.cs-open #cside.cside{display:flex}
+}
+/* Payments board */
+.pay-sum{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 16px}
+.pay-sum div{background:#111;border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:13px;color:#aaa}
+.pay-sum b{display:block;font:800 24px/1 var(--display);color:#fff}
+.pay-board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start}
+@media (max-width:1150px){.pay-board{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.pay-board{grid-template-columns:1fr}}
+.pay-col{background:#0f0f0f;border:1px solid #1f1f1f;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;min-height:120px}
+.pay-col h3{display:flex;align-items:center;gap:6px;margin:2px 4px 4px;font:800 17px/1 var(--display);text-transform:uppercase;letter-spacing:.04em}
+.pay-col-new h3{color:#fbbf24}.pay-col-sent h3{color:#93c5fd}.pay-col-final h3{color:#fb923c}.pay-col-paused h3{color:#cbd5e1}
+.pay-n{margin-left:auto;font:700 11px var(--body);background:#222;color:#bbb;border-radius:999px;padding:2px 8px}
+.pay-card{background:#151515;border:1px solid #262626;border-radius:10px;padding:10px 11px;display:flex;flex-direction:column;gap:6px}
+.pay-card.pay-due{border-color:#fb923c;background:linear-gradient(135deg,#2a1405,#151515)}
+.pay-name{font:700 14.5px var(--body);color:#fff;text-align:left;padding:0}
+.pay-m{font-size:12.5px;color:#9a9a9a;line-height:1.4}
+.pay-now{color:#fdba74;font-weight:700}
+.pay-acts{display:flex;gap:6px;flex-wrap:wrap}
+.pay-tag{font:700 10.5px var(--body);padding:1px 7px;border-radius:999px;margin-left:6px;vertical-align:1px}
+.pay-expired{background:#3b0d12;color:#ff8a93}.pay-unpaid{background:#3a2a07;color:#fbbf24}.pay-soon{background:#10263f;color:#93c5fd}
+.pay-bar{height:5px;border-radius:3px;background:#262626;overflow:hidden}.pay-bar i{display:block;height:100%;background:#fb923c}
+.pay-empty{margin:4px}
+.btn-amber{background:#F59E0B;color:#111;border-color:#F59E0B}.btn-amber:hover{background:#fbbf24;color:#111}
+.btn-green{background:#16a34a;color:#fff;border-color:#16a34a}.btn-green:hover{background:#22c55e}
+.coach-app.wrap{max-width:1520px}
+/* My Archers: access paused (no payment) */
+.pa-paused{max-width:560px;margin:40px auto;padding:28px 26px;border:1px solid var(--line);border-radius:16px;background:#0f0f0f;display:flex;flex-direction:column;gap:12px}
+.pa-paused-h{margin:0;font:800 44px/1 var(--display);text-transform:uppercase}
+.pa-paused p{margin:0;line-height:1.55}
+.pa-paused .btn-lg{align-self:flex-start}
