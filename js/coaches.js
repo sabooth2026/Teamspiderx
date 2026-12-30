@@ -345,6 +345,8 @@ function finalMailUrl(a, pauseOn) {
 
 We haven't received the Team SPIDERx membership payment for ${who} yet. This is a friendly final notice: if we don't receive payment by ${when}, we'll pause your My Archers access (practice log, scores and alerts).
 
+If you've already paid, please let us know by replying to this email and we'll update your membership right away. Thank you!
+
 Nothing will be deleted. As soon as payment comes in, we'll turn your access back on with everything right where you left it.
 
 ${planLines}
@@ -355,7 +357,7 @@ How to pay in OrgMyRange:
 3. Go to "Gift Cards / Range Time / Memberships / Range Passes".
 4. Click "Buy a Range Pass or Membership" and choose your plan.
 
-If you've already paid, or something's going on, just reply to this email and we'll sort it out.
+If something's going on or you have questions, just reply to this email and we'll sort it out.
 
 Thank you!
 Team SPIDERx Coaches`;
