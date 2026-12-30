@@ -427,6 +427,7 @@ function requestView(user, msg) {
       <label class="field"><span>Archer's first and last name</span><input name="archers" required maxlength="200" placeholder="e.g. Omar El-Abid"><small class="muted-s">More than one? Separate the names with commas.</small></label>
       <label class="field"><span>Anything the coach should know? (optional)</span><input name="note" maxlength="300" placeholder="e.g. I'm Omar's dad; Mom already has a login"></label>
       <p class="join-error" id="pa-err" role="alert" ${msg ? "" : "hidden"}>${esc(msg || "")}</p>
+      <div class="pa-notroster" id="pa-notroster" role="alert" hidden></div>
       <button class="btn btn-red btn-lg" type="submit" id="pa-send">Send to the coaches</button>
     </form>
     ${user ? `<button class="link-btn" type="button" data-signout>Sign out</button>` : `<button class="link-btn" type="button" data-signmode="password">Back to sign in</button>`}
@@ -438,6 +439,20 @@ function requestView(user, msg) {
     if (name.length < 2) return err("Please enter your name.");
     if (archers.length < 2) return err("Please enter the archer's name.");
     $("#pa-send").disabled = true;
+    // An archer who isn't on the team yet needs to join first (membership + payment), not a login request.
+    if (!reqSkipCheck) {
+      const missing = await notOnTeam(archers);
+      if (missing.length) {
+        const box = $("#pa-notroster"), list = missing.map((n) => `<strong>${esc(n)}</strong>`).join(missing.length > 2 ? ", " : " and ");
+        box.innerHTML = `<b>We couldn't find ${list} on the Team SPIDERx roster.</b>
+          <p>New to the team? Join first: pick a membership, add your archer and pay. Once you've joined, My Archers is set up for you.</p>
+          <a class="btn btn-red" href="join.html">Join the team →</a>
+          <p class="muted-s">Already on the team? Check the spelling (first and last name), or <button type="button" class="link-btn" data-reqanyway>send it to the coaches anyway</button>.</p>`;
+        box.hidden = false; $("#pa-err").hidden = true; $("#pa-send").disabled = false;
+        box.scrollIntoView({ block: "center", behavior: "smooth" });
+        return;
+      }
+    }
     let u = user;
     if (!u) {
       const email = f.email.value.trim().toLowerCase();
@@ -467,6 +482,24 @@ function requestView(user, msg) {
     }
   });
 }
+let reqSkipCheck = false;
+root.addEventListener("click", (e) => { if (e.target.closest("[data-reqanyway]")) { reqSkipCheck = true; $("#pa-reqform").requestSubmit(); } });
+// Names typed in the request that aren't on the team (site/nameKeys: scrambled names the coaches' page publishes).
+// If the list can't be read, nobody is turned away.
+async function notOnTeam(text) {
+  let keys = null;
+  try { const s = await getDoc(doc(db, "site", "nameKeys")); keys = s.exists() ? new Set(s.data().keys || []) : null; } catch { keys = null; }
+  if (!keys || !keys.size) return [];
+  const names = String(text).split(/,|;|\n|\s+(?:and|&)\s+/i).map((x) => x.trim()).filter((x) => x.length > 1);
+  const out = [];
+  for (const n of names) {
+    const k = nameKey(n);
+    const h = k ? await shaHex64(`spiderx-v1|name|${k}`) : "";
+    if (!h || !keys.has(h)) out.push(n);
+  }
+  return out;
+}
+const shaHex64 = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 function waitingView(user, r, declined) {
   root.innerHTML = `<div class="pa-signin"><p class="eyebrow">My Archers</p>
     <h1 class="h2">${declined ? "Not approved" : "Waiting for a coach"}</h1>

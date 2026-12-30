@@ -286,6 +286,7 @@ async function loadSignups() {
   loadPacket();
   const snap = await getDocs(query(collection(db, "signups"), orderBy("createdAt", "desc")));
   signups = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  if (roster.length) publishNameKeys().catch(() => {});
   if (!roster.length) await loadRoster();
   await buildKeyMap();
   renderSignups();
@@ -910,8 +911,26 @@ async function publishPublicKeys() {
   await Promise.all([
     setDoc(doc(db, "site", "memberKeys"), { keys: [...m.keys()], updatedAt: serverTimestamp() }),
     setDoc(doc(db, "site", "photoblock"), { keys: [...new Set(blocked)], updatedAt: serverTimestamp() }),
-    setDoc(doc(db, "site", "pinlevels"), { levels: pinLevelsFor(m), updatedAt: serverTimestamp() })
+    setDoc(doc(db, "site", "pinlevels"), { levels: pinLevelsFor(m), updatedAt: serverTimestamp() }),
+    publishNameKeys()
   ]);
+}
+/* Scrambled archer names (roster, other names an archer goes by, and sign-ups still being processed) for the
+   My Archers "Request access" form: a family asking for an archer who isn't on the team is sent to Join the team. */
+async function publishNameKeys() {
+  if (!roster.length) return;
+  const names = new Set();
+  for (const a of roster) {
+    names.add(nameKey(a.firstName, a.lastName));
+    for (const al of Array.isArray(a.resAlias) ? a.resAlias : []) names.add(nameKey(al, ""));
+    if (a.nickname) names.add(nameKey(a.nickname, a.lastName));
+  }
+  for (const sg of signups || []) if (sg && !["declined", "removed"].includes(sg.status)) for (const x of sg.archers || []) names.add(nameKey(x.first, x.last));
+  names.delete("");
+  const keys = [...new Set(await Promise.all([...names].map((n) => sha256(`${KEY_SALT}|name|${n}`))))].sort();
+  const old = await getDoc(doc(db, "site", "nameKeys")).catch(() => null);
+  if (old && old.exists() && JSON.stringify(old.data().keys || []) === JSON.stringify(keys)) return;
+  await setDoc(doc(db, "site", "nameKeys"), { keys, updatedAt: serverTimestamp() });
 }
 
 const BADGES = ["Elite", "Gold", "Platinum"]; // order shown to coaches
