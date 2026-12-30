@@ -3048,3 +3048,5 @@ button.cs-fold{display:flex;align-items:center;width:calc(100% - 20px);backgroun
   #cside.cs-searching #cs-web .ctab.cs-miss{display:none!important}
   #cside .cs-find kbd{display:none}
 }
+.su-loc{display:inline-block;margin:0 0 6px;padding:3px 10px;border-radius:999px;background:rgba(225,29,46,.15);border:1px solid #7f1d1d;color:#fff;font:700 12.5px var(--body);letter-spacing:.02em}
+.su-loc-none{background:#1a1a1a;border-color:#333;color:#999;font-weight:500}
