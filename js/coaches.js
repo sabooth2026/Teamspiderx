@@ -265,7 +265,7 @@ function csCurrent(name) {
   csQuick(name);
 }
 // Phones: a row of shortcut buttons under the menu bar for the pages used most (only ones this coach can open).
-const CS_QUICK = ["inbox", "roster", "payments", "signups", "upcoming", "results", "stats"];
+const CS_QUICK = ["inbox", "roster", "payments", "signups", "events", "tournaments", "stats"];
 function csQuick(cur) {
   const box = document.getElementById("cs-quick"); if (!box) return;
   box.innerHTML = CS_QUICK.map((n) => document.querySelector(`#cside .ctab[data-tab="${n}"]`)).filter((b) => b && !b.hidden).map((b) => {
