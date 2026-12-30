@@ -3050,3 +3050,14 @@ button.cs-fold{display:flex;align-items:center;width:calc(100% - 20px);backgroun
 }
 .su-loc{display:inline-block;margin:0 0 6px;padding:3px 10px;border-radius:999px;background:rgba(225,29,46,.15);border:1px solid #7f1d1d;color:#fff;font:700 12.5px var(--body);letter-spacing:.02em}
 .su-loc-none{background:#1a1a1a;border-color:#333;color:#999;font-weight:500}
+/* My Archers logins: compact report cards */
+.lr-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 18px}
+.lr-row .lr-box{margin:0;padding:8px 12px;border-radius:10px}
+.lr-row .lr-box .logins-head{margin:0;gap:8px;flex-wrap:nowrap}
+.lr-row .lr-box .evreq-h{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lr-row .lr-box .btn-sm{padding:5px 12px;min-height:32px;font-size:13px}
+.lr-btns{display:flex;align-items:center;gap:10px;flex:none}
+.lr-row .lr-box.lr-open{grid-column:1/-1;padding:12px 16px}
+.lr-row .lr-box.lr-open .logins-head{margin-bottom:8px}
+@media (max-width:640px){.lr-row{grid-template-columns:1fr}}
+.lr-row #ph-box{margin-top:0}
