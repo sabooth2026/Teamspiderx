@@ -75,9 +75,11 @@ $("#login-form").addEventListener("submit", async (e) => {
     if ($("#login-form").dataset.mode === "signup") {
       const name = $("#login-name").value.trim();
       if (!name) { $("#login-name").focus(); return flash("Add your name so the head admin knows who's asking.", "err"); }
-      pendingName = name;
+      const phone = waNorm($("#login-phone").value);
+      if (!phone) { $("#login-phone").focus(); return flash("Add your cell number, like (281) 555-0123. It's the number we use for the team WhatsApp.", "err"); }
+      pendingName = name; pendingPhone = phone;
       const cred = await createUserWithEmailAndPassword(auth, email, pw);
-      await requestCoach(cred.user, name);
+      await requestCoach(cred.user, name, phone);
       setMode("signin");
     } else {
       await signInWithEmailAndPassword(auth, email, pw);
@@ -94,6 +96,8 @@ function setMode(mode) {
   $("#login-submit").textContent = mode === "signup" ? "Request coach access" : "Sign in";
   $("#login-name-wrap").hidden = mode !== "signup";
   $("#login-name").required = mode === "signup";
+  $("#login-phone-wrap").hidden = mode !== "signup";
+  $("#login-phone").required = mode === "signup";
   $("#login-note").textContent = mode === "signup" ? "The head admin approves every new coach. You're in as soon as you're approved." : "New coaches: create an account to ask for access. The head admin approves every coach.";
   $("#toggle-mode").textContent = mode === "signup" ? "Already have an account? Sign in" : "First time? Create your coach account";
   $("#login-password").autocomplete = mode === "signup" ? "new-password" : "current-password";
@@ -110,10 +114,10 @@ $("#resend").addEventListener("click", async () => {
   try { await sendEmailVerification(auth.currentUser); flash("Verification email sent."); } catch (err) { flash(err.message, "err"); }
 });
 /* Coach access requests (coachreqs/{email}): a new coach asks; the head admin approves or rejects in Manage coaches. */
-let pendingName = "";
-async function requestCoach(user, name) {
+let pendingName = "", pendingPhone = "";
+async function requestCoach(user, name, phone) {
   const email = user.email.toLowerCase();
-  await setDoc(doc(db, "coachreqs", email), { name: String(name).slice(0, 80), email, uid: user.uid, status: "new", verified: !!user.emailVerified, createdAt: serverTimestamp() });
+  await setDoc(doc(db, "coachreqs", email), { name: String(name).slice(0, 80), ...(phone ? { phone } : {}), email, uid: user.uid, status: "new", verified: !!user.emailVerified, createdAt: serverTimestamp() });
   return showPending(user);
 }
 async function showPending(user) {
@@ -139,6 +143,7 @@ async function showPending(user) {
     box.innerHTML = `<h1 class="auth-title">Ask for coach access</h1>
       <p><strong>${esc(user.email)}</strong> isn't a coach yet. Send a request and the head admin will approve or reject it.</p>
       <label class="field"><span>Your name</span><input id="creq-name" type="text" autocomplete="name" maxlength="80" value="${esc(pendingName)}"></label>
+      <label class="field"><span>Cell phone <span class="muted-s">(for the team WhatsApp)</span></span><input id="creq-phone" type="tel" autocomplete="tel" maxlength="20" placeholder="(281) 555-0123" value="${esc(fmtPhone(pendingPhone))}"></label>
       <button type="button" class="btn btn-red" data-creq-send>Request coach access</button>
       <div class="auth-links"><button type="button" class="link-btn" data-creq-out>Sign out</button></div>`;
   }
@@ -153,7 +158,9 @@ $("#denied-body").addEventListener("click", async (e) => {
   if (e.target.closest("[data-creq-send]")) {
     const name = $("#creq-name").value.trim();
     if (!name) { $("#creq-name").focus(); return flash("Add your name so the head admin knows who's asking.", "err"); }
-    try { pendingName = name; await requestCoach(u, name); } catch (err) { flash("Couldn't send the request: " + err.message, "err"); }
+    const phone = waNorm($("#creq-phone").value);
+    if (!phone) { $("#creq-phone").focus(); return flash("Add your cell number, like (281) 555-0123. It's the number we use for the team WhatsApp.", "err"); }
+    try { pendingName = name; pendingPhone = phone; await requestCoach(u, name, phone); } catch (err) { flash("Couldn't send the request: " + err.message, "err"); }
   }
 });
 
@@ -3808,7 +3815,7 @@ async function loadCoachReqs() {
   const box = $("#creq-box");
   box.hidden = !open.length && !rej.length;
   const when = (x) => x.createdAt && x.createdAt.toDate ? x.createdAt.toDate().toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
-  const row = (x, rejected) => `<li class="creq-row"><span><strong>${esc(x.name || x.email)}</strong><br><span class="muted-s">${esc(x.email)}</span></span>
+  const row = (x, rejected) => `<li class="creq-row"><span><strong>${esc(x.name || x.email)}</strong><br><span class="muted-s">${esc(x.email)}${x.phone ? ` · ${esc(fmtPhone(x.phone))}` : ""}</span></span>
     <span class="muted-s">${rejected ? "Rejected" : `Asked ${esc(when(x))}`}</span>
     <span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="false" data-creq-money="${esc(x.id)}" aria-label="${esc(x.name || x.email)} can see money"><span></span></button>Can see money</span>
     <span class="creq-acts"><button type="button" class="btn btn-sm creq-approve" data-creq-ok="${esc(x.id)}">Approve</button>${rejected ? "" : `<button type="button" class="btn btn-outline btn-sm" data-creq-no="${esc(x.id)}">Reject</button>`}</span></li>`;
@@ -3830,7 +3837,7 @@ $("#creq-box").addEventListener("click", async (e) => {
     if (okId) {
       const money = $(`[data-creq-money="${CSS.escape(okId)}"]`)?.getAttribute("aria-checked") === "true";
       const b = writeBatch(db);
-      b.set(doc(db, "coaches", okId), { name: x.name || "", uid: x.uid || "", addedAt: serverTimestamp(), approvedFromRequest: true, ...(money ? { money: true } : {}) });
+      b.set(doc(db, "coaches", okId), { name: x.name || "", uid: x.uid || "", ...(x.phone ? { phone: x.phone } : {}), addedAt: serverTimestamp(), approvedFromRequest: true, ...(money ? { money: true } : {}) });
       b.delete(doc(db, "coachreqs", okId));
       await b.commit();
       flash(`${x.name || okId} is now a coach${money ? " and can see money" : ""}. They get in the next time they open the Coaches page.`);
@@ -3848,7 +3855,7 @@ async function loadCoaches() {
   const snap = await getDocs(collection(db, "coaches"));
   const list = snap.docs.map((d) => ({ email: d.id, ...d.data() })).sort((a, b) => a.email.localeCompare(b.email));
   $("#coach-list").innerHTML = list.length ? list.map((c) => `
-    <li><span><strong>${esc(c.name || c.email)}</strong> <span class="muted-s">${esc(c.email)}</span></span>
+    <li><span><strong>${esc(c.name || c.email)}</strong> <span class="muted-s">${esc(c.email)}</span> <button type="button" class="link-btn coach-ph" data-cphone="${esc(c.email)}" data-cur="${esc(c.phone || "")}">${c.phone ? "📞 " + esc(fmtPhone(c.phone)) : "＋ Add phone"}</button></span>
     <span class="coach-acts" style="display:flex;gap:18px;align-items:center;flex-wrap:wrap"><span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${c.money === true}" data-cmoney="${esc(c.email)}" aria-label="${esc(c.name || c.email)} can see money"><span></span></button>${c.money === true ? "Can see money" : "No money access"}</span>
     <span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${c.alerts === true}" data-calerts="${esc(c.email)}" aria-label="${esc(c.name || c.email)} can send alerts"><span></span></button>${c.alerts === true ? "Can send alerts" : "No alerts"}</span>
     <span class="switch-wrap"><button type="button" class="switch" role="switch" aria-checked="${c.allres === true}" data-callres="${esc(c.email)}" aria-label="${esc(c.name || c.email)} can see all results"><span></span></button>${c.allres === true ? "Can see all results" : "Our archers' results only"}</span>
@@ -3866,6 +3873,16 @@ $("#coach-form").addEventListener("submit", async (e) => {
   loadCoaches();
 });
 $("#coach-list").addEventListener("click", async (e) => {
+  const cp = e.target.closest("[data-cphone]");
+  if (cp) {
+    const email = cp.dataset.cphone, v = prompt(`Cell phone for ${email} (used for the team WhatsApp). Leave empty to remove it.`, fmtPhone(cp.dataset.cur));
+    if (v === null) return;
+    const phone = v.trim() ? waNorm(v) : "";
+    if (v.trim() && !phone) return flash("That phone number doesn't look right. Use 10 digits, like (281) 555-0123.", "err");
+    try { await setDoc(doc(db, "coaches", email), { phone: phone || deleteField() }, { merge: true }); flash(phone ? `Saved ${fmtPhone(phone)} for ${email}.` : `Phone taken off ${email}.`); }
+    catch (err) { flash("Couldn't save: " + err.message, "err"); }
+    return loadCoaches();
+  }
   const sb = e.target.closest("[data-calerts]");
   if (sb) {
     const on = sb.getAttribute("aria-checked") !== "true", email = sb.dataset.calerts;
@@ -5315,15 +5332,18 @@ const WA_RELS = ["Mom", "Dad", "Archer", "Guardian", "Grandparent", "Other"];
 /* Coaches & staff who aren't on the roster (no archer of their own) but are in the team WhatsApp.
    Kept in the coach-only private/teamcontacts document. Their numbers go into the contacts download and count as
    "in our system" for the WhatsApp check. */
-let teamContacts = [];
+let teamContacts = [], coachPhones = [];
+const fmtPhone = (p) => String(p || "").replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3");
 async function loadTeamContacts() {
   try { const d = await getDoc(doc(db, "private", "teamcontacts")); teamContacts = (d.exists() && Array.isArray(d.data().list)) ? d.data().list : []; }
   catch { teamContacts = []; }
+  try { coachPhones = (await getDocs(collection(db, "coaches"))).docs.map((d) => d.data()).filter((c) => c.phone).map((c) => ({ name: c.name || "", phone: c.phone, role: "Coach" })); }
+  catch { coachPhones = []; }
   renderTeamContacts(); cdlCount();
 }
 function renderTeamContacts() {
   const ul = $("#tc-list"); if (!ul) return;
-  ul.innerHTML = teamContacts.length ? teamContacts.map((c, i) => `<li><span><b>${esc(c.name)}</b> <span class="muted-s">${esc(c.role || "Coach")} · ${esc(c.phone.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3"))}</span></span><button type="button" class="link-btn danger" data-tcdel="${i}">Remove</button></li>`).join("")
+  ul.innerHTML = teamContacts.length ? teamContacts.map((c, i) => `<li><span><b>${esc(c.name)}</b> <span class="muted-s">${esc(c.role || "Coach")} · ${esc(fmtPhone(c.phone))}</span></span><button type="button" class="link-btn danger" data-tcdel="${i}">Remove</button></li>`).join("")
     : `<li class="muted-s">Nobody added yet.</li>`;
 }
 async function saveTeamContacts(list, msg) {
@@ -5387,7 +5407,7 @@ function cdlPhones() {
     if (wa.length) wa.forEach((c) => add(c.phone, c.rel === "Archer" ? `${a.firstName} ${a.lastName || ""}`.trim() : c.name || "", c.rel || "", a));
     else String(a.phone || "").split(/[,;/]|\bor\b/i).map(waNorm).filter(Boolean).slice(0, 2).forEach((ph) => add(ph, isAdultRec(a) ? `${a.firstName} ${a.lastName || ""}`.trim() : a.parent || "", isAdultRec(a) ? "Archer" : "Parent", a));
   }
-  for (const c of teamContacts) if (!byPhone.has(c.phone)) byPhone.set(c.phone, { phone: c.phone, name: c.name, rels: new Set([c.role || "Coach"]), archers: [], staff: true });
+  for (const c of [...coachPhones, ...teamContacts]) if (!byPhone.has(c.phone)) byPhone.set(c.phone, { phone: c.phone, name: c.name, rels: new Set([c.role || "Coach"]), archers: [], staff: true });
   return [...byPhone.values()].map((e) => {
     if (e.staff) return { ...e, display: `${e.name} – ${[...e.rels][0]} (SPIDERx)`, rel: [...e.rels][0] };
     const rels = [...e.rels].filter((r) => r !== "Other");
