@@ -3867,7 +3867,9 @@ $("#coach-form").addEventListener("submit", async (e) => {
   const email = $("#coach-email").value.trim().toLowerCase();
   const name = $("#coach-name").value.trim();
   if (!email.includes("@")) return flash("Enter a valid email.", "err");
-  await setDoc(doc(db, "coaches", email), { name, addedAt: serverTimestamp() });
+  const rawPhone = $("#coach-phone").value.trim(), phone = rawPhone ? waNorm(rawPhone) : "";
+  if (rawPhone && !phone) { $("#coach-phone").focus(); return flash("That phone number doesn't look right. Use 10 digits, like (281) 555-0123.", "err"); }
+  await setDoc(doc(db, "coaches", email), { name, ...(phone ? { phone } : {}), addedAt: serverTimestamp() }, { merge: true });
   e.target.reset();
   flash(`${name || email} added. Ask them to open this page and choose "Create your coach account" with ${email}.`);
   loadCoaches();
