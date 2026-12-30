@@ -30,7 +30,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <script>try{if((navigator.standalone||matchMedia("(display-mode: standalone)").matches)&&!/myarchers|gear/.test(location.pathname)&&!sessionStorage.getItem("spx-app-in")){sessionStorage.setItem("spx-app-in","1");location.replace("myarchers.html");}}catch(e){}</script>
 <meta name="theme-color" content="#0A0A0A">
-<link rel="stylesheet" href="css/style.css?v=201">
+<link rel="stylesheet" href="css/style.css?v=202">
 <script src="js/themes.js?v=3" defer></script>
 </head>
 <body>
@@ -92,38 +92,41 @@
       <div class="coach-user"><span id="who" class="muted-s"></span><button id="signout" class="btn btn-outline">Sign out</button></div>
     </div>
 
-    <nav class="cgroups" role="tablist" aria-label="Sections">
-      <button class="cgroup" type="button" data-group="inbox">Inbox <span id="g-inbox" class="tab-badge" hidden></span></button>
-      <button class="cgroup" type="button" data-group="archers">Archers <span id="g-archers" class="tab-badge" hidden></span></button>
-      <button class="cgroup" type="button" data-group="money">Membership &amp; sales <span id="g-money" class="tab-badge" hidden></span></button>
-      <button class="cgroup" type="button" data-group="tourn">Tournaments <span id="g-tourn" class="tab-badge" hidden></span></button>
-      <button class="cgroup" type="button" data-group="web">Website <span id="g-web" class="tab-badge" hidden></span></button>
-      <span class="cgroup-sp"></span>
-      <button class="cgroup admin-only" type="button" data-group="admin" hidden>⚙ Coaches <span id="g-admin" class="tab-badge" hidden></span></button>
+    <button type="button" class="cs-toggle" id="cs-toggle" aria-expanded="false" aria-controls="cside"><span aria-hidden="true">☰</span> <span id="cs-current">Menu</span> <span id="g-inbox" class="tab-badge" hidden></span></button>
+    <div class="clayout">
+    <nav class="cside ctabs csub" id="cside" role="tablist" aria-label="Coach pages" aria-orientation="vertical">
+      <label class="cs-find"><span aria-hidden="true">🔍</span><span class="sr-only">Find a page</span><input type="search" id="cs-find" placeholder="Find a page" autocomplete="off"><kbd>/</kbd></label>
+      <button class="ctab" role="tab" data-kw="inbox alerts messages to do" data-group="inbox" data-tab="inbox"><span class="cs-ic" aria-hidden="true">📥</span>Inbox</button>
+      <button class="ctab send-only" role="tab" data-kw="send alert announcement push notify message families" data-group="inbox" data-tab="sendalert" hidden><span class="cs-ic" aria-hidden="true">📣</span>Send an alert</button>
+      <p class="cs-h">Families</p>
+      <button class="ctab" role="tab" data-kw="roster archers families add archer edit kids" data-group="fam" data-tab="roster"><span class="cs-ic" aria-hidden="true">👥</span>Roster <span id="accm-badge" class="tab-badge" hidden></span></button>
+      <button class="ctab" role="tab" data-kw="signups sign-ups join new families approve" data-group="fam" data-tab="signups"><span class="cs-ic" aria-hidden="true">📝</span>Sign-ups <span id="signup-badge" class="tab-badge" hidden></span></button>
+      <button class="ctab" role="tab" data-kw="payments pay reminder final notice pause paused reactivate unpaid owe money" data-group="fam" data-tab="payments"><span class="cs-ic" aria-hidden="true">💳</span>Payments <span id="pay-badge" class="tab-badge" hidden></span></button>
+      <button class="ctab" role="tab" data-kw="memberships members plans renewal expire orgmyrange" data-group="fam" data-tab="members"><span class="cs-ic" aria-hidden="true">🎫</span>Memberships <span id="mem-badge" class="tab-badge" hidden></span></button>
+      <button class="ctab" role="tab" data-kw="my archers logins access requests invites accounts" data-group="fam" data-tab="logins"><span class="cs-ic" aria-hidden="true">🔑</span>My Archers logins <span id="acc-badge" class="tab-badge" hidden></span></button>
+      <p class="cs-h">Tournaments</p>
+      <button class="ctab" role="tab" data-kw="upcoming events tournaments calendar schedule" data-group="tourn" data-tab="events"><span class="cs-ic" aria-hidden="true">📅</span>Upcoming <span id="evreq-badge" class="tab-badge" hidden></span></button>
+      <button class="ctab" role="tab" data-kw="results scores tournaments refresh download" data-group="tourn" data-tab="tournaments"><span class="cs-ic" aria-hidden="true">🏆</span>Results <span id="famt-badge" class="tab-badge" hidden></span></button>
+      <button class="ctab" role="tab" data-kw="pins awards badges jerseys" data-group="tourn" data-tab="pins"><span class="cs-ic" aria-hidden="true">📍</span>Pins <span id="pin-badge" class="tab-badge" hidden></span></button>
+      <button class="ctab allres-only" role="tab" data-kw="all results full field download" data-group="tourn" data-tab="allres" hidden><span class="cs-ic" aria-hidden="true">🔒</span>All results <span id="pastq-badge" class="tab-badge" hidden></span></button>
+      <p class="cs-h">Team</p>
+      <button class="ctab" role="tab" data-kw="stats statistics numbers counts" data-group="team" data-tab="stats"><span class="cs-ic" aria-hidden="true">📊</span>Stats</button>
+      <button class="ctab" role="tab" data-kw="challenges compete" data-group="team" data-tab="challenges"><span class="cs-ic" aria-hidden="true">⚔️</span>Challenges</button>
+      <button class="ctab" role="tab" data-kw="photos pictures approve player card" data-group="team" data-tab="photos"><span class="cs-ic" aria-hidden="true">📸</span>Photos <span id="photo-badge" class="tab-badge" hidden></span></button>
+      <p class="cs-h">Shop</p>
+      <button class="ctab" role="tab" data-kw="gear swap buy sell used equipment" data-group="shop" data-tab="gear"><span class="cs-ic" aria-hidden="true">🏷️</span>Gear Swap <span id="gear-badge" class="tab-badge" hidden></span></button>
+      <button class="ctab money-only" role="tab" data-kw="archemon orders cards shop" data-group="shop" data-tab="shop" hidden><span class="cs-ic" aria-hidden="true">🃏</span>Archémon orders <span id="shop-badge" class="tab-badge" hidden></span></button>
+      <button class="ctab money-only" role="tab" data-kw="income money revenue dollars" data-group="shop" data-tab="income" hidden><span class="cs-ic" aria-hidden="true">$</span>Income $</button>
+      <button type="button" class="cs-h cs-fold" id="cs-fold" aria-expanded="false" aria-controls="cs-web">Website settings <span class="cs-car" aria-hidden="true">▸</span></button>
+      <div class="cs-web" id="cs-web" hidden>
+      <button class="ctab" role="tab" data-kw="our team page website public" data-group="web" data-tab="teampage"><span class="cs-ic" aria-hidden="true">🏹</span>Our Team page</button>
+      <button class="ctab" role="tab" data-kw="coaches corner articles posts news" data-group="web" data-tab="corner"><span class="cs-ic" aria-hidden="true">📰</span>Coaches Corner</button>
+      <button class="ctab" role="tab" data-kw="prices pricing benefits cost" data-group="web" data-tab="prices"><span class="cs-ic" aria-hidden="true">💲</span>Prices</button>
+      <button class="ctab" role="tab" data-kw="themes seasons countdown events look" data-group="web" data-tab="themes"><span class="cs-ic" aria-hidden="true">🎨</span>Themes</button>
+      <button class="ctab admin-only" role="tab" data-kw="manage coaches admins access" data-group="web" data-tab="coaches" hidden><span class="cs-ic" aria-hidden="true">⚙</span>Manage coaches <span id="creq-badge" class="tab-badge" hidden></span></button>
+      </div>
     </nav>
-    <div class="ctabs csub" role="tablist">
-      <button class="ctab" role="tab" data-group="inbox" data-tab="inbox">Inbox</button>
-      <button class="ctab send-only" role="tab" data-group="inbox" data-tab="sendalert" hidden>📣 Send an alert</button>
-      <button class="ctab" role="tab" data-group="archers" data-tab="roster">Roster <span id="accm-badge" class="tab-badge" hidden></span></button>
-      <button class="ctab" role="tab" data-group="archers" data-tab="stats">Stats</button>
-      <button class="ctab" role="tab" data-group="archers" data-tab="logins">My Archers logins <span id="acc-badge" class="tab-badge" hidden></span></button>
-      <button class="ctab" role="tab" data-group="money" data-tab="signups">Sign-ups <span id="signup-badge" class="tab-badge" hidden></span></button>
-      <button class="ctab" role="tab" data-group="money" data-tab="members">Memberships <span id="mem-badge" class="tab-badge" hidden></span></button>
-      <button class="ctab money-only" role="tab" data-group="money" data-tab="income" hidden>Income $</button>
-      <button class="ctab" role="tab" data-group="money" data-tab="gear">🏷️ Gear Swap <span id="gear-badge" class="tab-badge" hidden></span></button>
-      <button class="ctab money-only" role="tab" data-group="money" data-tab="shop" hidden>Archémon orders <span id="shop-badge" class="tab-badge" hidden></span></button>
-      <button class="ctab" role="tab" data-group="tourn" data-tab="events">Upcoming <span id="evreq-badge" class="tab-badge" hidden></span></button>
-      <button class="ctab" role="tab" data-group="tourn" data-tab="tournaments">Results <span id="famt-badge" class="tab-badge" hidden></span></button>
-      <button class="ctab" role="tab" data-group="tourn" data-tab="pins">Pins <span id="pin-badge" class="tab-badge" hidden></span></button>
-      <button class="ctab allres-only" role="tab" data-group="tourn" data-tab="allres" hidden>🔒 All results <span id="pastq-badge" class="tab-badge" hidden></span></button>
-      <button class="ctab" role="tab" data-group="web" data-tab="teampage">Our Team page</button>
-      <button class="ctab" role="tab" data-group="web" data-tab="photos">Photos <span id="photo-badge" class="tab-badge" hidden></span></button>
-      <button class="ctab" role="tab" data-group="web" data-tab="corner">Coaches Corner</button>
-      <button class="ctab" role="tab" data-group="web" data-tab="challenges">Challenges</button>
-      <button class="ctab" role="tab" data-group="web" data-tab="prices">Prices</button>
-      <button class="ctab" role="tab" data-group="web" data-tab="themes">Themes</button>
-      <button class="ctab admin-only" role="tab" data-group="admin" data-tab="coaches" hidden>Manage coaches <span id="creq-badge" class="tab-badge" hidden></span></button>
-    </div>
+    <div class="cmain">
 
     <div id="coach-alert" class="coach-alert" role="status" hidden></div>
 
@@ -158,6 +161,7 @@
             <button type="button" class="dd-item" data-rf="photo" aria-pressed="false">Has photo</button>
             <button type="button" class="dd-item" data-rf="nophoto" aria-pressed="false">No photo</button>
             <button type="button" class="dd-item" data-rf="missing" aria-pressed="false">📝 Missing info</button>
+            <button type="button" class="dd-item" data-rf="paused" aria-pressed="false">⏸ Paused</button>
             <div class="dd-group">Team location</div>
             <button type="button" class="dd-item" data-rf="noloc" aria-pressed="false">📍 Team location not set</button>
             <div id="rf-locs"></div>
@@ -256,6 +260,12 @@
         <button type="button" class="btn btn-outline btn-sm" data-click="#om-undo">↶ Undo last import</button>
       </div>
       <div id="members-body" class="members-body"><p class="muted-s">Loading…</p></div>
+    </div>
+    <!-- Payments: families who owe, step by step (payment email → final notice → pause → reactivate) -->
+    <div id="panel-payments" class="cpanel" hidden>
+      <div class="panel-head"><div><h2 class="h3">Payments</h2><p class="muted-s">Every family who hasn't paid, from first email to pause. Pausing only turns off My Archers for that family; nothing is deleted, and Reactivate puts it all back.</p></div></div>
+      <div class="pay-sum" id="pay-sum"></div>
+      <div class="pay-board" id="pay-board"></div>
     </div>
     <div id="panel-teampage" class="cpanel" hidden>
       <div class="panel-head"><div><h2 class="h3">Our Team page</h2><p class="muted-s">How archers appear on the public <a href="team.html" target="_blank" rel="noopener">Our Team</a> page. Turn each archer on or off from the Roster.</p></div></div>
@@ -583,6 +593,7 @@
       <p class="muted-s"><strong>Can see money:</strong> membership amounts, the Monthly income totals, and (later) Archémon sales. Coaches without it still see who has paid, plans and dates.</p>
       <ul id="coach-list" class="coach-list"></ul>
     </div>
+    </div></div>
   </section>
 
   <!-- Add / edit archer -->
@@ -875,7 +886,7 @@
 </footer>
 <script>window.ELITE_ROSTER=["Andrew Xie", "Caelan Shanklin", "Cole Ware", "Connor Goehring", "Ellie Booth", "Hasan El-Abid", "Jacob Goff", "Jewel Blakey", "Joel Bonner", "Joshua Judice", "Josiah Herrington", "Khadijah El-Abid", "Kinley Harris", "Landry Blakey", "Micah Xie", "Milla Shanklin", "Miriam Randall", "Omar El-Abid", "Riley Berger", "Ryleigh Telischak", "Sofia Daily", "Teal Mazzola", "Trustin Nelson", "Vivian Wong"];window.DEFAULT_PHOTOS={"hero": "images/hero.jpg", "program-elite": "images/elite.jpg", "program-youth": "images/program.jpg", "about-hero": "images/hero.jpg", "about-friends": "images/program.jpg", "usa-caelan-shanklin": "images/usa-caelan.webp", "usa-micah-xie": "images/usa-micah.webp", "usa-connor-goehring": "images/usa-connor.webp", "usa-jewel-blakey": "images/usa-jewel.webp", "usa-vivian-wong": "images/usa-vivian.webp", "usa-hasan-el-abid": "images/usa-hasan.webp", "elite-andrew-xie": "images/elite/andrew-xie.webp", "elite-caelan-shanklin": "images/elite/caelan-shanklin.webp", "elite-cole-ware": "images/elite/cole-ware.webp", "elite-connor-goehring": "images/elite/connor-goehring.webp", "elite-ellie-booth": "images/elite/ellie-booth.webp", "elite-hasan-el-abid": "images/elite/hasan-el-abid.webp", "elite-jacob-goff": "images/elite/jacob-goff.webp", "elite-jewel-blakey": "images/elite/jewel-blakey.webp", "elite-joel-bonner": "images/elite/joel-bonner.webp", "elite-joshua-judice": "images/elite/joshua-judice.webp", "elite-josiah-herrington": "images/elite/josiah-herrington.webp", "elite-khadijah-el-abid": "images/elite/khadijah-el-abid.webp", "elite-kinley-harris": "images/elite/kinley-harris.webp", "elite-landry-blakey": "images/elite/landry-blakey.webp", "elite-micah-xie": "images/elite/micah-xie.webp", "elite-milla-shanklin": "images/elite/milla-shanklin.webp", "elite-miriam-randall": "images/elite/miriam-randall.webp", "elite-omar-el-abid": "images/elite/omar-el-abid.webp", "elite-riley-berger": "images/elite/riley-berger.webp", "elite-ryleigh-telischak": "images/elite/ryleigh-telischak.webp", "elite-sofia-daily": "images/elite/sofia-daily.webp", "elite-teal-mazzola": "images/elite/teal-mazzola.webp", "elite-trustin-nelson": "images/elite/trustin-nelson.webp", "elite-vivian-wong": "images/elite/vivian-wong.webp"};</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script type="module" src="js/coaches.js?v=189"></script>
+<script type="module" src="js/coaches.js?v=190"></script>
 <script src="js/socials.js?v=1" defer></script>
 <script>try { if (localStorage.getItem("spx-coach") === "1" || /coaches/.test(location.pathname)) { document.querySelectorAll(".nav-coaches").forEach(function (a) { a.hidden = false; }); if (localStorage.getItem("spx-coach") === "1") import("./js/coachdot.js?v=1"); } } catch (e) {}
 document.querySelectorAll(".nav-new[data-until]").forEach(function (n) { if (new Date() > new Date(n.dataset.until + "T00:00:00")) n.remove(); });
