@@ -4252,9 +4252,10 @@ function renderPins() {
   if (pinView === "waiting" || pinView === "history") {
     const list = pinClaims.filter((c) => (pinView === "waiting" ? c.status === "pending" : c.status !== "pending" && c.status !== "parent")).sort((a, b) => claimTime(b) - claimTime(a)).slice(0, pinView === "history" ? 60 : 500);
     const onParent = pinView === "waiting" ? pinClaims.filter((c) => c.status === "parent").sort((a, b) => claimTime(b) - claimTime(a)) : [];
-    body.innerHTML = (pinView === "waiting" ? autoPinsBox() : "")
-      + (list.length ? list.map(claimCard).join("") : `<p class="empty-note">${pinView === "waiting" ? "No pin reports waiting. Parents report practice pins from the Awards page. Tournament pins are added automatically." : "Nothing approved or declined yet."}</p>`)
-      + (onParent.length ? `<h3 class="tp-h">Waiting on a parent's OK (${onParent.length})</h3>${onParent.map(claimCard).join("")}` : "");
+    // Reports waiting for a coach come first; the automatic tournament pins (nothing to do) go below them.
+    body.innerHTML = (list.length ? list.map(claimCard).join("") : `<p class="empty-note">${pinView === "waiting" ? "No pin reports waiting. Parents report practice pins from the Awards page. Tournament pins are added automatically." : "Nothing approved or declined yet."}</p>`)
+      + (onParent.length ? `<h3 class="tp-h">Waiting on a parent's OK (${onParent.length})</h3>${onParent.map(claimCard).join("")}` : "")
+      + (pinView === "waiting" ? autoPinsBox() : "");
     return;
   }
   if (pinView === "archers") return renderArcherPins();
