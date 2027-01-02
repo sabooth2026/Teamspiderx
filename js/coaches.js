@@ -1104,7 +1104,7 @@ async function backfillMembership() {
     if (s.status !== "paid" && s.status !== "invited") continue;
     for (const id of s.rosterIds || []) {
       const r = byId.get(id);
-      if (!r || r.memberStatus) continue;
+      if (!r || r.memberStatus || r.unpaidAt) continue; // a coach set this archer to Not paid: leave it that way
       batch.set(doc(db, "roster", id), {
         membership: s.membership || "", plan: s.plan || "", memberStatus: s.kind === "existing" ? "verified" : "paid",
         memberCheckedBy: s.paidBy || auth.currentUser.email, memberCheckedAt: s.paidAt || serverTimestamp(),
