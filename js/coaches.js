@@ -1363,7 +1363,8 @@ function memberCell(a) {
   const range = a.rangeFee != null ? `Range <strong>${money(a.rangeFee)}${perPlan(a.rangePlan)}</strong>` : "";
   const amounts = team || range ? `<div class="mem-amt">${[team, range].filter(Boolean).join(" · ")}</div>` : "";
   const head2 = a.feeWaived && st !== "expired" ? `<span class="member-waived" title="${esc(a.waiveReason || "")}">✓ Fee waived</span>${a.waiveReason ? `<div class="muted-s">${esc(a.waiveReason)}</div>` : ""}` : head;
-  return `${head2}<div class="muted-s">${esc(line)}</div>${amounts}${expLine}${btn}${payMailLink(a)}`;
+  const unpaid = canMoney && !a.feeWaived ? `<button type="button" class="linkbtn linkbtn-warn mem-unpaid" data-unpaid="${esc(a.id)}" title="Set this archer back to not paid">✕ Not paid</button>` : "";
+  return `${head2}<div class="muted-s">${esc(line)}</div>${amounts}${expLine}${btn}${unpaid}${payMailLink(a)}`;
 }
 /* ---------- Families ----------
    Siblings on one family plan share a familyId. The site suggests siblings when archers share a parent email,
@@ -1827,6 +1828,25 @@ async function rosterClick(e) {
       if (fn) { await notSiblings(a.id, b.id); flash(`Got it: ${a.firstName} and ${b.firstName} won't be suggested again.`); return; }
       const { members, copied, src } = await linkFamily([a.id, b.id]);
       flash(`Linked as a family: ${members.map((x) => x.firstName).join(", ")}.${copied.length && src ? ` ${copied.join(", ")} now share${copied.length === 1 ? "s" : ""} ${src.firstName}'s membership and dates.` : ""}`);
+    } catch (err) { flash("Couldn't save: " + err.message, "err"); }
+    return;
+  }
+  const up = e.target.closest("[data-unpaid]");
+  if (up) {
+    const a = roster.find((x) => x.id === up.dataset.unpaid); if (!a) return;
+    if (!canMoney) return flash("Only coaches who can see money can change payments.", "err");
+    const fam = familyOf(a).filter(isMember);
+    if (!confirm(`Set ${a.firstName} ${a.lastName} back to NOT PAID?\n\nTheir paid date and end date are taken off (kept in the history so you can put them back with Edit membership). They'll show on the Payments tab as needing payment.`)) return;
+    const withFam = fam.length && confirm(`Also set ${fam.map((x) => x.firstName).join(", ")} (same family) to not paid?\n\nOK = the whole family · Cancel = just ${a.firstName}`);
+    const targets = withFam ? [a, ...fam] : [a];
+    try {
+      const batch = writeBatch(db);
+      for (const x of targets) putRoster(batch, x.id, { memberStatus: deleteField(), paidDate: deleteField(), expiresDate: deleteField(), paidThrough: deleteField(),
+        unpaidPrev: { memberStatus: x.memberStatus || "", paidDate: x.paidDate || "", expiresDate: x.expiresDate || "" },
+        unpaidAt: serverTimestamp(), unpaidBy: auth.currentUser.email, memberCheckedBy: deleteField(), memberCheckedAt: deleteField() });
+      await batch.commit();
+      await loadRoster(true);
+      flash(`OK: ${targets.map((x) => x.firstName).join(", ")} set to not paid.`);
     } catch (err) { flash("Couldn't save: " + err.message, "err"); }
     return;
   }
@@ -7277,3 +7297,10 @@ if ($("#a-findpast")) $("#a-findpast").addEventListener("click", () => {
   flash("Searching saved tournaments…");
   suggestPast([id]);
 });
+
+// My Archers logins: the two reports sit as small cards; a built report opens full width with a Hide link.
+(() => {
+  const sync = () => document.querySelectorAll("[data-lrhide]").forEach((b) => { const body = document.getElementById(b.dataset.lrhide); const has = !!(body && body.innerHTML.trim()); b.hidden = !has; b.closest(".lr-box")?.classList.toggle("lr-open", has); });
+  ["lr-body", "ph-body"].forEach((id) => { const el = document.getElementById(id); if (el) new MutationObserver(sync).observe(el, { childList: true }); });
+  document.addEventListener("click", (e) => { const b = e.target.closest("[data-lrhide]"); if (!b) return; const body = document.getElementById(b.dataset.lrhide); if (body) body.innerHTML = ""; });
+})();
