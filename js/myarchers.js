@@ -2123,7 +2123,199 @@ function cardFor(a) {
    Every block is tagged data-pt with the tab(s) it belongs to; CSS hides the rest. Notices and open forms show on every tab. */
 // Family is its own tab next to the kids (not under one kid): membership, every archer, logins. Kids have Overview · Scores · Goals.
 let gearN = 0; // Gear Swap things needing the family (red dot on the Gear Swap tab)
-const PA_TABS = [["overview", "Overview"], ["scores", "Scores"], ["goals", "Goals"]];
+const PA_TABS = [["overview", "Overview"], ["scores", "Scores"], ["goals", "Goals"], ["setup", "🏹 Setup"]];
+/* ---------- 🏹 Setup tab: bows (compound, recurve, barebow), arrows and a wingspan log (setups/{rosterId}) ---------- */
+const SU_BOWS = {
+  compound: { name: "Compound", model: [["model", "Bow brand & model", "Hoyt Ventum 33"]],
+    nums: [["ata", "Axle to axle (ATA)", "in"], ["brace", "Brace height", "in"], ["dlActual", "Draw length · actual", "in"], ["dlModule", "Draw length · module setting", "in"], ["peak", "Peak draw weight", "lb"], ["hold", "Holding weight", "lb"]] },
+  recurve: { name: "Recurve", model: [["riser", "Bow manufacturer & model (riser)", "Hoyt Xceed"], ["limbs", "Limbs brand & model", "Uukha Sx50 · 32 lb @ 28\""]],
+    nums: [["brace", "Brace height", "in"], ["dl", "Actual draw length", "in"], ["dw", "Actual draw weight at your draw length", "lb"], ["tTop", "Top tiller", "in"], ["tBot", "Bottom tiller", "in"]] },
+  barebow: { name: "Barebow", model: [["riser", "Bow manufacturer & model (riser)", "Gillo GQ"], ["limbs", "Limbs brand & model", "WNS Explore W1 · 30 lb @ 28\""]],
+    nums: [["brace", "Brace height", "in"], ["dl", "Actual draw length", "in"], ["dw", "Actual draw weight at your draw length", "lb"], ["tTop", "Top tiller", "in"], ["tBot", "Bottom tiller", "in"]] }
+};
+const SU_ARROW_FOR = ["Compound", "Recurve", "Barebow", "Indoor", "Outdoor", "Other"];
+const suCache = new Map();
+let suEdit = null; // { id, what: "compound"|"recurve"|"barebow"|"arrow"|"wing", i }
+let suMsg = "";
+const suToday = () => new Date().toLocaleDateString("en-CA");
+// "26 1/2", "26½", "26.5" → 26.5 (for the tiller difference and wingspan growth)
+function suNum(v) {
+  const s = String(v ?? "").trim().replace(",", ".");
+  if (!s) return NaN;
+  const FR = { "¼": 0.25, "½": 0.5, "¾": 0.75, "⅛": 0.125, "⅜": 0.375, "⅝": 0.625, "⅞": 0.875 };
+  let m = s.match(/^(\d+(?:\.\d+)?)?\s*([¼½¾⅛⅜⅝⅞])/); if (m) return (+m[1] || 0) + FR[m[2]];
+  m = s.match(/^(\d+)\s+(\d+)\/(\d+)/); if (m) return +m[1] + m[2] / m[3];
+  m = s.match(/^(\d+)\/(\d+)/); if (m) return m[1] / m[2];
+  m = s.match(/^\d+(?:\.\d+)?/); return m ? +m[0] : NaN;
+}
+function suFrac(x) { // 0.125 → "⅛"
+  const w = Math.floor(x + 1e-9), f = Math.round((x - w) * 8) / 8, F = { 0.125: "⅛", 0.25: "¼", 0.375: "⅜", 0.5: "½", 0.625: "⅝", 0.75: "¾", 0.875: "⅞" };
+  if (f === 1) return String(w + 1);
+  return (w ? String(w) : f ? "" : "0") + (F[f] || "");
+}
+async function suLoad(a) {
+  if (suCache.has(a.id)) return;
+  suCache.set(a.id, null);
+  let d = {};
+  try { const s = await getDoc(doc(db, "setups", a.id)); if (s.exists()) d = s.data(); } catch { d = { err: true }; }
+  suCache.set(a.id, d);
+  const box = document.getElementById("pa-su-" + a.id); if (box) box.outerHTML = setupBlock(a);
+}
+const suVal = (v, u) => v ? `<b>${esc(v)}${u && !/[a-z"]$/i.test(String(v)) ? `<small>${u}</small>` : ""}</b>` : `<b class="pa-su-none">—</b>`;
+function suTiller(b) {
+  const t = suNum(b.tTop), o = suNum(b.tBot);
+  if (isNaN(t) || isNaN(o)) return "";
+  const d = Math.abs(t - o);
+  return `Tiller difference: ${suFrac(d)} in${d < 1e-9 ? " (even)" : t > o ? " (top longer)" : " (bottom longer)"}`;
+}
+function suBowCard(a, k, b) {
+  const B = SU_BOWS[k];
+  if (suEdit && suEdit.id === a.id && suEdit.what === k) return suBowForm(a, k, b || {});
+  if (!b) return "";
+  const lines = B.model.map(([f, l]) => b[f] ? `<p class="${f === "model" || f === "riser" ? "pa-su-model" : "muted-s pa-su-sub"}">${f === "limbs" ? "Limbs: " : ""}${esc(b[f])}</p>` : "").join("");
+  const nums = B.nums.map(([f, l, u]) => `<div class="pa-su-kv${f === "dw" ? " pa-su-wide" : ""}"><i>${esc(f === "dw" && b.dl ? `Actual draw weight at ${b.dl}${/"|in/.test(b.dl) ? "" : " in"}` : l)}</i>${suVal(b[f], u)}</div>`).join("");
+  const tl = k !== "compound" ? suTiller(b) : "";
+  return `<div class="pa-su-card"><div class="pa-su-ch"><h3>${B.name}</h3>${b.at ? `<span class="muted-s">Updated ${esc(b.at)}</span>` : ""}<button type="button" class="link-btn" data-su-edit="${k}" data-rid="${esc(a.id)}">Edit</button></div>
+    ${lines}<div class="pa-su-grid">${nums}</div>${tl ? `<p class="muted-s pa-su-tl">${tl}</p>` : ""}</div>`;
+}
+function suBowForm(a, k, b) {
+  const B = SU_BOWS[k];
+  const field = ([f, l, ph], u) => `<label class="field"><span>${esc(l)}</span><span class="pa-su-in"><input name="${f}" maxlength="${u ? 12 : 80}" ${u ? 'inputmode="decimal"' : ""} value="${esc(b[f] || "")}" placeholder="${esc(ph || "")}">${u ? `<em>${u}</em>` : ""}</span></label>`;
+  return `<form class="pa-su-card pa-su-form" data-su-form="${k}" data-rid="${esc(a.id)}">
+    <div class="pa-su-ch"><h3>${B.name}</h3></div>
+    ${B.model.map((m) => field(m)).join("")}
+    <div class="pa-su-two">${B.nums.map(([f, l, u]) => field([f, l, u === "lb" ? "lb" : "in"], u)).join("")}</div>
+    ${k === "compound" ? `<p class="muted-s">Holding weight is what you hold at full draw (peak weight × let-off).</p>` : `<p class="muted-s">Actual draw weight is what you pull at your draw length, not the number on the limbs. Tiller is measured from the limb pocket to the string on each limb.</p>`}
+    <p class="muted-s">Fractions are fine: 26½, 26 1/2 or 26.5.</p>
+    <div class="pa-su-btns"><button class="btn btn-red btn-sm" type="submit">Save</button><button type="button" class="btn btn-outline btn-sm" data-su-cancel>Cancel</button>${b && Object.keys(b).length ? `<button type="button" class="link-btn danger" data-su-delbow="${k}" data-rid="${esc(a.id)}">Remove this bow</button>` : ""}</div></form>`;
+}
+function setupBlock(a) {
+  if (!suCache.has(a.id)) suLoad(a);
+  const d = suCache.get(a.id);
+  if (!d) return `<section class="pa-sec pa-su" id="pa-su-${esc(a.id)}"><div class="pa-sec-h"><h2 class="pa-h2">🏹 Bow setup</h2></div><p class="muted">Loading…</p></section>`;
+  if (d.err) return `<section class="pa-sec pa-su" id="pa-su-${esc(a.id)}"><div class="pa-sec-h"><h2 class="pa-h2">🏹 Bow setup</h2></div><p class="muted">Couldn't load the setup. Check your connection and try again.</p></section>`;
+  const E = (w) => suEdit && suEdit.id === a.id && suEdit.what === w;
+  const have = Object.keys(SU_BOWS).filter((k) => d[k] || E(k));
+  const missing = Object.keys(SU_BOWS).filter((k) => !d[k] && !E(k));
+  const arrows = Array.isArray(d.arrows) ? d.arrows : [];
+  const ws = (Array.isArray(d.wingspan) ? d.wingspan : []).slice().sort((x, y) => String(y.d).localeCompare(String(x.d)));
+  const fmtD = (s) => { const t = new Date(s + "T12:00"); return isNaN(t) ? esc(s) : t.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); };
+  const arrowRow = (x, i) => E("arrow") && suEdit.i === i ? suArrowForm(a, x, i) : `<div class="pa-su-arw"><span class="pa-su-ico" aria-hidden="true">➶</span><div><b>${esc(x.model || "Arrows")}</b><div class="muted-s">${[x.len ? `${esc(x.len)}${/"|in/.test(x.len) ? "" : " in"}` : "", x.point ? `${esc(x.point)}${/gr/i.test(x.point) ? "" : " gr"} point` : ""].filter(Boolean).join(" · ") || "Length and point weight not set"}</div></div>${x.bow ? `<span class="pa-su-tag">${esc(x.bow)}</span>` : ""}<button type="button" class="link-btn" data-su-arrow="${i}" data-rid="${esc(a.id)}">Edit</button></div>`;
+  const w0 = ws[0], dlGuess = w0 && !isNaN(suNum(w0.v)) ? suFrac(suNum(w0.v) / 2.5) : "";
+  const mx = Math.max(...ws.map((w) => suNum(w.v)).filter((n) => !isNaN(n)), 1), mn = Math.min(...ws.map((w) => suNum(w.v)).filter((n) => !isNaN(n)), mx);
+  const spark = ws.length > 1 ? `<div class="pa-su-spark" aria-hidden="true">${ws.slice(0, 10).reverse().map((w) => { const n = suNum(w.v); return `<i style="height:${isNaN(n) ? 10 : Math.round(25 + (n - mn) / Math.max(mx - mn, 0.01) * 75)}%"></i>`; }).join("")}</div>` : "";
+  const wsRows = ws.map((w, i) => { const n = suNum(w.v), p = ws[i + 1] ? suNum(ws[i + 1].v) : NaN, dd = !isNaN(n) && !isNaN(p) ? n - p : NaN;
+    return `<div class="pa-su-hrow"><b>${esc(w.v)}${/"|in/.test(w.v) ? "" : " in"}</b><span>${fmtD(w.d)}${i === ws.length - 1 ? " · first entry" : !isNaN(dd) && dd ? ` · ${dd > 0 ? "+" : "−"}${suFrac(Math.abs(dd))} in` : ""}<button type="button" class="link-btn danger" data-su-wsdel="${i}" data-rid="${esc(a.id)}" aria-label="Delete this measurement">✕</button></span></div>`; });
+  const wsShown = suEdit && suEdit.id === a.id && suEdit.wsAll ? wsRows : wsRows.slice(0, 4);
+  const hist = (Array.isArray(d.hist) ? d.hist : []).slice(-6).reverse();
+  return `<section class="pa-sec pa-su" id="pa-su-${esc(a.id)}" aria-labelledby="pa-su-h">
+    <div class="pa-sec-h"><h2 class="pa-h2" id="pa-su-h">🏹 ${esc(a.firstName)}'s bow setup</h2><span class="muted-s">${coachView ? "Coaches and the family can edit this." : "Your coaches can see this."}</span></div>
+    ${suMsg ? `<p class="pa-su-ok" role="status">${esc(suMsg)}</p>` : ""}
+    <div class="pa-su-cols">
+      <div class="pa-su-col">
+        ${have.map((k) => suBowCard(a, k, d[k])).join("")}
+        ${missing.length ? `<div class="pa-su-addbows">${missing.map((k) => `<button type="button" class="btn btn-outline btn-sm" data-su-edit="${k}" data-rid="${esc(a.id)}">＋ ${SU_BOWS[k].name}</button>`).join("")}</div>` : ""}
+      </div>
+      <div class="pa-su-col">
+        <div class="pa-su-card"><div class="pa-su-ch"><h3>Arrows</h3>${E("arrow") && suEdit.i === -1 ? "" : `<button type="button" class="link-btn" data-su-arrow="-1" data-rid="${esc(a.id)}">＋ Add arrows</button>`}</div>
+          ${arrows.map(arrowRow).join("") || (E("arrow") ? "" : `<p class="muted-s">No arrows yet. Add as many sets as you use.</p>`)}
+          ${E("arrow") && suEdit.i === -1 ? suArrowForm(a, {}, -1) : ""}</div>
+        <div class="pa-su-card"><div class="pa-su-ch"><h3>Wingspan</h3>${E("wing") ? "" : `<button type="button" class="link-btn" data-su-wing data-rid="${esc(a.id)}">＋ New measurement</button>`}</div>
+          ${E("wing") ? `<form class="pa-su-wsf" data-su-wsform data-rid="${esc(a.id)}"><label class="field"><span>Wingspan (fingertip to fingertip)</span><span class="pa-su-in"><input name="v" inputmode="decimal" maxlength="12" required placeholder="66½"><em>in</em></span></label>
+            <label class="field"><span>Measured on</span><input name="d" type="date" required value="${suToday()}" max="${suToday()}"></label>
+            <div class="pa-su-btns"><button class="btn btn-red btn-sm" type="submit">Save</button><button type="button" class="btn btn-outline btn-sm" data-su-cancel>Cancel</button></div></form>` : ""}
+          ${w0 ? `<div class="pa-su-ws"><div><span class="pa-su-big">${esc(w0.v)}<small>${/"|in/.test(w0.v) ? "" : " in"}</small></span><div class="muted-s">${fmtD(w0.d)}</div></div>${spark}</div>
+            ${dlGuess ? `<p class="pa-su-tip">≈ ${dlGuess} in draw length (wingspan ÷ 2.5). A starting point; your coach sets the final one.</p>` : ""}
+            <div class="pa-su-hist">${wsShown.join("")}</div>${wsRows.length > 4 ? `<button type="button" class="link-btn" data-su-wsall data-rid="${esc(a.id)}">${suEdit && suEdit.wsAll ? "Show less" : `Show all ${wsRows.length} entries`}</button>` : ""}`
+            : E("wing") ? "" : `<p class="muted-s">Measure fingertip to fingertip with arms straight out. Every measurement is kept, so you can see growth.</p>`}</div>
+        ${hist.length ? `<div class="pa-su-card"><div class="pa-su-ch"><h3>Setup history</h3></div><div class="pa-su-hist">${hist.map((h) => `<div class="pa-su-hrow"><b>${esc(h.t)}</b><span>${fmtD(h.d)}</span></div>`).join("")}</div></div>` : ""}
+      </div>
+    </div></section>`;
+}
+function suArrowForm(a, x, i) {
+  return `<form class="pa-su-arf" data-su-arform="${i}" data-rid="${esc(a.id)}">
+    <label class="field"><span>Arrow brand &amp; model</span><input name="model" maxlength="80" required value="${esc(x.model || "")}" placeholder="Easton X10 · 450"></label>
+    <div class="pa-su-two"><label class="field"><span>Arrow length</span><span class="pa-su-in"><input name="len" inputmode="decimal" maxlength="12" value="${esc(x.len || "")}" placeholder="28¾"><em>in</em></span></label>
+    <label class="field"><span>Point weight</span><span class="pa-su-in"><input name="point" inputmode="numeric" maxlength="12" value="${esc(x.point || "")}" placeholder="110"><em>gr</em></span></label></div>
+    <label class="field"><span>Used with</span><select name="bow"><option value="">—</option>${SU_ARROW_FOR.map((b) => `<option${x.bow === b ? " selected" : ""}>${b}</option>`).join("")}</select></label>
+    <div class="pa-su-btns"><button class="btn btn-red btn-sm" type="submit">${i < 0 ? "Add arrows" : "Save"}</button><button type="button" class="btn btn-outline btn-sm" data-su-cancel>Cancel</button>${i >= 0 ? `<button type="button" class="link-btn danger" data-su-ardel="${i}" data-rid="${esc(a.id)}">Remove</button>` : ""}</div></form>`;
+}
+
+const suShort = () => new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+async function suSave(a, patch, histLines, msg) {
+  const d = { ...(suCache.get(a.id) || {}) };
+  Object.assign(d, patch);
+  const hist = [...(Array.isArray(d.hist) ? d.hist : []), ...histLines.map((t) => ({ t: t.slice(0, 120), d: suToday() }))].slice(-40);
+  const out = { hist, at: serverTimestamp(), by: myEmail() };
+  for (const k of ["compound", "recurve", "barebow", "arrows", "wingspan"]) if (d[k] !== undefined && d[k] !== null) out[k] = d[k];
+  await setDoc(doc(db, "setups", a.id), out);
+  d.hist = hist; delete d.err;
+  for (const k of ["compound", "recurve", "barebow"]) if (d[k] === null) delete d[k];
+  suCache.set(a.id, d); suEdit = null; suMsg = msg;
+}
+function suRedraw(a) { const box = document.getElementById("pa-su-" + a.id); if (box) box.outerHTML = setupBlock(a); }
+root.addEventListener("click", async (e) => {
+  const t = e.target.closest("[data-su-edit],[data-su-arrow],[data-su-wing],[data-su-cancel],[data-su-wsall],[data-su-wsdel],[data-su-ardel],[data-su-delbow]");
+  if (!t) return;
+  const a = kids.find((k) => k.id === (t.dataset.rid || (t.closest("[data-rid]") || {}).dataset?.rid)) || kids[cur];
+  if (!a) return;
+  suMsg = "";
+  if (t.dataset.suEdit) suEdit = { id: a.id, what: t.dataset.suEdit };
+  else if (t.dataset.suArrow != null) suEdit = { id: a.id, what: "arrow", i: +t.dataset.suArrow };
+  else if (t.hasAttribute("data-su-wing")) suEdit = { id: a.id, what: "wing" };
+  else if (t.hasAttribute("data-su-cancel")) suEdit = null;
+  else if (t.hasAttribute("data-su-wsall")) suEdit = { id: a.id, wsAll: !(suEdit && suEdit.wsAll) };
+  else {
+    const d = suCache.get(a.id) || {};
+    try {
+      if (t.dataset.suWsdel != null) {
+        const ws = (d.wingspan || []).slice().sort((x, y) => String(y.d).localeCompare(String(x.d)));
+        const w = ws[+t.dataset.suWsdel]; if (!w || !confirm(`Delete the ${w.v} in wingspan from ${w.d}?`)) return;
+        await suSave(a, { wingspan: (d.wingspan || []).filter((x) => x !== w) }, [], "Measurement deleted.");
+      } else if (t.dataset.suArdel != null) {
+        const x = (d.arrows || [])[+t.dataset.suArdel]; if (!x || !confirm(`Remove ${x.model || "these arrows"}?`)) return;
+        await suSave(a, { arrows: d.arrows.filter((_, i) => i !== +t.dataset.suArdel) }, [`Arrows removed: ${x.model || ""}`], "Arrows removed.");
+      } else if (t.dataset.suDelbow) {
+        const k = t.dataset.suDelbow; if (!confirm(`Remove the ${SU_BOWS[k].name} setup?`)) return;
+        await suSave(a, { [k]: null }, [`${SU_BOWS[k].name} removed`], `${SU_BOWS[k].name} removed.`);
+      }
+    } catch (err) { suMsg = "Couldn't save: " + err.message; }
+  }
+  suRedraw(a);
+});
+root.addEventListener("submit", async (e) => {
+  const f = e.target;
+  if (!f.matches("[data-su-form],[data-su-arform],[data-su-wsform]")) return;
+  e.preventDefault();
+  const a = kids.find((k) => k.id === f.dataset.rid); if (!a) return;
+  const d = suCache.get(a.id) || {};
+  const val = (n) => String(f.elements[n]?.value || "").trim().slice(0, 80);
+  try {
+    if (f.dataset.suForm) {
+      const k = f.dataset.suForm, B = SU_BOWS[k], old = d[k] || {}, nb = {};
+      for (const [fld] of [...B.model, ...B.nums]) { const v = val(fld); if (v) nb[fld] = v; }
+      if (!Object.keys(nb).length) { suEdit = null; return suRedraw(a); }
+      nb.at = suShort();
+      const lines = [];
+      if (!d[k]) lines.push(`${B.name} added`);
+      else for (const [fld, l, u] of [...B.model, ...B.nums]) if ((old[fld] || "") !== (nb[fld] || "") && (old[fld] || nb[fld])) lines.push(`${B.name} ${l.toLowerCase().replace(/ \(.*\)/, "")}: ${old[fld] || "—"} → ${nb[fld] || "—"}${u && nb[fld] && !/[a-z"]$/i.test(nb[fld]) ? " " + u : ""}`);
+      await suSave(a, { [k]: nb }, lines.slice(0, 6), `${B.name} saved.`);
+    } else if (f.dataset.suArform != null) {
+      const i = +f.dataset.suArform, x = { model: val("model"), len: val("len"), point: val("point"), bow: val("bow") };
+      Object.keys(x).forEach((k2) => { if (!x[k2]) delete x[k2]; });
+      const list = [...(Array.isArray(d.arrows) ? d.arrows : [])];
+      if (i < 0) { if (list.length >= 20) throw new Error("20 arrow sets is the limit"); list.push(x); } else list[i] = x;
+      await suSave(a, { arrows: list }, [i < 0 ? `New arrows: ${x.model}` : `Arrows updated: ${x.model}`], i < 0 ? "Arrows added." : "Arrows saved.");
+    } else {
+      const v = val("v"), dt = val("d");
+      if (isNaN(suNum(v))) { suMsg = "Enter the wingspan in inches, like 66½ or 66.5."; return suRedraw(a); }
+      const list = [...(Array.isArray(d.wingspan) ? d.wingspan : []), { v, d: dt || suToday() }].slice(-60);
+      await suSave(a, { wingspan: list }, [], "Wingspan saved.");
+    }
+  } catch (err) { suMsg = "Couldn't save: " + err.message; }
+  suRedraw(a);
+});
+
 let famEdit = -1; // Family tab: which archer's settings are open
 let paTab = (() => { try { const q = location.hash === "#gear" ? "gear" : new URLSearchParams(location.search).get("tab"); if (q) localStorage.setItem("pa-tab", q); const t = localStorage.getItem("pa-tab"); return t === "family" || t === "trips" || t === "gear" || t === "coach" || PA_TABS.some(([id]) => id === t) ? t : "overview"; } catch { return "overview"; } })();
 const tabBar = () => `<nav class="pa-tabbar" role="tablist" aria-label="Sections">${PA_TABS.map(([id, name]) => `<button type="button" role="tab" data-patab="${id}" aria-selected="${id === paTab}">${name}</button>`).join("")}</nav>`;
@@ -3484,6 +3676,7 @@ function render() {
       ${addPanel === "tournament" ? `<div id="pa-addwrap">${addTournamentBlock(a)}</div>` : addPanel === "practice" ? `<div id="pa-addwrap">${practiceBlock(a)}</div>` : addPanel === "league" ? `<div id="pa-addwrap">${leagueBlock(a)}</div>` : addPanel === "me" ? `<div id="pa-addwrap">${parentForm()}</div>` : addPanel === "pin" ? `<div id="pa-addwrap">${pinPanel(a, histAll)}</div>` : addPanel === "pickup" ? `<div id="pa-addwrap">${pickupForm(a)}</div>` : ""}
 
       <div data-pt="trips">${tripsBlock()}</div>
+      <div data-pt="setup">${setupBlock(a)}</div>
       <div data-pt="family">${familyArchers()}</div>
       <div data-pt="overview">${newBoxHTML()}${resumeCard(a)}${homeChalCard(a)}${yearStatsBlock(a, histAll)}${latestBlock(histAll)}</div>
       <section class="pa-sec" data-pt="goals" aria-labelledby="pa-glance-h">
